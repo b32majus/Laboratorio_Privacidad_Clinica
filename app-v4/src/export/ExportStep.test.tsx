@@ -257,7 +257,9 @@ describe("REC-05 WU-B single-item Result — ready state", () => {
 
     expect(RESULT_STATE("ready")).not.toBeNull();
     expect(screen.getByRole("region", { name: "Listo para usar" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // Copy is the single primary action.
     const copy = screen.getByRole("button", { name: "Copiar texto preparado" });

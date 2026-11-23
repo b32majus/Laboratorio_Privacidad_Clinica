@@ -1677,11 +1677,6 @@ function SingleItemResult({
         ? "Requiere tu atención"
         : "Bloqueado";
 
-  const intro =
-    material === "text"
-      ? "Revisa el estado del resultado y usa el texto preparado cuando esté listo. Las descargas se generan en tu navegador."
-      : "Revisa el estado del resultado y descarga el documento preparado cuando esté listo. Las descargas se generan en tu navegador.";
-
   const copyButton = (
     <button
       type="button"
@@ -1762,34 +1757,46 @@ function SingleItemResult({
 
   return (
     <section
-      className="sx-result-workspace sx-r3-single-workspace"
+      className="sx-result-workspace sx-r3-single-workspace sx-v3-result-layout"
       aria-labelledby="export-step-heading"
       data-result-state={view.state}
     >
       {/*
-        #92 R3 approved Result hierarchy: ONE full-width overview carries the
-        material heading and the single factual state block, so the hero can
-        never leave an empty column beside it. The material body below composes
-        the real warnings, the primary action, the Safe preview (main, left) and
-        the alternative formats (secondary, right), in that order.
+        D-025 D1 approved V3 Result composition over the real V4 single-item
+        Result: one editorial heading, the ONE factual state card, then two
+        unmistakably separate panels (Safe left, Confidential right). Every V4
+        authority — readiness, the canonical Safe payload, the factual kept
+        originals, the download guards and the deliberate Confidential
+        confirmation — stays exactly as derived above.
       */}
-      <div className="sx-r3-single-overview">
-        <header className="sx-r3-result-hero">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600">
-            Resultado
-          </p>
-          <h2
-            id="export-step-heading"
-            className="mt-1 font-display text-3xl font-bold tracking-tight text-primary-dark"
+      <div className="sx-r3-single-overview sx-v3-result-overview">
+        <header className="sx-r3-result-hero sx-v3-result-heading">
+          <div className="sx-v3-result-heading-text">
+            <p className="sx-v3-result-eyebrow">RESULTADO</p>
+            <h2
+              id="export-step-heading"
+              className="mt-1 font-display text-3xl font-bold tracking-tight text-primary-dark"
+            >
+              Tu información preparada
+            </h2>
+            <p className="sx-v3-result-lead">
+              Comprueba el estado final. La salida preparada y la auditoría confidencial son
+              materiales diferentes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onReturnToReview?.()}
+            data-variant="return"
+            className={`${secondaryButton} sx-v3-result-return`}
           >
-            Resultado
-          </h2>
-          <p className="mt-2 text-base leading-relaxed text-neutral-700">{intro}</p>
+            Volver a la revisión
+          </button>
         </header>
 
         <section aria-labelledby="result-state-heading" className="sx-r3-single-state">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className={`${zoneBadge} bg-primary-dark`}>Resultado</span>
+            <span className={`${zoneBadge} bg-primary-dark`}>Estado</span>
             <h3 id="result-state-heading" className={zoneHeading}>
               {stateLabel}
             </h3>
@@ -1797,8 +1804,19 @@ function SingleItemResult({
         </section>
       </div>
 
-      <section className={`${zoneCard} sx-r3-single-content`}>
+      <section
+        role="region"
+        aria-label="Salida preparada · Safe"
+        className={`${zoneCard} sx-r3-single-content sx-v3-safe-panel`}
+      >
         <div className="p-4 sx-r3-single-body">
+          <div className="sx-v3-safe-heading">
+            <p className="sx-v3-safe-eyebrow">SALIDA PREPARADA · SAFE</p>
+            <h3 className="sx-v3-safe-title">
+              {material === "text" ? "Texto para utilizar" : "Documento para utilizar"}
+            </h3>
+          </div>
+
           {view.state === "needs-attention" && view.attentionMessage !== null && (
             <p
               role="status"
@@ -1822,10 +1840,28 @@ function SingleItemResult({
 
           {view.state === "ready" && safeText !== null ? (
             <>
+              {/*
+                #92 R3 approved hierarchy: the prepared Safe payload is previewed
+                ONLY for an authorized `ready` result, exactly as
+                `deriveSingleResultView` produced it (never reconstructed,
+                sanitized or truncated) and above the actions that use it.
+              */}
               <section
-                aria-labelledby="result-primary-heading"
-                className="mt-4 sx-r3-single-primary"
+                role="region"
+                aria-label="Vista previa de salida Safe"
+                className="sx-r3-safe-preview"
               >
+                <h4 className="text-sm font-bold uppercase tracking-wide text-neutral-700">
+                  Vista previa de salida Safe
+                </h4>
+                <p className="mt-1 text-sm leading-relaxed text-neutral-700">
+                  Contenido completo del texto preparado. Puede incluir originales conservados
+                  deliberadamente.
+                </p>
+                <pre>{safeText}</pre>
+              </section>
+
+              <section aria-labelledby="result-primary-heading" className="sx-r3-single-primary">
                 <h4
                   id="result-primary-heading"
                   className="text-sm font-bold uppercase tracking-wide text-neutral-700"
@@ -1853,35 +1889,7 @@ function SingleItemResult({
                 </div>
               </section>
 
-              {/*
-                #92 R3 approved hierarchy: the prepared Safe payload is previewed
-                ONLY for an authorized `ready` result, exactly as `deriveSingleResultView`
-                produced it (never reconstructed, sanitized or truncated) and below
-                the hero, the factual kept-original warning and the primary action.
-                A `needs-attention`/`blocked` result never creates this zone or any
-                Safe content in the DOM.
-              */}
-              {view.state === "ready" && safeText !== null && (
-                <section
-                  role="region"
-                  aria-label="Vista previa de salida Safe"
-                  className="sx-r3-safe-preview mt-4"
-                >
-                  <h4 className="text-sm font-bold uppercase tracking-wide text-neutral-700">
-                    Vista previa de salida Safe
-                  </h4>
-                  <p className="mt-1 text-sm leading-relaxed text-neutral-700">
-                    Contenido completo del texto preparado. Puede incluir originales conservados
-                    deliberadamente.
-                  </p>
-                  <pre>{safeText}</pre>
-                </section>
-              )}
-
-              <section
-                aria-labelledby="result-secondary-heading"
-                className="mt-4 sx-r3-single-formats"
-              >
+              <section aria-labelledby="result-secondary-heading" className="sx-r3-single-formats">
                 <h4
                   id="result-secondary-heading"
                   className="text-sm font-bold uppercase tracking-wide text-neutral-700"
@@ -1950,35 +1958,28 @@ function SingleItemResult({
           )}
 
           {feedbackNode}
-
-          <button
-            type="button"
-            onClick={() => onReturnToReview?.()}
-            data-variant="return"
-            className={`${secondaryButton} sx-r3-single-return`}
-          >
-            Volver a la revisión
-          </button>
         </div>
       </section>
 
       <section
         aria-labelledby="confidential-audit-heading"
-        className="mt-6 overflow-hidden rounded-xl border-2 border-surface-dark bg-white shadow-sm"
+        className="overflow-hidden sx-v3-confidential-panel"
       >
-        <div className="bg-surface-dark px-4 py-3">
+        <div className="px-4 py-3 sx-v3-confidential-head">
+          <p className="sx-v3-confidential-eyebrow">INFORMACIÓN RESTRINGIDA · CONFIDENTIAL</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className={`${zoneBadge} border border-white/70`}>Interno</span>
+            <span className="sx-v3-confidential-badge">Interno</span>
             <h3
               id="confidential-audit-heading"
-              className="font-display text-lg font-bold text-white"
+              className="font-display text-lg font-bold sx-v3-confidential-heading"
             >
               Auditoría confidencial
             </h3>
           </div>
+          <h4 className="sx-v3-confidential-title">Auditoría y correspondencias</h4>
         </div>
         <div className="p-4">
-          <p className="text-sm font-semibold text-neutral-800">
+          <p className="text-sm font-semibold text-neutral-800 sx-v3-confidential-notice">
             Confidencial — artefacto interno de auditoría
           </p>
           <p className={`mt-2 ${zoneBody}`}>
@@ -1998,7 +1999,7 @@ function SingleItemResult({
             aria-describedby={
               confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
             }
-            className={`mt-3 rounded border border-surface-dark px-4 py-2 text-sm font-semibold text-neutral-800 hover:bg-surface-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
+            className={`rounded px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-70 sx-v3-confidential-cta ${focusRing}`}
           >
             Descargar auditoría confidencial (.txt)
           </button>
@@ -2006,7 +2007,7 @@ function SingleItemResult({
             <div
               role="group"
               aria-labelledby="confidential-audit-confirm-heading"
-              className="mt-3 rounded border-2 border-surface-dark bg-surface-light px-3 py-2"
+              className="mt-3 rounded px-3 py-2 sx-v3-confidential-confirm"
             >
               <h4
                 id="confidential-audit-confirm-heading"
@@ -2023,14 +2024,14 @@ function SingleItemResult({
                 <button
                   type="button"
                   onClick={handleConfirmConfidentialDownload}
-                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+                  className={`rounded px-4 py-2 text-sm font-semibold text-white sx-v3-confirm-yes ${focusRing}`}
                 >
                   Confirmar descarga confidencial
                 </button>
                 <button
                   type="button"
                   onClick={handleCancelConfidentialDownload}
-                  className={`rounded border border-surface-dark px-4 py-2 text-sm font-semibold text-neutral-800 hover:bg-surface-dark hover:text-white ${focusRing}`}
+                  className={`rounded px-4 py-2 text-sm font-semibold sx-v3-confirm-no ${focusRing}`}
                 >
                   Cancelar descarga confidencial
                 </button>

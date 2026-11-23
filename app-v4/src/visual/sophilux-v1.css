@@ -2442,3 +2442,334 @@
     height: 51px;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* D-025 tramo D1: approved V3 Result composition over the real V4     */
+/* single-item Result. Presentational only: the Safe/Confidential      */
+/* separation, readiness, canonical payload and every handler stay     */
+/* authoritative in V4. Scoped to .sx-v3-result-layout and the new     */
+/* .sx-v3-result-*, .sx-v3-safe-*, .sx-v3-confidential-* classes.      */
+/* ------------------------------------------------------------------ */
+
+/* Two real columns: Safe ~65% left, Confidential ~35% right, with the  */
+/* factual state card running above both. Overrides the older R3 block  */
+/* composition only inside this layout (no display:contents).           */
+.sophilux-shell .sx-result-task .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.88fr) minmax(300px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sophilux-shell .sx-result-task .sx-result-workspace.sx-v3-result-layout > .sx-r3-single-overview {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 0;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-v3-result-layout
+  > .sx-r3-single-overview
+  > header.sx-v3-result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-heading-text {
+  min-width: 0;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-eyebrow {
+  margin: 0 0 4px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout
+  > .sx-r3-single-overview
+  > header.sx-v3-result-heading
+  h2 {
+  margin-top: 0;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: clamp(31px, 3vw, 40px);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-lead {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--sx-ink-soft);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-return {
+  margin-top: 0;
+  align-self: flex-start;
+  white-space: nowrap;
+}
+
+/* The one factual readiness card, running full width above both panels. */
+.sophilux-shell .sx-result-task .sx-v3-result-layout .sx-r3-single-state {
+  border-radius: 13px;
+  padding: 16px 20px;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout[data-result-state="ready"]
+  .sx-r3-single-state {
+  border-color: #a7dcc2;
+  background: #f0faf5;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout[data-result-state="needs-attention"]
+  .sx-r3-single-state {
+  border-color: #edd9b7;
+  background: #fffaf0;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout[data-result-state="blocked"]
+  .sx-r3-single-state {
+  border-color: #e6c3c7;
+  background: #fdf2f3;
+}
+
+/* The two real panels: Safe left, Confidential right, same row. */
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+  > section.sx-v3-safe-panel {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  margin-top: 0;
+  border: 1px solid var(--sx-line-strong);
+  background: #fff;
+  box-shadow: var(--sx-shadow);
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+  > section.sx-v3-confidential-panel {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  margin-top: 0;
+  border: 1px solid var(--sx-line-strong);
+  border-top: 3px solid #cbb0a6;
+  border-radius: 14px;
+  background: var(--sx-paper);
+  box-shadow: var(--sx-shadow);
+}
+
+/* Safe interior: one column (preview, actions, formats), never a grid  */
+/* inside the parent grid.                                              */
+.sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-single-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-heading {
+  min-width: 0;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-eyebrow {
+  margin: 0 0 4px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-title {
+  margin: 0;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: clamp(24px, 2.2vw, 29px);
+  font-weight: 600;
+  line-height: 1.08;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-safe-preview {
+  margin-top: 0;
+  background: #faf8f5;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-single-formats {
+  grid-column: auto;
+  margin-top: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--sx-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Confidential: a distinct, restrained rose/neutral material, never a */
+/* black band and never mixed with the Safe payload.                   */
+.sophilux-shell .sx-result-task .sx-v3-confidential-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #ecdfd9;
+  background: #f7efec;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-eyebrow {
+  margin: 0 0 7px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--sx-rose-deep);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-heading {
+  margin: 0;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-title {
+  margin: 6px 0 0;
+  color: #6d574f;
+  font-family: var(--sx-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-notice {
+  background: #fff8f3;
+  border: 1px solid #ead3c5;
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: #7c4c3c;
+  line-height: 1.5;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-cta {
+  margin-top: 12px;
+  border: 1px solid var(--sx-rose-deep);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-cta:hover:not(:disabled) {
+  background: #f9f1ee;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-confirm {
+  border: 1px solid #e2c8bd;
+  background: #fff8f3;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-yes {
+  background: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-yes:hover {
+  background: #6f4843;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-no {
+  border: 1px solid var(--sx-line-strong);
+  background: #fff;
+  color: var(--sx-ink);
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-no:hover {
+  background: #f5eeea;
+}
+
+/* Under 1024px: one column, Safe first, Confidential second, no overflow. */
+@media (max-width: 1023px) {
+  .sophilux-shell .sx-result-task .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .sophilux-shell
+    .sx-result-task
+    .sx-result-workspace.sx-v3-result-layout
+    > .sx-r3-single-overview {
+    grid-column: 1;
+  }
+
+  .sophilux-shell
+    .sx-result-task
+    .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+    > section.sx-v3-safe-panel,
+  .sophilux-shell
+    .sx-result-task
+    .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+    > section.sx-v3-confidential-panel {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .sophilux-shell
+    .sx-result-task
+    .sx-v3-result-layout
+    > .sx-r3-single-overview
+    > header.sx-v3-result-heading {
+    align-items: flex-start;
+  }
+
+  .sophilux-shell
+    .sx-result-task
+    .sx-v3-result-layout
+    > .sx-r3-single-overview
+    > header.sx-v3-result-heading
+    h2 {
+    font-size: 29px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-single-body {
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-v3-confidential-head {
+    padding: 14px 16px 12px;
+  }
+}

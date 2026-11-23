@@ -734,7 +734,9 @@ describe("App privacy gate (T08 U3)", () => {
     // Ordinary single-item journey: the last review decision -> Result in ONE
     // transition. The Privacy Gate stop is no longer mandatory.
     fireEvent.click(taskButton("Ver resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // The Privacy Gate is not hidden, deleted or disabled: it stays an enabled,
     // optional destination reachable from Review (G-HP2: no new destination).
@@ -821,7 +823,9 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     expect(pendingCount()).toBe(0);
     // D-024 direct path: Review → Result without a mandatory Gate stop.
     fireEvent.click(taskButton("Ver resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // REAL policy change from the Result: the session-dependent authorization
     // is invalidated (setPolicy keeps the flow position, the hook drops the
@@ -969,7 +973,9 @@ describe("App single-item Result revisit provenance (issue #84 correction)", () 
     await createReviewJob();
     acceptAllDetections();
     fireEvent.click(taskButton("Ver resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // A brand-new Job replaces the current one entirely (fresh domain id).
     fireEvent.click(taskButton("Nuevo trabajo"));
@@ -1208,7 +1214,9 @@ describe("App export step (T08 U4)", () => {
     acceptAllDetections();
     fireEvent.click(taskButton("Comprobación de privacidad"));
     fireEvent.click(taskButton("Ir al resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
   }
 
   /** Pure-domain replica: the same engine, text and decisions as the App flow. */
