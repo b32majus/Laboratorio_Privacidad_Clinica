@@ -385,10 +385,28 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       setNavigationError(null);
       setReplacementDraft("");
       setNoteDraft("");
+      // D-025 C2: after a confirmed acceptance of the detection that is still
+      // selected, reveal the next pending detection in text order. This moves
+      // transient navigation only (selectedId): it never decides, so the next
+      // detection stays pending until the reviewer acts on it explicitly.
+      if (
+        layout === "single" &&
+        decisionReceipt.decision === "accepted" &&
+        selectedId === decisionReceipt.id
+      ) {
+        const index = ordered.findIndex((detection) => detection.id === decisionReceipt.id);
+        const next =
+          index >= 0
+            ? ordered
+                .slice(index + 1)
+                .find((detection) => decisionStatusOf(session, detection.id) === "pending")
+            : undefined;
+        if (next) setSelectedId(next.id);
+      }
     } else {
       setError("No se pudo aplicar la decisión. El borrador se conserva; vuelve a intentarlo.");
     }
-  }, [decisionReceipt, session, sameContext]);
+  }, [decisionReceipt, session, sameContext, layout, selectedId, ordered]);
 
   /**
    * Single coherent detection-selection transition used by every selection
@@ -1284,7 +1302,7 @@ function InspectorPane(props: {
           <dl className="mt-2 space-y-1 text-sm text-neutral-800">
             <div className="flex flex-wrap gap-x-2">
               <dt className="font-semibold">Original</dt>
-              <dd>
+              <dd aria-live="polite" aria-atomic="true">
                 <code className="font-mono">{selected.original}</code>
               </dd>
             </div>
@@ -1387,7 +1405,20 @@ function InspectorPane(props: {
           ) : (
             <button
               type="button"
-              onClick={() => props.onDecide(selected.id, "accepted")}
+              onClick={(event) => {
+                // D-025 C2: the target changes after a successful Accept.
+                // Suppress the second click of the SAME double-click gesture:
+                // one inadvertent gesture must never decide two entities.
+                if (event.detail >= 2) return;
+                props.onDecide(selected.id, "accepted");
+              }}
+              onKeyDown={(event) => {
+                // Enter autorepeat can synthesize successive clicks on the
+                // newly selected entity without a second deliberate keypress.
+                if (event.repeat && (event.key === "Enter" || event.key === " ")) {
+                  event.preventDefault();
+                }
+              }}
               className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
             >
               Aceptar detección

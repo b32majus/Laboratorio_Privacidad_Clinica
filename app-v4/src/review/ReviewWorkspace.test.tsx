@@ -297,10 +297,18 @@ describe("Review productivity — decision continuity", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
     expect(ref.current.decisions[initial.detections[0].id].note).toBe("Nota guardada");
-    fireEvent.click(screen.getByRole("button", { name: "Siguiente pendiente" }));
+    // D-025 V3: successful Accept now selects the next pending item. Explicit
+    // navigation is no longer needed; every pending item still needs its own click.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Inspector del hallazgo" })).toHaveTextContent(
+      "612345678"
+    );
+    expect(ref.current.decisions[initial.detections[1].id]).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
-    fireEvent.click(screen.getByRole("button", { name: "Siguiente pendiente" }));
+    expect(screen.getByRole("complementary", { name: "Inspector del hallazgo" })).toHaveTextContent(
+      "2024/089756"
+    );
+    expect(ref.current.decisions[initial.detections[2].id]).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
     expect(screen.getByText(/^Sin pendientes\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Siguiente pendiente" })).toBeDisabled();
@@ -808,6 +816,9 @@ describe("ReviewWorkspace — decision actions mutate the session", () => {
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
     fireEvent.click(screen.getByRole("button", { name: /aceptar detección/i }));
+    // D-025 auto-advances after confirmed Accept; return intentionally to the
+    // already-decided entity to verify manual-marking Cancel preserves it.
+    fireEvent.click(detectionSpanButton("Carmen Sánchez"));
     fireEvent.change(screen.getByLabelText("Nota (opcional)"), {
       target: { value: "Nota conservada" },
     });
