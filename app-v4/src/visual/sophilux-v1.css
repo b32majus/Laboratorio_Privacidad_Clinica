@@ -1647,6 +1647,81 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* D-025 C3: contextual manual classifier over the original document.  */
+/* Presentation only: it offers a category, never adds or accepts data. */
+/* Fixed placement keeps it out of the document flow and out of the     */
+/* source group that owns the offsets; it wraps instead of overflowing. */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-review-task .sx-v3-manual-popover {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 9px 10px;
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(45, 41, 38, 0.16);
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-title {
+  flex-basis: 100%;
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-option {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-option:hover {
+  border-color: var(--sx-rose);
+  background: var(--sx-rose-soft);
+  color: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-hint {
+  flex-basis: 100%;
+  color: var(--sx-ink-faint);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover {
+    gap: 5px;
+    max-width: calc(100vw - 20px);
+    padding: 8px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover-title,
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover-hint {
+    font-size: 10px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover-option {
+    min-height: 36px;
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+}
+
 /* Cells: processed summary beside reprocessing; active work before prose. */
 .sophilux-shell .sx-cells-task .sx-r3-cells-tools {
   display: flex;

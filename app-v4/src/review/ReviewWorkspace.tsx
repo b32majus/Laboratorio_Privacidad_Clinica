@@ -76,6 +76,24 @@ const STATUS_FILTERS: readonly { readonly value: StatusFilter; readonly label: s
   { value: "low-confidence", label: "Baja confianza" },
 ];
 
+/**
+ * D-025 C3: the five V3 manual-classification categories. Choosing one only
+ * PREFILLS the existing editable manual type; the reviewer confirms it in the
+ * canonical form and the domain remains the only authority that appends a
+ * pending manual detection. They are a gesture vocabulary, not a detector
+ * list, and never certify a diagnosis.
+ */
+const V3_MANUAL_TYPES: readonly { readonly label: string; readonly type: string }[] = [
+  { label: "Nombre", type: "NOMBRE" },
+  { label: "ID", type: "IDENTIFICADOR" },
+  { label: "Fecha", type: "FECHA" },
+  { label: "Lugar", type: "UBICACION" },
+  { label: "Sospechoso", type: "SOSPECHOSO" },
+];
+
+/** Transient popover placement (pixels). Never an offset authority. */
+type ManualPopoverAnchor = { readonly top: number; readonly left: number };
+
 type KeepOriginalIntent = {
   readonly session: ReviewSession;
   readonly id: string;
@@ -180,6 +198,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const [manualError, setManualError] = useState<string | null>(null);
   const [manualReceipt, setManualReceipt] = useState<ManualReceipt | null>(null);
   const [manualAdded, setManualAdded] = useState<ManualAdded | null>(null);
+  // D-025 C3: transient presence/placement of the contextual classifier. It
+  // carries no text, offsets or session reference and disappears on any
+  // session change, form opening or cancellation.
+  const [manualPopover, setManualPopover] = useState<ManualPopoverAnchor | null>(null);
   const manualAuthorityRef = useRef(manualCapture);
   const sourceRef = useRef<HTMLDivElement>(null);
   const markRef = useRef<HTMLButtonElement>(null);
@@ -222,6 +244,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     setDecisionReceipt(null);
     setShortcutHelpOpen(false);
     setMobileView("document");
+    setManualPopover(null);
   }
   useLayoutEffect(() => {
     const active = document.activeElement;
@@ -304,6 +327,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     manualAuthorityRef.current = null;
     setManualCapture(null);
     setManualType("");
+    setManualPopover(null);
     setManualError(
       "El documento ha cambiado. Selecciona de nuevo un fragmento del texto original."
     );
@@ -503,15 +527,45 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     }
   };
 
-  const captureSelection = () => {
+  /**
+   * The single manual-capture entry point. `prefill` (D-025 C3) only seeds the
+   * editable type; the capture itself is always re-proved by
+   * {@link selectionOffsets} at activation time, so an invalidated selection
+   * fails closed through the existing message.
+   */
+  const captureSelection = (prefill?: string) => {
+    setManualPopover(null);
     const capture = selectionOffsets(sourceRef.current, session);
     manualAuthorityRef.current = capture;
     setManualCapture(capture);
-    setManualType("");
+    setManualType(prefill ?? "");
     setManualAdded(null);
     setManualError(
       capture ? null : "Selecciona un fragmento del texto original y vuelve a marcarlo."
     );
+  };
+
+  /**
+   * D-025 C3: after a selection gesture inside the original document only
+   * OFFER the V3 categories. Validity is decided by the existing offset
+   * authority; the range rect is read solely to place the popover inside the
+   * viewport. No text, offset or range is copied into the DOM or CSS, and an
+   * in-progress manual form never opens a second one.
+   */
+  const handleSourceSelection = () => {
+    if (layout !== "single" || currentManual) {
+      setManualPopover(null);
+      return;
+    }
+    if (!selectionOffsets(sourceRef.current, session)) {
+      setManualPopover(null);
+      return;
+    }
+    setManualPopover(manualPopoverPosition(rangeRect()));
+  };
+
+  const chooseManualType = (type: string) => {
+    captureSelection(type);
   };
 
   const handleShortcut = (event: KeyboardEvent<HTMLElement>) => {
@@ -589,7 +643,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         segments={segments}
         selectedId={selectedId}
         onSelect={selectDetection}
-        onUseSelection={captureSelection}
+        onUseSelection={() => captureSelection()}
+        onSourceSelection={handleSourceSelection}
+        typedChoice={chooseManualType}
+        contextualPopover={manualPopover}
       />
     ),
     findings: (
@@ -690,6 +747,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
           setManualCapture(null);
           setManualType("");
           setManualError(null);
+          setManualPopover(null);
           markRef.current?.scrollIntoView?.({ block: "nearest" });
           markRef.current?.focus();
         }}
@@ -769,6 +827,51 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       </div>
     </section>
   );
+}
+
+/** Placement geometry, read from the live range only to position the popover. */
+function rangeRect(): DOMRect | null {
+  try {
+    const selection = window.getSelection();
+    if (!selection || selection.rangeCount !== 1) return null;
+    const range = selection.getRangeAt(0);
+    if (typeof range.getBoundingClientRect !== "function") return null;
+    const rect = range.getBoundingClientRect();
+    return rect && (rect.width > 0 || rect.height > 0) ? rect : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Keep the transient popover inside the viewport. Without layout geometry
+ * (zero-sized rect, e.g. JSDOM) it falls back to a fixed viewport position:
+ * placement never decides whether the reviewer may mark a valid selection.
+ */
+function manualPopoverPosition(rect: DOMRect | null): ManualPopoverAnchor {
+  const margin = 12;
+  const viewportWidth =
+    typeof window === "undefined" || window.innerWidth <= 0 ? 1024 : window.innerWidth;
+  const viewportHeight =
+    typeof window === "undefined" || window.innerHeight <= 0 ? 768 : window.innerHeight;
+  const width = Math.max(200, Math.min(340, viewportWidth - margin * 2));
+  const height = 76;
+  if (!rect) {
+    return { top: margin, left: Math.max(margin, Math.round((viewportWidth - width) / 2)) };
+  }
+  const left = Math.min(
+    Math.max(margin, rect.left + rect.width / 2 - width / 2),
+    Math.max(margin, viewportWidth - width - margin)
+  );
+  const above = rect.top - height - 10;
+  const top =
+    above >= margin
+      ? above
+      : Math.min(
+          Math.max(margin, rect.bottom + 9),
+          Math.max(margin, viewportHeight - height - margin)
+        );
+  return { top: Math.round(top), left: Math.round(left) };
 }
 
 function validCapture(capture: ManualCapture): boolean {
@@ -1046,6 +1149,12 @@ function DocumentPane(props: {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onUseSelection: () => void;
+  /** Re-evaluate the live original-text selection after a selection gesture. */
+  onSourceSelection: () => void;
+  /** Prefill the canonical manual type with the chosen V3 category. */
+  typedChoice: (type: string) => void;
+  /** Transient placement of the contextual classifier, or null when hidden. */
+  contextualPopover: ManualPopoverAnchor | null;
 }): ReactElement {
   const { session, segments, selectedId, onSelect, onUseSelection } = props;
   return (
@@ -1068,6 +1177,22 @@ function DocumentPane(props: {
           role="group"
           aria-label="Texto del documento con hallazgos"
           tabIndex={-1}
+          onMouseUp={props.onSourceSelection}
+          onKeyUp={(event) => {
+            // Only keys that can change a range: typing elsewhere never opens
+            // the classifier, and the F shortcut keeps opening the form.
+            if (
+              event.key === "Shift" ||
+              event.key === "ArrowLeft" ||
+              event.key === "ArrowRight" ||
+              event.key === "ArrowUp" ||
+              event.key === "ArrowDown" ||
+              event.key === "Home" ||
+              event.key === "End"
+            )
+              props.onSourceSelection();
+          }}
+          onTouchEnd={props.onSourceSelection}
           className={`mt-2 max-h-[32rem] overflow-y-auto whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-neutral-900 ${focusRing}`}
         >
           {segments.map((segment, index) => {
@@ -1099,6 +1224,35 @@ function DocumentPane(props: {
             );
           })}
         </div>
+        {props.contextualPopover && (
+          /*
+            D-025 C3 contextual classifier. It is a sibling of the source group
+            (never a child): selectionOffsets requires exactly one direct text
+            node per source span/button. preventDefault on mousedown keeps the
+            browser selection alive so the chosen category re-proves the same
+            offsets instead of trusting the popup.
+          */
+          <div
+            role="toolbar"
+            aria-label="Clasificar selección manual"
+            className="sx-v3-manual-popover"
+            style={{ top: props.contextualPopover.top, left: props.contextualPopover.left }}
+            onMouseDown={(event) => event.preventDefault()}
+          >
+            <span className="sx-v3-manual-popover-title">Marcar como</span>
+            {V3_MANUAL_TYPES.map((option) => (
+              <button
+                key={option.type}
+                type="button"
+                onClick={() => props.typedChoice(option.type)}
+                className={`sx-v3-manual-popover-option ${focusRing}`}
+              >
+                {option.label}
+              </button>
+            ))}
+            <span className="sx-v3-manual-popover-hint">Después confirma en el formulario</span>
+          </div>
+        )}
         <p className="mt-2 text-xs text-neutral-700">
           Selecciona un fragmento del texto original y pulsa «Marcar dato no detectado».
         </p>
