@@ -1704,3 +1704,348 @@
     grid-column: 1;
   }
 }
+
+/* ------------------------------------------------------------------ */
+/* D-025 tramo A: Entry policy summary + accessible policy dialog.     */
+/* Approved reference: docs/design/propuestas/primer-vertical. Scoped   */
+/* to the new sx-v3-policy-* classes so no other surface is recoded.    */
+/* ------------------------------------------------------------------ */
+
+.sophilux-shell .sx-v3-policy {
+  border: 1px solid #dfd1cb;
+  border-radius: 12px;
+  background: #fffdfa;
+  overflow: hidden;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-v3-policy-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-v3-policy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #f4e9e4;
+  color: #835852;
+}
+
+.sophilux-shell .sx-v3-policy-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-v3-policy-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-name {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--sx-serif);
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: #252b30;
+}
+
+.sophilux-shell .sx-v3-policy-desc {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-trigger {
+  flex-shrink: 0;
+  border: 1px solid #d9c0b9;
+  border-radius: 9px;
+  background: #fff;
+  color: #835852;
+  padding: 9px 14px;
+  min-height: 38px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sophilux-shell .sx-v3-policy-trigger:hover {
+  background: #fffaf8;
+  border-color: #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-tip {
+  margin: 0;
+  border-top: 1px solid #eae0da;
+  background: #fffdfc;
+  padding: 7px 16px 9px 70px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #7d6b64;
+}
+
+/* Dialog */
+
+.sophilux-shell .sx-v3-policy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(45, 41, 38, 0.42);
+  overflow-y: auto;
+}
+
+.sophilux-shell .sx-v3-policy-dialog {
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 22px 24px 20px;
+  border: 1px solid #dfd1cb;
+  border-radius: 12px;
+  background: #faf8f5;
+  box-shadow: 0 22px 60px rgba(45, 41, 38, 0.22);
+}
+
+.sophilux-shell .sx-v3-policy-dialog:focus {
+  outline: none;
+}
+
+.sophilux-shell .sx-v3-policy-dialog:focus-visible {
+  outline: 2px solid #8f6257;
+  outline-offset: 2px;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sophilux-shell .sx-v3-policy-eyebrow {
+  margin: 0 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #835852;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-title {
+  margin: 0;
+  font-family: var(--sx-serif);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: #252b30;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-desc {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-close {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #766b65;
+  font-size: 24px;
+  line-height: 1;
+  padding: 2px 7px;
+}
+
+.sophilux-shell .sx-v3-policy-close:hover {
+  background: #f2eae5;
+  color: #514a45;
+}
+
+.sophilux-shell .sx-v3-policy-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 17px 0 12px;
+}
+
+.sophilux-shell .sx-v3-policy-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 118px;
+  padding: 14px;
+  border: 1px solid #e8e4e0;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.sophilux-shell .sx-v3-policy-choice:hover {
+  border-color: #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-choice[aria-checked="true"] {
+  border: 2px solid #b88a7f;
+  background: #fffaf8;
+  padding: 13px;
+}
+
+.sophilux-shell .sx-v3-policy-choice-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #252b30;
+}
+
+.sophilux-shell .sx-v3-policy-radio {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #bdb6b0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.sophilux-shell .sx-v3-policy-choice[aria-checked="true"] .sx-v3-policy-radio {
+  border: 5px solid #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-choice-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-foot {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #847c76;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.sophilux-shell .sx-v3-policy-cancel {
+  border: 1px solid #d9c0b9;
+  border-radius: 9px;
+  background: #fff;
+  color: #835852;
+  padding: 10px 16px;
+  min-height: 39px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sophilux-shell .sx-v3-policy-cancel:hover {
+  background: #fffaf8;
+  border-color: #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-apply {
+  border: 1px solid #b88a7f;
+  border-radius: 9px;
+  background: #b88a7f;
+  color: #fff;
+  padding: 10px 16px;
+  min-height: 39px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sophilux-shell .sx-v3-policy-apply:hover {
+  background: #966a60;
+  border-color: #966a60;
+}
+
+@media (max-width: 600px) {
+  .sophilux-shell .sx-v3-policy-line {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-v3-policy-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .sophilux-shell .sx-v3-policy-name {
+    font-size: 16px;
+  }
+
+  .sophilux-shell .sx-v3-policy-trigger {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .sophilux-shell .sx-v3-policy-tip {
+    padding: 8px 12px;
+  }
+
+  .sophilux-shell .sx-v3-policy-overlay {
+    padding: 10px;
+  }
+
+  .sophilux-shell .sx-v3-policy-dialog {
+    max-height: calc(100vh - 20px);
+    padding: 18px 16px 16px;
+  }
+
+  .sophilux-shell .sx-v3-policy-dialog-title {
+    font-size: 24px;
+  }
+
+  .sophilux-shell .sx-v3-policy-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .sophilux-shell .sx-v3-policy-choice {
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-v3-policy-choice[aria-checked="true"] {
+    padding: 11px;
+  }
+
+  .sophilux-shell .sx-v3-policy-dialog-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}

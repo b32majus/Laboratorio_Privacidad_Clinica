@@ -10,7 +10,7 @@
  * Sensitive job data stays memory-only (D-013); "Borrar sesión" discards it.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ChangeEvent, ReactElement } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactElement } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -183,6 +183,15 @@ export function App() {
   const startReview = session.startReview;
   const [draftText, setDraftText] = useState("");
   const [draftFiles, setDraftFiles] = useState<File[]>([]);
+  /**
+   * D-025 tramo A: the policy chosen in Entrada for the job that is ABOUT to
+   * be created. It is a draft fact only — choosing or applying it in the modal
+   * never touches the current Job or its processing state. The chosen value is
+   * handed to the single creation authority and belongs atomically to the new
+   * Job from its first attempt (see `useJobSession.create`). Cleared by
+   * "Nuevo trabajo" / "Borrar sesión", never before a creation completes.
+   */
+  const [draftPolicy, setDraftPolicy] = useState<PrivacyPolicyId>("standard");
   const [inputError, setInputError] = useState<InputAlert | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -282,7 +291,9 @@ export function App() {
    */
   const handleCreateJob = (input: JobInput, refusalContext?: { readonly fileName?: string }) => {
     try {
-      session.create(input);
+      // D-025: the draft policy is applied to the new Job inside the SAME
+      // creation write, before any processing attempt exists.
+      session.create(input, draftPolicy);
     } catch (error) {
       setInputError(
         error instanceof JobModelError
@@ -525,6 +536,7 @@ export function App() {
   const handleClearSession = () => {
     session.clear();
     resetDraft();
+    setDraftPolicy("standard");
     setReviewError(null);
   };
 
@@ -1002,6 +1014,7 @@ export function App() {
                 onClick={() => {
                   session.clear();
                   resetDraft();
+                  setDraftPolicy("standard");
                 }}
                 title="Inicia un trabajo nuevo. Sustituye el trabajo actual y borra sus borradores."
                 aria-describedby="session-actions-help"
@@ -1095,6 +1108,8 @@ export function App() {
           <InputStep
             draftText={draftText}
             draftFiles={draftFiles}
+            draftPolicy={draftPolicy}
+            onDraftPolicyChange={setDraftPolicy}
             inputError={presentInputAlert(inputError)}
             isExtracting={isExtracting}
             batchRead={batchRead}
@@ -1840,6 +1855,8 @@ function IntendedUseGuidance({ jobKind }: { jobKind: JobKind | null }) {
 function InputStep(props: {
   draftText: string;
   draftFiles: File[];
+  draftPolicy: PrivacyPolicyId;
+  onDraftPolicyChange: (policyId: PrivacyPolicyId) => void;
   inputError: string | null;
   isExtracting: boolean;
   batchRead: { readonly total: number; readonly done: number } | null;
@@ -1860,6 +1877,107 @@ function InputStep(props: {
   const [pasteBusy, setPasteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [intakeMode, setIntakeMode] = useState<"text" | "files">("text");
+
+  /**
+   * D-025 tramo A: the policy dialog is LOCAL UI state only. `policyDraft` is
+   * its pending choice — applying commits it to the Entry draft, cancelling
+   * never does; neither touches the current Job, its policy or processing.
+   */
+  const [policyDialogOpen, setPolicyDialogOpen] = useState(false);
+  const [policyDraft, setPolicyDraft] = useState<PrivacyPolicyId>(props.draftPolicy);
+  const policyDialogRef = useRef<HTMLDivElement | null>(null);
+  const policyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const policyRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  /**
+   * The policy copy is DERIVED from the same presentation seam as the Policy
+   * guidance workspace (no second policy table). Before a Job exists the
+   * pending draft is for the first text vertical, so no job-kind availability
+   * is claimed here.
+   */
+  const policyEntries = buildPolicyGuidance("text");
+  const selectedPolicyEntry =
+    policyEntries.find((entry) => entry.policyId === props.draftPolicy) ?? policyEntries[0];
+
+  const openPolicyDialog = () => {
+    setPolicyDraft(props.draftPolicy);
+    setPolicyDialogOpen(true);
+  };
+
+  const closePolicyDialog = () => {
+    setPolicyDialogOpen(false);
+    policyTriggerRef.current?.focus();
+  };
+
+  const applyPolicyDraft = () => {
+    props.onDraftPolicyChange(policyDraft);
+    setPolicyDialogOpen(false);
+    policyTriggerRef.current?.focus();
+  };
+
+  /** Move focus into the dialog when it opens (checked option, else dialog). */
+  useEffect(() => {
+    if (!policyDialogOpen) return;
+    const dialog = policyDialogRef.current;
+    if (dialog === null) return;
+    const checked = dialog.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    (checked ?? dialog).focus();
+  }, [policyDialogOpen]);
+
+  /** Escape closes without applying; Tab cycles inside the dialog. */
+  const handlePolicyDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePolicyDialog();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const dialog = policyDialogRef.current;
+    if (dialog === null) return;
+    const focusable = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+      )
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  /**
+   * Radiogroup keyboard model: one tab stop (the selected option), arrows move
+   * and select, Home/End jump to the ends.
+   */
+  const handlePolicyOptionsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const moves: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowDown: 1,
+      ArrowLeft: -1,
+      ArrowUp: -1,
+    };
+    let nextIndex: number;
+    if (event.key in moves) {
+      nextIndex =
+        (POLICY_IDS.indexOf(policyDraft) + moves[event.key] + POLICY_IDS.length) % POLICY_IDS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = POLICY_IDS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    setPolicyDraft(POLICY_IDS[nextIndex]);
+    policyRadioRefs.current[nextIndex]?.focus();
+  };
 
   /**
    * CORA-80-01 draft-authority guard. A pending clipboard read may fill the
@@ -1980,6 +2098,149 @@ function InputStep(props: {
             </div>
           </div>
           <div className="sx-card-body">
+            {/* D-025 tramo A: the policy for the job about to be created is
+                chosen BEFORE processing, next to the intake it governs. */}
+            <section className="sx-v3-policy" aria-labelledby="input-policy-heading">
+              <div className="sx-v3-policy-line">
+                <span className="sx-v3-policy-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="21"
+                    height="21"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    focusable="false"
+                  >
+                    <path d="M12 3 19 6v5.5c0 4.3-2.9 7.4-7 9.5-4.1-2.1-7-5.2-7-9.5V6l7-3Z" />
+                    <path d="M9.2 12.1l2 2 3.6-4" />
+                  </svg>
+                </span>
+                <div className="sx-v3-policy-summary">
+                  <p className="sx-v3-policy-label" id="input-policy-heading">
+                    Política para este trabajo
+                  </p>
+                  <strong className="sx-v3-policy-name">{POLICY_LABELS[props.draftPolicy]}</strong>
+                  <p className="sx-v3-policy-desc">{selectedPolicyEntry.guidance}</p>
+                </div>
+                <button
+                  ref={policyTriggerRef}
+                  type="button"
+                  onClick={openPolicyDialog}
+                  className={`sx-v3-policy-trigger ${focusRing}`}
+                >
+                  Elegir política
+                </button>
+              </div>
+              <p className="sx-v3-policy-tip">
+                La política se elige antes del procesamiento. Si la cambias después, habrá que
+                repetir la revisión.
+              </p>
+            </section>
+
+            {policyDialogOpen && (
+              <div
+                className="sx-v3-policy-overlay"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) closePolicyDialog();
+                }}
+              >
+                <div
+                  ref={policyDialogRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="policy-dialog-title"
+                  aria-describedby="policy-dialog-description"
+                  tabIndex={-1}
+                  onKeyDown={handlePolicyDialogKeyDown}
+                  className="sx-v3-policy-dialog"
+                >
+                  <div className="sx-v3-policy-dialog-heading">
+                    <div>
+                      <p className="sx-v3-policy-eyebrow">Antes de procesar</p>
+                      <h2 id="policy-dialog-title" className="sx-v3-policy-dialog-title">
+                        ¿Cómo utilizarás el resultado?
+                      </h2>
+                      <p id="policy-dialog-description" className="sx-v3-policy-dialog-desc">
+                        Selecciona la política del trabajo que vas a crear. La elección se aplica
+                        al crear el trabajo y no cambia la del trabajo actual.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={closePolicyDialog}
+                      aria-label="Cerrar"
+                      className={`sx-v3-policy-close ${focusRing}`}
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <div
+                    role="radiogroup"
+                    aria-labelledby="policy-dialog-title"
+                    className="sx-v3-policy-options"
+                    onKeyDown={handlePolicyOptionsKeyDown}
+                  >
+                    {policyEntries.map((entry, index) => {
+                      const checked = entry.policyId === policyDraft;
+                      return (
+                        <button
+                          key={entry.policyId}
+                          ref={(node) => {
+                            policyRadioRefs.current[index] = node;
+                          }}
+                          type="button"
+                          role="radio"
+                          aria-checked={checked}
+                          aria-labelledby={`policy-option-name-${entry.policyId}`}
+                          aria-describedby={`policy-option-desc-${entry.policyId}`}
+                          tabIndex={checked ? 0 : -1}
+                          onClick={() => setPolicyDraft(entry.policyId)}
+                          className={`sx-v3-policy-choice ${focusRing}`}
+                        >
+                          <span
+                            className="sx-v3-policy-choice-name"
+                            id={`policy-option-name-${entry.policyId}`}
+                          >
+                            <span className="sx-v3-policy-radio" aria-hidden="true" />
+                            {POLICY_LABELS[entry.policyId]}
+                          </span>
+                          <span
+                            className="sx-v3-policy-choice-desc"
+                            id={`policy-option-desc-${entry.policyId}`}
+                          >
+                            {entry.guidance}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="sx-v3-policy-dialog-foot">
+                    Esta selección solo fija la política del trabajo que vas a crear. El
+                    procesamiento se ejecuta localmente en tu navegador.
+                  </p>
+                  <div className="sx-v3-policy-dialog-actions">
+                    <button
+                      type="button"
+                      onClick={closePolicyDialog}
+                      className={`sx-v3-policy-cancel ${focusRing}`}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={applyPolicyDraft}
+                      className={`sx-v3-policy-apply ${focusRing}`}
+                    >
+                      Usar esta política
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="sx-intake-switch" role="group" aria-label="Tipo de entrada">
               <button
                 type="button"

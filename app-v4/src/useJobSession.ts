@@ -554,11 +554,21 @@ export function useJobSession() {
   const freeTextRef = useRef(freeText);
   freeTextRef.current = freeText;
 
-  const create = useCallback((input: JobInput) => {
+  /**
+   * Create the Job and, when a policy is supplied, apply it to the NEW job in
+   * the SAME atomic write (D-025): `setPolicy(createJob(input), policyId)` is
+   * composed OUTSIDE the state updater (file convention above), so the very
+   * first processing attempt already runs under the chosen policy and the job
+   * is never processed as `standard` and re-tagged afterwards. The policy is
+   * optional and defaults to the domain's own `standard`, so every existing
+   * caller keeps its current behaviour; an unknown id is refused by the domain
+   * `setPolicy` before anything is written.
+   */
+  const create = useCallback((input: JobInput, policyId: PrivacyPolicyId = "standard") => {
     setStructured(null);
     setStructuredOptions(null);
     setFreeText(null);
-    setState({ job: createJob(input), review: null, batch: null });
+    setState({ job: setPolicy(createJob(input), policyId), review: null, batch: null });
   }, []);
 
   const clear = useCallback(() => {
