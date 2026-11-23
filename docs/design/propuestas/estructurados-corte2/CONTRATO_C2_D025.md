@@ -15,6 +15,17 @@ Maqueta offline navegable y **no clínica**, con 32 encabezados ficticios y 19 p
 
 La visualización conserva tipografías, colores, fondos, paso numerado, paneles y botones de `batch.css` V3. Para incorporar V4, la tabla presenta **Columna / Clasificación / Tratamiento / Estado**, con inspector de la columna seleccionada a la derecha (escritorio) y por encima de la tabla (móvil). Las muestras de celdas y valores de pacientes no se muestran: diferencia obligatoria por privacidad. Estructurado V3 utilizaba selectores dentro de filas; V4 requiere explícitamente un inspector canónico, así que esta solución es **una propuesta pendiente de validación humana**, no una reproducción exacta ya aprobada.
 
+## Ajuste de propuesta por feedback de Sil (23/11/2026; aún sin GO de React)
+
+La revisión humana detectó cuatro ambigüedades reales de la **maqueta**: el prefijo PAC parecía pertenecer a la numeración de visitas; parecía editable pero estaba deshabilitado; faltaba comprender las clases y los tratamientos; y «Ver Resultado» quedaba debajo de una tabla de 32 filas, aunque la vista simulada sí existía. Se corrigen **solo en la maqueta**:
+
+1. **Vinculación del paciente:** texto exacto «Columna que identifica al paciente en el archivo original». La selección es explícita; ninguna cabecera se elige automáticamente. Sin selección no se puede generar una secuencia por paciente.
+2. **Identificador de estudio generado:** texto «Prefijo del ID_ESTUDIO», entrada realmente editable con el comportamiento definido en V4 `structured/output-options.ts`: defecto `PAC`; blanco = `PAC`; letras/dígitos y primera letra alfabética, máximo 10 caracteres; fallo visible para inválidos. Ejemplos `PAC_001`, `PAC_002`. La misma persona conserva el mismo ID **dentro de ese trabajo**, no entre trabajos.
+3. **Numeración por fila del mismo paciente:** texto «Añadir columna Visita_Num» con `checkbox` habilitado solo cuando hay identificador de paciente; `1,2,3...` siguen **orden de filas**, no cronología inferida a partir de fechas. Ejemplo `PAC_001 · Visita 1`, `PAC_001 · Visita 2`, `PAC_002 · Visita 1`. El ejemplo se actualiza si Sil cambia prefijo o marca/desmarca visitas.
+4. **Inspector contextual:** «Clasificación de la columna» y «Tratamiento de la columna» con microayuda por valor elegido y detalles desplegables `¿Qué significa cada clasificación?` y `¿Qué hace cada tratamiento?`. Incluyen identificador, cuasi-identificador, sensible, no sensible, desconocido; eliminar, seudonimizar, conservar, procesar como texto y pendiente; acciones derivadas de ID de estudio y fechas solo como explicaciones de V4. La demostración deshabilita escoger Conservar cuando es desconocido o identificador y presenta el bloqueo derivado como tal. Estas ayudas no sustituyen la lista real de acciones permitidas de V4.
+5. **Resultado accesible:** CTA «Ver propuesta de Resultado» al principio del bloque de configuración y después de la tabla. Siempre muestra una **previsualización**, incluso si hay pendientes, con Safe/Confidential visualmente separados y todas las descargas inhabilitadas. No equivale a superar el Privacy Gate ni a que exista un archivo procesado.
+6. **Ejemplos prudentes:** las columnas clínicas que aparecen sin pendientes en este ejemplo ficticio se muestran como Sensibles, no como «No sensible» por automatismo del prototipo. Son estados ilustrativos, **no clasificación ni dictamen de riesgo del motor V4**.
+
 ## Criterios de aceptación propuestos para React (DIA/Metis a decidir al iniciar)
 
 1. Entrada con CSV/XLS/XLSX y cuatro políticas **seleccionadas antes del Job**, usando el loader seguro local V4. Errores, hojas múltiples y fila de encabezado se resuelven explícitamente, sin elección arbitraria.
@@ -38,7 +49,7 @@ La visualización conserva tipografías, colores, fondos, paso numerado, paneles
 ## Estado y evidencias
 
 - Propuesta: `docs/design/propuestas/estructurados-corte2/index.html`.
-- Screenshots: `screenshots/config-1440.png`, `config-375.png`, `resultado-1440.png`, `resultado-375.png`.
-- Playwright offline de propuesta: 32 filas, 19 pendientes; cambiar clasificación reduce a 18 en la simulación, filtro muestra 18, exportaciones inhabilitadas, 0 excepciones JS, 0 peticiones externas, 0 scroll horizontal a 1440/375.
+- Capturas Playwright: `screenshots/carga-*`, `config-*`, `ayudas-*`, `resultado-*`, tanto a 1440 como a 375 px (8 PNG en total).
+- QA offline `qa.cjs` / `qa-resultado.json`: 32 filas, 19 pendientes; cambiar clasificación reduce a 18; filtro 18; prefijo editable (`HS1`→`HS1_001`) y error para inválidos; fallback vacío `PAC`; Visita_Num sólo disponible con ID de paciente; ayuda contextual accesible; resultado navegable desde arriba y desde abajo aun con pendientes; todas las exportaciones inhabilitadas, 0 excepciones JS, 0 peticiones externas, 0 scroll horizontal a 1440/375.
 - **No se han ejecutado tests de integración React en este corte**, puesto que aún es una propuesta HTML aislada.
 - Prohibido tocar PR #141, producción, motor V4, enlaces del VPS, sesiones Herdr ajenas o material de pacientes reales sin autorización.

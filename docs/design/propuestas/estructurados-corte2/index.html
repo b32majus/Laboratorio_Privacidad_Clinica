@@ -13,6 +13,27 @@ main{max-width:1100px;margin:28px auto;padding:0 22px 80px}.breadcrumb{font-size
 .crumbs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 24px}.crumbs span{padding:5px 12px;border-radius:7px;background:#fff;color:var(--muted);border:1px solid var(--line);font-size:12px}.crumbs span[aria-current=step]{background:#F5E6D3;border-color:#D4AFA6;color:#513a35;font-weight:600}
 .panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:19px;min-width:0}.panel p{margin:6px 0 13px}.small{font-size:12px;color:var(--muted)}label{font-size:13px;font-weight:600;display:block;margin:10px 0 6px}.field,select,input[type=text]{max-width:100%;width:100%;background:#fff;border:1px solid #D4C5C0;border-radius:8px;padding:10px 12px;color:var(--ink)}.max-field{max-width:420px}.btn{border:1px solid #D4C5C0;padding:10px 15px;border-radius:8px;background:white;color:var(--ink);font-weight:600}.primary{background:var(--active);border-color:var(--active);color:white}.btn:hover:not(:disabled){filter:brightness(.97)}.button-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}.upload{border:2px dashed #D4C5C0;padding:55px 24px;text-align:center;border-radius:12px;background:#FAF8F5;margin-top:18px}.upload h3{margin:0}.upload p{color:var(--muted)}.mini{font-size:12px}.summary{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 17px}.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-width:150px;flex:1}.stat strong{display:block;font-size:24px;line-height:1.1;font-weight:600}.stat span{font-size:12px;color:var(--muted)}
 .alert{background:var(--warn);border:1px solid #e5d19b;border-radius:8px;padding:12px 15px;margin:0 0 17px;color:#5d4927}.ready{background:var(--safe);border:1px solid #b5cbb5;color:#365439}.two{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(285px,1fr);gap:18px;align-items:start}.table-wrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;min-width:615px}th{text-align:left;background:#FAF8F5;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.3px;padding:12px 10px;border-bottom:2px solid var(--line)}td{vertical-align:top;padding:10px;border-bottom:1px solid var(--line);font-size:12px}tr:last-child td{border-bottom:0}tr.active{background:#F9EDE8}tr:hover{background:#FCF7F5}td button{font-weight:600;background:none;border:0;color:#71534c;text-decoration:underline;text-underline-offset:3px;padding:2px 0;text-align:left}.tag{display:inline-block;font-size:10px;font-weight:600;border-radius:5px;padding:3px 6px;background:#F6F1EE;color:#63534d}.pending{background:var(--warn);color:#675324}.resolved{background:var(--safe);color:#30503a}.filter{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 13px}.filter .btn{padding:6px 11px;font-size:12px}.filter .active{background:#F5E6D3;border-color:#D4AFA6}.inspector{position:sticky;top:14px}.meta{background:#FAF8F5;border-radius:8px;padding:10px 12px;margin:10px 0;font-size:12px}.meta div{display:flex;justify-content:space-between;gap:8px;margin:3px 0}.inline{display:flex;align-items:center;gap:8px}.inline input{width:auto}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:16px}.outcomes .panel{margin:0}.preview-tag{font-weight:600;background:#EEE9E6;padding:4px 9px;border-radius:6px;font-size:12px}.disabled-note{font-size:12px;color:#7a504a;margin:10px 0}.muted{color:var(--muted)}.hide{display:none!important}.lower{margin-top:18px}.minor{font-size:11px;text-align:center;color:var(--muted);margin-top:30px}
+/* D-025 UX-02: three distinct concepts; native input, compact help and result preview. */
+.identity-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:17px}
+.option-slab{background:#FAF8F5;border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.option-slab h4{font-family:Cormorant,Georgia,serif;font-size:23px;font-weight:600;margin:0 0 7px}
+.option-slab p{margin:5px 0 9px}
+.linked-example{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+.example-items{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.example-items code{background:#F6F1EE;color:#4b3934;border-radius:6px;padding:5px 8px;font:600 12px Inter,Arial,sans-serif}
+#prefix-error{color:#91483d;font-weight:600}
+#prefix-error:empty{display:none}
+.help{border:1px solid var(--line);background:#FAF8F5;border-radius:8px;margin:8px 0 13px;padding:9px 12px}
+.help summary{cursor:pointer;font-weight:600;font-size:12px;color:#71534c}
+.help dl{display:grid;gap:7px;margin:10px 0 1px}
+.help dt{font-weight:600;font-size:12px}
+.help dd{margin:0;color:var(--muted);font-size:12px}
+.selection-hint{font-size:12px;color:var(--muted);padding:7px 0 3px}
+.top-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:3px 0 17px}
+.top-actions p{margin:0;font-size:12px;color:var(--muted)}
+.output-example{background:#FAF8F5;border:1px solid var(--line);border-radius:8px;padding:12px}
+.output-example .example-items{margin:5px 0}
+@media(max-width:720px){.identity-grid{grid-template-columns:1fr}.top-actions{align-items:stretch}.top-actions .btn{width:100%}}
 @media(max-width:720px){.head{padding:12px 16px}.brand{font-size:23px}.head-links{display:none}main{padding:0 14px;margin:21px auto}.step-title{gap:12px}.step-number{width:41px;height:41px;font-size:18px}h1{font-size:28px}h2{font-size:24px}.panel{padding:16px}.two{grid-template-columns:1fr}.inspector{grid-row:1;position:static}.outcomes{grid-template-columns:1fr}.stat{min-width:130px}.upload{padding:36px 18px}.crumbs{gap:5px}.crumbs span{padding:5px 8px}}
 </style></head><body>
 <header><div class="head"><div><div class="brand">Laboratorio de Privacidad Clínica</div><div class="subtle">Tratamiento local de datos · Propuesta visual D-025</div></div><div class="head-links"><button type="button" id="reset">Reiniciar muestra</button><span class="eyebrow">V3 + núcleo V4</span></div></div></header>
@@ -24,18 +45,56 @@ main{max-width:1100px;margin:28px auto;padding:0 22px 80px}.breadcrumb{font-size
 <div class="panel"><h3>Archivo de pacientes y visitas</h3><div class="upload"><h3>CSV o Excel</h3><p>La aplicación real admite .csv, .xlsx y .xls con lectura local y validaciones de seguridad.</p><button type="button" id="demo-load" class="btn primary">Explorar ejemplo sintético de 32 columnas</button><p class="mini">Esta muestra solo permite valorar el recorrido visual.</p></div></div></section>
 <section id="view-config" class="hide"><div class="step-title"><span class="step-number">2</span><h1>Configuración de columnas</h1></div><p class="intro">Revisa las columnas antes de preparar el archivo. Las decisiones dudosas no se consideran seguras por defecto.</p>
 <div class="summary"><div class="stat"><strong>32</strong><span>Columnas de origen</span></div><div class="stat"><strong id="remaining">19</strong><span>Columnas por revisar</span></div><div class="stat"><strong id="state-label">Bloqueada</strong><span>Exportación · solo simulación</span></div></div>
-<div class="panel"><h3>Columna identificadora del paciente</h3><p class="small">Este campo vincula las visitas de una misma persona. En V4 hay una única autoridad para identificar pacientes.</p><label for="patientId">¿Qué columna identifica al paciente entre visitas?</label><select id="patientId" class="max-field"><option value="">Seleccionar columna identificadora…</option></select><p id="patient-explain" class="small">Sin seleccionar. La salida debe permanecer bloqueada hasta disponer de las decisiones requeridas.</p>
-<div class="button-row"><label class="inline"><input type="checkbox" id="visit" checked disabled> Numerar visitas por paciente (Visita_Num)</label><label for="prefix">Prefijo</label><input id="prefix" type="text" value="PAC" maxlength="10" style="max-width:90px" disabled></div><p class="small">Los controles de visita y prefijo se muestran como referencia; las reglas reales se conservan en V4.</p></div>
+<div class="panel"><h3>Identificación del paciente y numeración de visitas</h3>
+<p class="small">Son tres decisiones distintas: qué columna vincula los registros, cómo se llamará el identificador de estudio generado y si se numeran las filas de cada paciente.</p>
+<label for="patientId">1 · Columna que identifica al paciente en el archivo original</label>
+<select id="patientId" class="max-field"><option value="">Seleccionar columna identificadora…</option></select>
+<p id="patient-explain" class="small">Selecciona una columna explícitamente: no se elige ninguna por su nombre de forma automática.</p>
+<div class="identity-grid">
+<section class="option-slab" aria-labelledby="study-heading"><h4 id="study-heading">2 · Identificador de estudio</h4>
+<p class="small">Sustituye al identificador original en la salida Safe. Una misma persona mantiene su ID dentro de este archivo.</p>
+<label for="prefix">Prefijo del ID_ESTUDIO</label>
+<input id="prefix" type="text" value="PAC" autocomplete="off" spellcheck="false" aria-describedby="prefix-rule prefix-error">
+<p id="prefix-rule" class="small">Editable: letras y números, empezar por una letra, máximo 10 caracteres. Vacío usa PAC.</p>
+<p id="prefix-error" role="alert"></p>
+<p class="small">Ejemplo de ID generado: <strong id="prefix-preview">PAC_001</strong>.</p></section>
+<section class="option-slab" aria-labelledby="visits-heading"><h4 id="visits-heading">3 · Numeración de visitas</h4>
+<label class="inline" for="visit"><input type="checkbox" id="visit" disabled> Añadir columna Visita_Num</label>
+<p class="small">1, 2, 3… por cada paciente según el orden de las filas de entrada. No presupone que las consultas estén ordenadas por fecha.</p>
+<p id="visit-explain" class="small">Disponible al seleccionar una columna de paciente.</p></section>
+</div>
+<div class="linked-example"><strong>Así se verían las filas de un archivo de ejemplo</strong><p class="small">Un mismo paciente conserva su ID; el contador vuelve a empezar para otro.</p>
+<div class="example-items" aria-live="polite" id="example-patients"><code>PAC_001 · Visita 1</code><code>PAC_001 · Visita 2</code><code>PAC_002 · Visita 1</code></div></div></div>
+<div class="top-actions"><button id="preview-result" class="btn primary" type="button">Ver propuesta de Resultado</button><p>Abre la pantalla ilustrativa, aunque las columnas sigan pendientes. No habilita descargas.</p></div>
 <p id="gate" class="alert" role="status">La preparación permanece bloqueada: quedan decisiones de columnas pendientes y falta confirmar la columna identificadora.</p>
 <div class="two"><section class="panel"><h3>Columnas del archivo</h3><p class="small">Misma tabla comparativa de V3, ampliada con estados de privacidad V4. Selecciona una fila para revisarla.</p><div class="filter" role="group" aria-label="Filtro de columnas"><button class="btn active" id="show-all">Todas (32)</button><button class="btn" id="show-pending">Solo pendientes (<span id="pending-filter">19</span>)</button></div>
 <div class="table-wrap" role="region" aria-label="Columnas, clasificación, tratamiento y estado" tabindex="0"><table><thead><tr><th>Columna</th><th>Clasificación</th><th>Tratamiento</th><th>Estado</th></tr></thead><tbody id="columns"></tbody></table></div></section>
 <aside class="panel inspector" aria-label="Inspector de columna"><div class="eyebrow">Revisión contextual</div><h2 id="column-name">Selecciona una columna</h2><p class="small" id="column-note">Las decisiones modifican solo esta simulación, no un archivo.</p><div class="meta"><div><span>Clasificación vigente</span><strong id="current-class">—</strong></div><div><span>Tratamiento previsto</span><strong id="current-action">—</strong></div><div><span>Estado</span><strong id="current-status">—</strong></div></div>
-<label for="classify">Clasificación</label><select id="classify"><option value="unknown">Desconocido</option><option value="identifier">Identificador</option><option value="quasi">Cuasi-identificador</option><option value="sensitive">Sensible</option><option value="insensitive">No sensible</option></select>
-<label for="action">Tratamiento</label><select id="action"><option value="review">Requiere revisión</option><option value="remove">Eliminar</option><option value="pseudonymize">Seudonimizar</option><option value="keep">Conservar</option><option value="text">Procesar como texto</option></select>
-<div class="button-row"><button id="next" class="btn primary" type="button">Ir a la siguiente pendiente</button></div><p class="small">Las acciones y bloqueos reales dependen de V4. La maqueta no autoriza «Conservar» en columnas desconocidas.</p></aside></div>
-<div class="button-row lower"><button id="back-load" class="btn" type="button">Volver a carga</button><button id="preview-result" class="btn primary" type="button">Ver cómo sería Resultado</button></div></section>
+<label for="classify">Clasificación de la columna</label><select id="classify"><option value="unknown">Desconocido</option><option value="identifier">Identificador</option><option value="quasi">Cuasi-identificador</option><option value="sensitive">Sensible</option><option value="insensitive">No sensible</option></select>
+<p class="selection-hint" id="class-help-current" aria-live="polite">Si no está clara, continúa pendiente.</p>
+<details class="help"><summary>¿Qué significa cada clasificación?</summary><dl>
+<dt>Identificador</dt><dd>Permite reconocer directamente a la persona, como nombre, NHC o CIP.</dd>
+<dt>Cuasi-identificador</dt><dd>Puede contribuir a identificar al combinarse con otros datos: fecha de nacimiento, localidad o código postal, según el contexto.</dd>
+<dt>Sensible</dt><dd>Información clínica o especialmente delicada: diagnóstico, tratamiento o resultado.</dd>
+<dt>No sensible</dt><dd>Dato que, en este contexto, no identifica ni revela información sensible. No significa conservar automáticamente.</dd>
+<dt>Desconocido</dt><dd>No hay evidencia suficiente; exige revisión y bloquea una salida supuestamente preparada.</dd>
+</dl></details>
+<label for="action">Tratamiento de la columna</label><select id="action"><option value="review">Requiere revisión</option><option value="remove">Eliminar</option><option value="pseudonymize">Seudonimizar</option><option value="keep">Conservar</option><option value="text">Procesar como texto</option></select>
+<p class="selection-hint" id="action-help-current" aria-live="polite">El tratamiento determina qué aparecerá en la salida.</p>
+<details class="help"><summary>¿Qué hace cada tratamiento?</summary><dl>
+<dt>Eliminar</dt><dd>Suprime el campo de la salida compartible.</dd>
+<dt>Seudonimizar</dt><dd>Transforma o sustituye el contenido según reglas definidas. No equivale por sí solo a anonimizar.</dd>
+<dt>Conservar</dt><dd>Mantiene el valor original; requiere estar permitido por clasificación y política.</dd>
+<dt>Procesar como texto</dt><dd>Envía las celdas al recorrido específico de revisión textual de V4.</dd>
+<dt>Requiere revisión</dt><dd>No se ha autorizado aún un tratamiento; mantiene bloqueado el resultado.</dd>
+<dt>ID de estudio / Política de fechas</dt><dd>Acciones derivadas del identificador de paciente y de la política seleccionada; no se eligen libremente en este desplegable.</dd>
+</dl></details>
+<div class="button-row"><button id="next" class="btn primary" type="button">Ir a la siguiente pendiente</button></div><p class="small" id="action-safety">Esta maqueta solo ilustra la elección. V4 decide qué tratamientos están permitidos y cuándo se puede exportar.</p></aside></div>
+<div class="button-row lower"><button id="back-load" class="btn" type="button">Volver a carga</button><button id="preview-result-bottom" class="btn primary" type="button">Ver propuesta de Resultado</button></div></section>
 <section id="view-result" class="hide"><div class="step-title"><span class="step-number">3</span><h1>Resultado</h1></div><p class="intro">Las dos salidas que conserva V4. Esta pantalla ilustra presentación, no certifica preparación real.</p><p class="alert" id="result-gate">Maqueta sin procesamiento. No existen archivos generados ni se habilitan descargas.</p>
-<div class="outcomes"><section class="panel"><span class="eyebrow">Zona compartible</span><h2>Safe</h2><p>Archivo con las transformaciones de privacidad aplicadas, identificadores de estudio y visitas cuando correspondan.</p><span class="preview-tag">No generado en la maqueta</span><div class="button-row"><button class="btn primary" disabled>Descargar Excel seguro</button><button class="btn" disabled>Descargar CSV</button></div></section>
+<div class="outcomes"><section class="panel"><span class="eyebrow">Zona compartible</span><h2>Safe</h2><p>Archivo con las transformaciones de privacidad aplicadas, identificadores de estudio y visitas cuando correspondan.</p><span class="preview-tag">No generado en la maqueta</span>
+<div class="output-example" aria-label="Ejemplo ilustrativo del formato de salida"><p class="small">Ejemplo de IDs de estudio (solo presentación):</p><div class="example-items" id="result-id-example"><code>PAC_001 · Visita 1</code><code>PAC_001 · Visita 2</code><code>PAC_002 · Visita 1</code></div></div>
+<div class="button-row"><button class="btn primary" disabled>Descargar Excel seguro</button><button class="btn" disabled>Descargar CSV</button></div></section>
 <section class="panel"><span class="eyebrow">Zona restringida</span><h2>Confidential</h2><p>Correspondencia e información que permitiría reidentificar; nunca aparece mezclada con Safe.</p><span class="preview-tag">No generado en la maqueta</span><div class="button-row"><button class="btn" disabled>Solicitar auditoría confidencial</button></div><p class="disabled-note">En la aplicación real exige confirmación expresa y controles de privacidad.</p></section></div><div class="button-row lower"><button class="btn" id="back-config">Volver a revisar columnas</button></div></section>
 <p class="minor">D-025 · Propuesta de experiencia para Corte 2 · Referencia V3, controles V4, sin datos clínicos</p>
 </main>
@@ -44,9 +103,13 @@ main{max-width:1100px;margin:28px auto;padding:0 22px 80px}.breadcrumb{font-size
 "use strict";
 const names=["ID_PACIENTE_ORIGEN","VISITA","FECHA_VISITA","DIAGNOSTICO","NOMBRE_COMPLETO","CENTRO","EDAD","GRUPO","NHC","MEDICACION","COMENTARIOS","LOCALIDAD","PROFESIONAL","EMAIL_CONTACTO","TELEFONO","CODIGO_POSTAL","FECHA_NACIMIENTO","ID_FAMILIAR","SEXO","DIRECCION","PESO","IMC","ESTADIO","PROCEDIMIENTO","TRATAMIENTO","RESULTADO","OBSERVACIONES","FECHA_ALTA","CIP","CATEGORIA","DOSIS","SEGUIMIENTO"];
 const pending=new Set([2,4,5,6,8,10,11,12,13,14,15,16,17,18,19,21,23,26,28]);
-const rows=names.map((name,i)=>({name,cls:pending.has(i)?"unknown":i===0?"identifier":i===3?"sensitive":"insensitive",action:pending.has(i)?"review":i===0?"remove":i===3?"pseudonymize":"keep"}));
+const nonSensitiveExample=new Set([1,7,29]); // Illustrative only; V4 classifies from evidence and policy.
+const rows=names.map((name,i)=>({name,cls:pending.has(i)?"unknown":i===0?"identifier":nonSensitiveExample.has(i)?"insensitive":"sensitive",action:pending.has(i)?"review":i===0?"remove":nonSensitiveExample.has(i)?"keep":"pseudonymize"}));
 const clsNames={unknown:"Desconocido",identifier:"Identificador",quasi:"Cuasi-identificador",sensitive:"Sensible",insensitive:"No sensible"};
-const actionNames={review:"Requiere revisión",remove:"Eliminar",pseudonymize:"Seudonimizar",keep:"Conservar",text:"Procesar como texto"};
+const actionNames={review:"Requiere revisión",remove:"Eliminar",pseudonymize:"Seudonimizar",keep:"Conservar",text:"Procesar como texto","study-id":"Generar ID_ESTUDIO"};
+const classExplanations={unknown:"No hay evidencia suficiente: requiere una decisión y no autoriza conservar.",identifier:"Identifica directamente a alguien; requiere un tratamiento que evite exponer el original.",quasi:"Puede identificar combinado con otros datos: evalúa el contexto.",sensitive:"Dato clínico o delicado: la política determina cómo debe tratarse.",insensitive:"Dato aparentemente no identificativo: conservarlo depende de la política y del contexto."};
+const actionExplanations={review:"Todavía no hay tratamiento autorizado.",remove:"Se elimina el campo de la salida Safe.",pseudonymize:"Se transforma el contenido según las reglas aplicables.",keep:"Se conserva el valor solo cuando V4 lo permita.",text:"En V4 se revisa el contenido de sus celdas como texto.","study-id":"V4 genera un identificador de estudio con una única autoridad de paciente."};
+
 const $=(s)=>document.getElementById(s);let active=2;let filter="all";
 const unresolved=(x)=>x.cls==="unknown" || x.action==="review" || (x.cls==="identifier" && x.action==="keep");
 const count=()=>rows.filter(unresolved).length;
@@ -56,7 +119,14 @@ function render(){
  $("state-label").textContent=remains>0?"Bloqueada":"Pendiente";
  $("gate").className="alert";$("gate").textContent=remains>0?"Hay "+remains+" columnas que necesitan una decisión explícita. La salida no está preparada.":$("patientId").value===""?"Las columnas ya no presentan pendientes en la simulación; aún falta identificar al paciente.":"Las decisiones simuladas están completas. La salida real seguirá dependiendo de las verificaciones del motor V4.";
  const r=rows[active];$("column-name").textContent=r.name;$("current-class").textContent=clsNames[r.cls];$("current-action").textContent=actionNames[r.action];$("current-status").textContent=unresolved(r)?"Requiere revisión":"Sin pendientes";
- $("classify").value=r.cls;$("action").value=r.action;
+ $("classify").value=r.cls;
+ const actionEl=$("action"), derived=r.action==="study-id";
+ if(!actionEl.querySelector('option[value="study-id"]')){const o=document.createElement("option");o.value="study-id";o.textContent="Generar ID_ESTUDIO (derivado de V4)";actionEl.append(o)}
+ for(const o of actionEl.options){o.disabled=(r.cls==="unknown"&&o.value!=="review")||(r.cls==="identifier"&&o.value==="keep")||(o.value==="study-id"&&!derived)}
+ actionEl.value=r.action;actionEl.disabled=derived;
+ $("class-help-current").textContent=classExplanations[r.cls];
+ $("action-help-current").textContent=actionExplanations[r.action];
+ $("action-safety").textContent=derived?"El ID de estudio se deriva de la columna identificadora seleccionada arriba. Para cambiarla, usa ese selector.":"La clasificación y el tratamiento reales se validan por V4; esta maqueta no habilita descargas.";
  $("columns").replaceChildren();
  rows.forEach((x,i)=>{if(filter==="pending"&&!unresolved(x))return;
  const tr=document.createElement("tr");if(i===active)tr.className="active";
@@ -66,13 +136,35 @@ function render(){
  $("show-all").classList.toggle("active",filter==="all");$("show-pending").classList.toggle("active",filter==="pending")
 }
 $("demo-load").onclick=()=>show("config");$("reset").onclick=()=>location.reload();$("back-load").onclick=()=>show("load");
-$("preview-result").onclick=()=>show("result");$("back-config").onclick=()=>show("config");
+$("preview-result").onclick=()=>show("result");$("preview-result-bottom").onclick=()=>show("result");$("back-config").onclick=()=>show("config");
 $("show-all").onclick=()=>{filter="all";render()};$("show-pending").onclick=()=>{filter="pending";render()};
 $("patientId").innerHTML+='<option value="ID_PACIENTE_ORIGEN">ID_PACIENTE_ORIGEN (ejemplo sintético)</option>';
-$("patientId").onchange=()=>{$("patient-explain").textContent=$("patientId").value?"Columna seleccionada para vincular visitas en esta simulación.":"Sin seleccionar. La salida debe permanecer bloqueada.";render()};
-$("classify").onchange=(e)=>{rows[active].cls=e.target.value;if(rows[active].cls==="unknown")rows[active].action="review";else if(rows[active].action==="review")rows[active].action=rows[active].cls==="identifier"?"remove":"pseudonymize";render()};
+function updateExample(){
+ const raw=$("prefix").value.trim().toUpperCase();const p=raw===""?"PAC":raw;
+ const valid=/^[A-Z][A-Z0-9]{0,9}$/.test(p);
+ $("prefix-error").textContent=valid?"":"Prefijo no válido: empieza por una letra y utiliza solo letras y números (máximo 10).";
+ $("prefix").setAttribute("aria-invalid",String(!valid));
+ $("prefix-preview").textContent=valid?p+"_001":"No disponible";
+ const visits=$("visit").checked&&$("patientId").value;
+ const values=valid?[p+"_001",p+"_001",p+"_002"]:[ "ID no válido","ID no válido","ID no válido" ];
+ const labels=values.map((id,i)=>id+(visits?" · Visita "+(i===1?2:1):""));
+ for(const dest of ["example-patients","result-id-example"]){
+   $(dest).replaceChildren(...labels.map(t=>{const el=document.createElement("code");el.textContent=t;return el}))
+ }
+}
+$("patientId").onchange=()=>{
+ const selected=Boolean($("patientId").value);
+ $("patient-explain").textContent=selected?"Columna elegida explícitamente. Todas las filas del mismo paciente conservarán el mismo ID_ESTUDIO generado en este archivo.":"Sin columna seleccionada, V4 no puede derivar IDs de paciente ni numerar visitas.";
+ $("visit").disabled=!selected;
+ $("visit").checked=selected;
+ rows[0].action=selected?"study-id":"remove";
+ updateExample();render()
+};
+$("prefix").oninput=()=>{updateExample();render()};
+$("visit").onchange=()=>{updateExample();render()};
+$("classify").onchange=(e)=>{rows[active].cls=e.target.value;if(rows[active].cls==="unknown")rows[active].action="review";else if(rows[active].action==="review")rows[active].action=rows[active].cls==="identifier"?"remove":"pseudonymize";if(rows[active].action==="study-id")rows[active].action="study-id";render()};
 $("action").onchange=(e)=>{const v=e.target.value;if(rows[active].cls==="unknown" && v!=="review"){alert("Clasifica primero la columna. En V4, desconocido no autoriza un tratamiento seguro.");return}if(rows[active].cls==="identifier"&&v==="keep"){alert("Conservar un identificador requiere un control específico de V4; esta maqueta no lo reproduce.");return}rows[active].action=v;render()};
 $("next").onclick=()=>{const next=rows.findIndex((r,i)=>i!==active&&unresolved(r));if(next>=0){active=next;render()}else{$("column-note").textContent="No quedan columnas pendientes en este ejemplo. La salida real sigue pendiente del Privacy Gate V4."}};
-render();
+updateExample();render();
 })();
 </script></body></html>
