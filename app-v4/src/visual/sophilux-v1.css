@@ -1191,6 +1191,116 @@
   }
 }
 
+/* D-025 C2: approved V3 structured identity/numbering panel and composition. */
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "summary"
+    "identity"
+    "inspector"
+    "table";
+  gap: 14px;
+  align-items: start;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-summary {
+  grid-area: summary;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-identity {
+  grid-area: identity;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-inspector {
+  grid-area: inspector;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-table {
+  grid-area: table;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-panel-title,
+.sophilux-shell .sx-structured-task .sx-v3-structured-card-title {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-panel-title {
+  font-size: clamp(20px, 2vw, 25px);
+  line-height: 1.15;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-step-label {
+  color: var(--sx-rose-deep);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-option-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-option-card {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 12px;
+  background: var(--sx-paper-muted);
+  padding: 12px 14px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-card-title {
+  font-size: 15px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-example,
+.sophilux-shell .sx-structured-task .sx-v3-structured-legend {
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-paper);
+  padding: 10px 12px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-example-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-example-items code {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 8px;
+  background: var(--sx-rose-soft);
+  color: var(--sx-rose-deep);
+  font-family: var(--sx-sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-help > summary {
+  color: var(--sx-rose-deep);
+  font-family: var(--sx-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-help dd {
+  margin: 0;
+}
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-structured-task .sx-v3-structured-grid {
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
+    grid-template-areas:
+      "summary summary"
+      "identity identity"
+      "table inspector";
+  }
+  .sophilux-shell .sx-structured-task .sx-v3-structured-option-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-summary {
+    margin-right: 0;
+    padding-right: 0.75rem;
+    border-right: 1px solid var(--sx-line);
+    border-radius: 13px;
+  }
+  .sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-identity {
+    margin-left: 0;
+    padding-left: 0.75rem;
+    border-radius: 13px;
+  }
+}
+
 /* #91 U5: real processed Structured free-text cells, no fabricated session. */
 .sophilux-shell .sx-cells-task .sx-cells-workspace > h2 {
   color: var(--sx-ink);

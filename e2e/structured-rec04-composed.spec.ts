@@ -221,14 +221,12 @@ async function createAndConfigureComposedJob(page: Page): Promise<void> {
   await expect(columnRow(page, "Fecha_Visita")).toContainText("Política de fechas");
   await expect(columnRow(page, "Centro")).toContainText("Seudonimizar");
   await expect(columnRow(page, "Diagnostico")).toContainText("Conservar");
-  await expect(columnRow(page, "Notas")).toContainText("Procesar como texto");
+  await expect(columnRow(page, "Notas")).toContainText("Revisar el texto de las celdas");
 
-  // Output options: custom prefix; visit numbering is enabled by the
-  // patient-ID heritage default. (Issue #85 composed-hierarchy correction:
-  // the options area now sits below the comparison table, collapsed behind a
-  // native disclosure — this selector-only expansion keeps every control
-  // reachable; the assertions themselves are unchanged.)
-  await page.locator("summary").filter({ hasText: "Opciones de salida" }).click();
+  // D025 C2: Output options are immediately visible in the approved
+  // patient/ID/visits panel, not hidden behind a summary disclosure.
+  // The same V4 domain callbacks and downstream Safe checks remain in force.
+  await expect(page.getByLabel("Prefijo de ID de estudio")).toBeVisible();
   await page.getByLabel("Prefijo de ID de estudio").fill("hs1");
   await expect(page.getByLabel("Numeración de visitas (Visita_Num)")).toBeChecked();
   const facts = page.getByRole("status", { name: "Datos de salida estructurada" });

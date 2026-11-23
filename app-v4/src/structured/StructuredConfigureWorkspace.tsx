@@ -58,7 +58,8 @@ import {
 import type { StructuredSummary } from "./transformed-dataset";
 import { localizeStructuredBlockReason, localizeStructuredEvidence } from "./reason-labels";
 import { localizeDomainErrorMessage } from "../presentation/domain-message-labels";
-import type { StudyIdPrefixResolution } from "./output-options";
+import { DEFAULT_STUDY_ID_PREFIX, type StudyIdPrefixResolution } from "./output-options";
+import { formatStudyId } from "./study-id";
 import type { ColumnSampleType } from "./column-profile";
 import type { ProposedAction } from "./classification";
 
@@ -81,7 +82,7 @@ const ACTION_LABELS: Record<StructuredAction, string> = {
   remove: "Eliminar",
   keep: "Conservar",
   pseudonymize: "Seudonimizar",
-  "process-as-text": "Procesar como texto",
+  "process-as-text": "Revisar el texto de las celdas",
   "review-required": "Requiere revisión",
 };
 
@@ -491,16 +492,20 @@ function ConfigurationView(props: {
   return (
     <div className="sx-structured-configuration mt-3">
       {/*
-        Issue #92 R6 decision-first composition: ONE grid parent, ONE DOM
-        reading order — factual summary, the single contextual inspector, the
-        single patient-ID authority, then the four-field comparison table (and
-        the unchanged output options). Desktop CSS composes this same DOM into
-        the accepted arrangement (summary beside patient-ID on top, table left,
-        inspector right); nothing is duplicated or re-derived, and every
-        callback remains the canonical one.
+        D-025 C2 approved composition: ONE grid parent, ONE DOM order — the
+        factual summary band, the wide patient identity / numbering panel, the
+        single contextual inspector and the four-field comparison table.
+        Narrow CSS places the inspector immediately before the table; desktop
+        CSS keeps table left and inspector right. Nothing is duplicated or
+        re-derived and every callback stays the canonical one.
       */}
-      <div className="sx-structured-grid grid items-start gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
+      <div className="sx-structured-grid sx-v3-structured-grid grid items-start gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
         <ConfigurationSummary configuration={configuration} exportReadiness={exportReadiness} />
+        <IdentityAndNumberingPanel
+          configuration={configuration}
+          onSelectPatientId={onSelectPatientId}
+          outputOptions={outputOptions}
+        />
         {selectedColumn !== null && (
           <ColumnInspector
             column={selectedColumn}
@@ -519,7 +524,6 @@ function ConfigurationView(props: {
             onSetDateRole={handleInspectorDateRole}
           />
         )}
-        <PatientIdAuthority configuration={configuration} onSelectPatientId={onSelectPatientId} />
         <ColumnComparisonTable
           configuration={configuration}
           patientIdIndex={
@@ -530,26 +534,6 @@ function ConfigurationView(props: {
           selectedColumnIndex={selectedColumn?.columnIndex ?? null}
           onSelectColumn={selectColumnFromComparison}
         />
-        {outputOptions !== null && outputOptions !== undefined && (
-          <details className="sx-structured-output rounded border border-primary bg-surface-light">
-            {/*
-              Issue #85 composed-hierarchy correction (review finding 2): the
-              bounded output options sit BELOW the dominant comparison table,
-              collapsed behind a native, keyboard-operable disclosure (same
-              pattern as the inspector's evidence disclosure). Nothing is
-              removed: expanding reveals the same controls, ids, hints and
-              fail-closed alerts, and the heading stays the summary label.
-            */}
-            <summary
-              className={`cursor-pointer select-none px-3 py-2 font-display text-base font-bold text-primary-dark ${focusRing}`}
-            >
-              <h3>Opciones de salida</h3>
-            </summary>
-            <div className="px-3 pb-3">
-              <OutputOptionsSection outputOptions={outputOptions} />
-            </div>
-          </details>
-        )}
       </div>
     </div>
   );
@@ -572,7 +556,7 @@ function ConfigurationSummary(props: {
   return (
     <section
       aria-label="Resumen de la configuración estructurada"
-      className="sx-structured-summary min-w-0 px-3 py-2"
+      className="sx-structured-summary sx-v3-structured-summary min-w-0 px-3 py-2"
     >
       <h3 className="font-display text-sm font-bold text-primary-dark">
         Resumen de la configuración
@@ -637,13 +621,15 @@ function PatientIdAuthority(props: {
   const { configuration, onSelectPatientId } = props;
   const { patientId } = configuration;
   return (
-    <section
-      aria-label="Autoridad de identificación del paciente"
-      className="sx-structured-patient min-w-0 border-neutral-300 px-3 py-2 lg:border-l lg:pl-4"
-    >
-      <h3 className="font-display text-sm font-bold text-primary-dark">
-        Autoridad de identificación del paciente
-      </h3>
+    <div className="sx-v3-structured-step mt-3">
+      {/*
+        D-025 C2: the approved visible step label states the decision in plain
+        language; the control keeps its previous accessible name so existing
+        reviewer-facing regression oracles stay valid.
+      */}
+      <p className="sx-v3-structured-step-label">
+        1 · Columna que identifica al paciente en el archivo original
+      </p>
       <p className="mt-1 text-xs text-neutral-800">
         Exactamente una columna es la autoridad de identificación del paciente para este trabajo
         estructurado. Se elige aquí una sola vez; la tabla comparativa nunca re-declara ese
@@ -687,83 +673,191 @@ function PatientIdAuthority(props: {
           {patientId.message}
         </p>
       )}
+    </div>
+  );
+}
+
+/**
+ * D-025 C2 approved wide panel: the single patient-ID authority (`patient-id.ts`),
+ * the editable Study-ID prefix (`output-options.ts`) and the explicit
+ * visit-numbering choice as three distinct decisions. Every value comes from
+ * the canonical V4 authorities through the existing props/callbacks; this
+ * panel never derives identity, grouping or export readiness.
+ */
+function IdentityAndNumberingPanel(props: {
+  configuration: StructuredConfiguration;
+  onSelectPatientId: (header: string | null) => void;
+  outputOptions: StructuredConfigureWorkspaceProps["outputOptions"];
+}): ReactElement {
+  const { configuration, onSelectPatientId, outputOptions } = props;
+  return (
+    <section
+      aria-label="Autoridad de identificación del paciente"
+      className="sx-structured-patient sx-v3-structured-identity min-w-0 px-3 py-2"
+    >
+      <h3 className="sx-v3-structured-panel-title font-display font-bold text-primary-dark">
+        {outputOptions !== null && outputOptions !== undefined
+          ? "Identificación del paciente y numeración de visitas"
+          : "Identificación del paciente"}
+      </h3>
+      <p className="mt-1 text-sm text-neutral-800">
+        Son decisiones distintas: qué columna vincula los registros, cómo se llamará el
+        identificador de estudio generado y si se numeran las filas de cada paciente.
+      </p>
+      <PatientIdAuthority configuration={configuration} onSelectPatientId={onSelectPatientId} />
+      {outputOptions !== null && outputOptions !== undefined && (
+        <OutputOptionsSection outputOptions={outputOptions} />
+      )}
     </section>
   );
 }
 
 /**
  * Bounded structured output options (REC-04 WU-B, D-022): prefix + visit numbering + facts.
- * Issue #85 composed-hierarchy correction (review finding 2): rendered below
- * the comparison table, collapsed behind the native disclosure whose summary
- * carries the section heading — every control, id, hint and fail-closed
- * alert here is unchanged and reachable after expanding.
+ * D-025 C2: rendered once inside the visible patient identity panel. All
+ * values and changes remain owned by the existing job-scoped V4 bridge.
  */
 function OutputOptionsSection(props: {
   outputOptions: NonNullable<StructuredConfigureWorkspaceProps["outputOptions"]>;
 }): ReactElement {
   const { outputOptions } = props;
   const { summary } = outputOptions;
+  /**
+   * Synthetic format legend only (D-025 C2): the prefix is the canonical V4
+   * resolution (heritage default when unresolved); the sequence numbers are
+   * fixed presentation placeholders. Patient or cell values are never read.
+   */
+  const prefixIsInvalid =
+    outputOptions.prefixInvalid !== null || outputOptions.prefixResolution?.status === "invalid";
+  // Never suggest that an invalid value was silently replaced with PAC.
+  const examplePrefix = prefixIsInvalid
+    ? null
+    : outputOptions.prefixResolution?.status === "valid"
+      ? outputOptions.prefixResolution.prefix
+      : DEFAULT_STUDY_ID_PREFIX;
+  const firstStudyId = examplePrefix === null ? null : formatStudyId(1, examplePrefix);
+  const secondStudyId = examplePrefix === null ? null : formatStudyId(2, examplePrefix);
   return (
-    <section aria-label="Opciones de salida estructurada">
-      <p className="mt-1 text-sm text-neutral-800">
+    <div className="sx-v3-structured-options mt-3">
+      <p className="text-sm text-neutral-800">
         Cómo se formatean los ID de estudio generados. Cambiar estas opciones nunca cambia la
-        agrupación de pacientes ni el orden de las filas; solo el texto del identificador generado.
+        agrupación de pacientes ni la secuencia de los registros; solo el texto del identificador
+        generado.
       </p>
-      <div className="mt-3">
-        <label
-          htmlFor="structured-study-id-prefix"
-          className="block text-sm font-semibold text-neutral-800"
+      <div className="sx-v3-structured-option-grid mt-3">
+        <section
+          className="sx-v3-structured-option-card"
+          aria-labelledby="structured-study-id-heading"
         >
-          Prefijo de ID de estudio
-        </label>
-        <input
-          id="structured-study-id-prefix"
-          type="text"
-          value={outputOptions.prefix}
-          onChange={(event) => outputOptions.onPrefixChange(event.target.value)}
-          aria-describedby={
-            outputOptions.prefixInvalid !== null ? "structured-study-id-prefix-invalid" : undefined
-          }
-          aria-invalid={outputOptions.prefixInvalid !== null}
-          className={`mt-1 w-full max-w-sm rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
-        />
-        <p className="mt-1 text-xs text-neutral-700">
-          En blanco usa el valor predeterminado PAC. En caso contrario, letras y dígitos, empezando
-          por una letra, hasta 10 caracteres (por ejemplo, HS1 da HS1_001, HS1_002, …).
-        </p>
-        {outputOptions.prefixInvalid !== null && (
-          <p
-            role="alert"
-            aria-label="Prefijo de ID de estudio no válido"
-            id="structured-study-id-prefix-invalid"
-            className="mt-2 rounded border border-primary-dark bg-white px-3 py-2 text-sm font-semibold text-primary-dark"
+          <h4
+            id="structured-study-id-heading"
+            className="sx-v3-structured-card-title font-display font-bold text-primary-dark"
           >
-            {outputOptions.prefixInvalid}
+            2 · Identificador de estudio
+          </h4>
+          <p className="mt-1 text-xs text-neutral-800">
+            Sustituye al identificador original en la salida Safe. Una misma persona mantiene su ID
+            dentro de este archivo.
           </p>
-        )}
-      </div>
-      <div className="mt-3">
-        <label
-          htmlFor="structured-visit-number"
-          className="flex cursor-pointer items-start gap-2 text-sm font-semibold text-neutral-800"
-        >
+          <label
+            htmlFor="structured-study-id-prefix"
+            className="mt-2 block text-sm font-semibold text-neutral-800"
+          >
+            Prefijo de ID de estudio
+          </label>
           <input
-            id="structured-visit-number"
-            type="checkbox"
-            checked={outputOptions.addVisitNumber}
-            disabled={!outputOptions.visitAvailable}
-            onChange={(event) => outputOptions.onToggleVisitNumber(event.target.checked)}
-            className={`mt-0.5 ${focusRing}`}
+            id="structured-study-id-prefix"
+            type="text"
+            value={outputOptions.prefix}
+            onChange={(event) => outputOptions.onPrefixChange(event.target.value)}
+            aria-describedby={
+              outputOptions.prefixInvalid !== null
+                ? "structured-study-id-prefix-invalid"
+                : undefined
+            }
+            aria-invalid={outputOptions.prefixInvalid !== null}
+            className={`mt-1 w-full max-w-sm rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
           />
-          Numeración de visitas (Visita_Num)
-        </label>
-        <p className="mt-1 text-xs text-neutral-700">
-          {outputOptions.visitAvailable
-            ? "Añade una columna numérica Visita_Num después de ID_ESTUDIO: aparición 1-based por paciente en el orden de fila de entrada. No es la cronología de las visitas."
-            : "Disponible cuando se selecciona una columna de identificación de paciente."}
-        </p>
+          <p className="mt-1 text-xs text-neutral-700">
+            En blanco usa el valor predeterminado PAC. En caso contrario, letras y dígitos,
+            empezando por una letra, hasta 10 caracteres (por ejemplo, HS1 da HS1_001, HS1_002, …).
+          </p>
+          {outputOptions.prefixInvalid !== null && (
+            <p
+              role="alert"
+              aria-label="Prefijo de ID de estudio no válido"
+              id="structured-study-id-prefix-invalid"
+              className="mt-2 rounded border border-primary-dark bg-white px-3 py-2 text-sm font-semibold text-primary-dark"
+            >
+              {outputOptions.prefixInvalid}
+            </p>
+          )}
+          <p className="sx-v3-structured-example mt-2 text-xs text-neutral-800" role="status">
+            {firstStudyId === null ? (
+              "Ejemplo no disponible: corrige el prefijo del ID de estudio."
+            ) : (
+              <>
+                Ejemplo del formato, ficticio y no calculado de tus datos:{" "}
+                <code>{firstStudyId}</code>.
+              </>
+            )}
+          </p>
+        </section>
+        <section className="sx-v3-structured-option-card">
+          <h4 className="sx-v3-structured-card-title font-display font-bold text-primary-dark">
+            3 · Numeración de visitas
+          </h4>
+          <label
+            htmlFor="structured-visit-number"
+            className="mt-2 flex cursor-pointer items-start gap-2 text-sm font-semibold text-neutral-800"
+          >
+            <input
+              id="structured-visit-number"
+              type="checkbox"
+              checked={outputOptions.addVisitNumber}
+              disabled={!outputOptions.visitAvailable}
+              onChange={(event) => outputOptions.onToggleVisitNumber(event.target.checked)}
+              className={`mt-0.5 ${focusRing}`}
+            />
+            Numeración de visitas (Visita_Num)
+          </label>
+          <p className="mt-1 text-xs text-neutral-700">
+            {outputOptions.visitAvailable
+              ? "Añade la columna numérica Visita_Num: 1, 2, 3… por cada paciente según el orden de las filas de entrada. No presupone que las consultas estén ordenadas por fecha."
+              : "Disponible cuando se selecciona una columna de identificación de paciente."}
+          </p>
+        </section>
       </div>
-      <div className="mt-3 rounded border border-neutral-300 bg-white p-2">
+      <div
+        role="group"
+        aria-label="Ejemplo del formato de identificación (ficticio)"
+        className="sx-v3-structured-legend mt-3"
+      >
+        <p className="text-xs font-semibold text-primary-dark">
+          Así se verían las filas de un archivo de ejemplo
+        </p>
+        <p className="mt-1 text-xs text-neutral-800">
+          Un mismo paciente conserva su ID; el contador vuelve a empezar para otro. Es una leyenda
+          de formato ficticia: no se calcula con datos clínicos.
+        </p>
+        <div className="sx-v3-structured-example-items">
+          {firstStudyId === null || secondStudyId === null ? (
+            <p role="status">Ejemplo no disponible hasta corregir el prefijo del ID de estudio.</p>
+          ) : outputOptions.addVisitNumber ? (
+            <>
+              <code>{firstStudyId} · Visita 1</code>
+              <code>{firstStudyId} · Visita 2</code>
+              <code>{secondStudyId} · Visita 1</code>
+            </>
+          ) : (
+            <>
+              <code>{firstStudyId}</code>
+              <code>{secondStudyId}</code>
+            </>
+          )}
+        </div>
+      </div>
+      <div className="sx-v3-structured-facts mt-3 rounded border border-neutral-300 bg-white p-2">
         <h4 className="text-xs font-bold text-primary-dark">Datos de salida estructurada</h4>
         <dl
           role="status"
@@ -789,7 +883,7 @@ function OutputOptionsSection(props: {
           )}
         </dl>
       </div>
-    </section>
+    </div>
   );
 }
 
@@ -818,7 +912,7 @@ function ColumnComparisonTable(props: {
       ? configuration.columns.filter((column) => pendingIndices.has(column.columnIndex))
       : configuration.columns;
   return (
-    <section className="sx-structured-table min-w-0 rounded border border-primary bg-surface-light px-3 py-2">
+    <section className="sx-structured-table sx-v3-structured-table min-w-0 rounded border border-primary bg-surface-light px-3 py-2">
       <h3 className="font-display text-base font-bold text-primary-dark">
         Comparativa de columnas
       </h3>
@@ -1017,7 +1111,7 @@ function ColumnInspector(props: {
   return (
     <aside
       aria-label="Inspector de columna"
-      className="sx-structured-inspector rounded border border-primary bg-surface-light p-3 lg:sticky lg:top-4"
+      className="sx-structured-inspector sx-v3-structured-inspector rounded border border-primary bg-surface-light p-3 lg:sticky lg:top-4"
     >
       <h3
         ref={headingRef}
@@ -1161,7 +1255,7 @@ function ColumnInspector(props: {
           <p className="mt-3 text-sm text-neutral-800">
             Las columnas con clasificación desconocida no se pueden conservar directamente. Cambia
             la clasificación de arriba, o dirige esta columna de texto por el motor de texto con
-            «Procesar como texto».
+            «Revisar el texto de las celdas».
           </p>
         ) : (
           <p className="mt-3 text-sm text-neutral-800">
@@ -1223,6 +1317,102 @@ function ColumnInspector(props: {
             Solo significado temporal; nunca cambia la clasificación y nunca se infiere.
           </p>
         )}
+      </details>
+
+      {/*
+        D-025 C2 approved help accordions. They are presentation-only
+        definitions: allowed choices still come from `configuration.ts`, and
+        these disclosures never add an `option` or a derived Action to any
+        select. They stay AFTER the evidence disclosure so the canonical
+        secondary-evidence detail remains the inspector's first disclosure.
+      */}
+      <details className="sx-v3-structured-help mt-2 rounded border border-neutral-300 bg-white p-2">
+        <summary
+          className={`cursor-pointer rounded text-sm font-semibold text-primary-dark ${focusRing}`}
+        >
+          ¿Qué significa cada clasificación?
+        </summary>
+        <dl className="mt-2 space-y-1 text-xs text-neutral-800">
+          <div>
+            <dt className="font-semibold">Identificador</dt>
+            <dd>
+              Permite reconocer directamente a la persona, como un nombre o un número de historia.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Cuasi-identificador</dt>
+            <dd>
+              Puede contribuir a identificar al combinarse con otros datos: fecha de nacimiento,
+              localidad o código postal, según el contexto.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Sensible</dt>
+            <dd>
+              Información clínica o especialmente delicada: diagnóstico, tratamiento o resultado.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">No sensible</dt>
+            <dd>
+              Dato que, en este contexto, no identifica ni revela información sensible. No significa
+              conservar automáticamente.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Desconocido</dt>
+            <dd>
+              No hay evidencia suficiente: exige una decisión y bloquea una salida supuestamente
+              preparada.
+            </dd>
+          </div>
+        </dl>
+      </details>
+      <details className="sx-v3-structured-help mt-2 rounded border border-neutral-300 bg-white p-2">
+        <summary
+          className={`cursor-pointer rounded text-sm font-semibold text-primary-dark ${focusRing}`}
+        >
+          ¿Qué hace cada tratamiento?
+        </summary>
+        <dl className="mt-2 space-y-1 text-xs text-neutral-800">
+          <div>
+            <dt className="font-semibold">Eliminar</dt>
+            <dd>Suprime el campo de la salida compartible.</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Seudonimizar</dt>
+            <dd>
+              Transforma o sustituye el contenido según reglas definidas. No equivale por sí solo a
+              anonimizar.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Conservar</dt>
+            <dd>
+              Mantiene el valor original; requiere estar permitido por la clasificación y la
+              política del trabajo.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Revisar el texto de las celdas</dt>
+            <dd>
+              Para columnas con comentarios u observaciones escritos libremente: pueden incluir
+              nombres o fechas dentro del texto y esas celdas necesitan revisión explícita antes de
+              generar la salida Safe. No significa conservar el texto sin comprobarlo.
+            </dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Requiere revisión</dt>
+            <dd>No se ha autorizado aún un tratamiento; mantiene bloqueada la salida.</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">ID de estudio y política de fechas</dt>
+            <dd>
+              Son tratamientos derivados de la columna de paciente o del rol de fecha explícito: se
+              muestran como dato bloqueado y nunca como opción editable.
+            </dd>
+          </div>
+        </dl>
       </details>
 
       {/*

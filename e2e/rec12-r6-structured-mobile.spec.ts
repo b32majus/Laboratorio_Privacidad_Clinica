@@ -93,18 +93,23 @@ async function measurements(page: Page) {
 }
 
 for (const width of [375, 320]) {
-  test(`R6 approved mobile ${width}px: real active decision above patient-ID and 32-row comparison`, async ({
+  test(`D025 C2 approved mobile ${width}px: patient-ID before inspector, all 32 rows still reachable`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: width === 375 ? 800 : 760 });
     await create32ColumnJob(page);
     const geo = await measurements(page);
     expect(geo.scrollWidth).toBeLessThanOrEqual(width);
-    expect(geo.inspector.y).toBeLessThan(width === 375 ? 600 : 660);
-    expect(geo.classSelect.y).toBeLessThan(width === 375 ? 800 : 760);
-    expect(geo.summary.y).toBeLessThan(geo.inspector.y);
-    expect(geo.inspector.y).toBeLessThan(geo.patient.y);
-    expect(geo.patient.y).toBeLessThan(geo.table.y);
+    // D-025 C2 human-approved visual order supersedes REC-12 R6's former
+    // inspector-first position. The real reviewer control must remain
+    // reachable by scrolling, with every domain and gate invariant preserved.
+    expect(geo.summary.y).toBeLessThan(geo.patient.y);
+    expect(geo.patient.y).toBeLessThan(geo.inspector.y);
+    expect(geo.inspector.y).toBeLessThan(geo.table.y);
+    expect(geo.classSelect.y).toBeGreaterThan(geo.inspector.y);
+    const classSelector = page.getByLabel("Clasificación del revisor para Fecha_Visita");
+    await classSelector.scrollIntoViewIfNeeded();
+    await expect(classSelector).toBeInViewport();
     await expect(
       page.getByRole("alert", { name: "Motivos de bloqueo de la exportación estructurada" })
     ).toBeVisible();

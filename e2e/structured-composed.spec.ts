@@ -145,7 +145,7 @@ test("composed structured Job traverses Configure → Review → Privacy Gate �
   await expect(columnRow(page, "Fecha_Visita")).toContainText("Política de fechas");
   await expect(columnRow(page, "Centro")).toContainText("Seudonimizar");
   await expect(columnRow(page, "Diagnostico")).toContainText("Conservar");
-  await expect(columnRow(page, "Notas")).toContainText("Procesar como texto");
+  await expect(columnRow(page, "Notas")).toContainText("Revisar el texto de las celdas");
 
   // No new step/mode appears: the quiet shell (#84) has no universal
   // navigation and offers exactly the canonical onward task action.
