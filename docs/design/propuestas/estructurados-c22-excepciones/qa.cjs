@@ -109,6 +109,47 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
      overflow,errors,external,downloads});
   await page.close();
  }
+ // Geometry regression: original design nested cards around inner text and
+ // overlapped labels and pseudonyms at desktop, plus horizontal overflow near 960px.
+ const layouts=[];
+ for(const width of [1440,1280,1120,1024,960,850,768,700,600,480,375,320]){
+  for(const prefixText of ['PAC','ABCDEFGHIJ']){
+  const page=await browser.newPage({viewport:{width,height:900}});
+  await page.goto('file://'+path.join(root,'index.html'));
+  await page.locator('#patient-source').selectOption('0');
+  await page.locator('#study-prefix').fill(prefixText);
+  const m=await page.evaluate(()=>{
+   const rect=el=>el.getBoundingClientRect();
+   const overlap=(a,b)=>Math.min(a.right,b.right)-Math.max(a.left,b.left)>1&&Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>1;
+   const sel=rect(document.querySelector('#patient-source'));
+   const prefix=rect(document.querySelector('#study-prefix'));
+   const panel=rect(document.querySelector('.identity-example'));
+   const cards=[...document.querySelectorAll('.id-rows > span')];
+   const validCards=cards.every(card=>{
+    const outer=rect(card),label=rect(card.querySelector(':scope > span')),code=rect(card.querySelector(':scope > code'));
+    return outer.left>=panel.left-1&&outer.right<=panel.right+1
+      &&outer.top>=panel.top-1&&outer.bottom<=panel.bottom+1
+      &&!overlap(label,code)
+      &&card.querySelector(':scope > code').scrollWidth<=card.querySelector(':scope > code').clientWidth+1;
+   });
+   return {width:innerWidth,scroll:document.documentElement.scrollWidth,
+      inputsOverlap:overlap(sel,prefix),validCards,cards:cards.length,
+      panelWidth:Math.round(panel.width),gridColumns:getComputedStyle(document.querySelector('.identity-grid')).gridTemplateColumns};
+  });
+  m.prefix=prefixText;
+  assert.equal(m.scroll<=width+1,true,JSON.stringify(m));
+  assert.equal(m.inputsOverlap,false,JSON.stringify(m));
+  assert.equal(m.validCards,true,JSON.stringify(m));
+  assert.equal(m.cards,3);
+  if(prefixText==='PAC'&&[1440,1024,960,768,600,375,320].includes(width))
+   await page.screenshot({path:path.join(root,'screenshots','layout-fix-'+width+'.png'),fullPage:true});
+  if(prefixText==='ABCDEFGHIJ'&&[1440,960,375].includes(width))
+   await page.screenshot({path:path.join(root,'screenshots','layout-fix-long-'+width+'.png'),fullPage:true});
+  layouts.push(m);await page.close();
+  }
+ }
+ assert.equal(layouts.length,24);
+ fs.writeFileSync(path.join(root,'qa-layout.json'),JSON.stringify(layouts,null,2)+'\n');
  await browser.close();fs.writeFileSync(path.join(root,'qa.json'),JSON.stringify(results,null,2)+'\n');
  console.log(JSON.stringify(results));
 })().catch(e=>{console.error(e);process.exitCode=1});

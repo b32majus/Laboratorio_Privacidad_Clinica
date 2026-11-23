@@ -15,3 +15,18 @@
 ## Estado y límites actuales
 
 Mock HTML local `index.html` con 400 columnas/120 filas sintéticas, paginación 50 y 20, QA Chromium 1440/375/320; no procesa archivos, no certifica anonimización. Propuesta C2.1 secuencial `d1ced77` permanece histórica, sin modificar. React real C2 `afb969f` intacto. Sil ha validado como ágil e intuitiva la **tabla C2.2 por excepciones** y ha solicitado incorporar el bloque de ID_ESTUDIO/prefijo. El ajuste está presente en esta maqueta; **pendiente su revisión y el GO de los criterios sensibles** antes de implementar React. No se han modificado las autoridades de V4.
+
+## Cierre visual responsive aprobado por Sil · corrección de layout
+
+Sil dijo «lo tenemos» sobre el diseño C2.2 con ID_ESTUDIO, prefijo y Visita_Num y señaló **solo** un defecto visual: los ejemplos se cortaban y pisaban entre sí. Orden posterior: «adelante» para corregirlo y cerrar criterios. Este apartado NO añade comportamientos ni autoridad V4.
+
+**Contrato de aceptación visual obligatorio para integrar a React:**
+
+1. En el bloque «Cómo identificar a cada paciente en el estudio», el selector, prefijo, ayuda y checkbox no se superponen ni se cortan. Las etiquetas de los dos campos arrancan alineadas al compartir fila.
+2. Cada tarjeta del ejemplo tiene **un único borde y fondo**, aplicado al contenedor exterior exclusivamente. El texto «Paciente A/B» y el código PAC_001 · Visita 1 son elementos internos **sin bordes duplicados, clipping ni solapamientos**.
+3. El layout pasa de **dos zonas a una** antes de alcanzar 1100 px de viewport; los campos individuales pasan a una columna y los ejemplos se apilan desde 700 px. En móvil estrecho los ejemplos muestran paciente a la izquierda e ID/visita a la derecha con separación real.
+4. Probar mediante medición DOM y capturas, al menos en 320, 375, 480, 600, 700, 768, 850, 960, 1024, 1120, 1280 y 1440 px, tanto con PAC como con T1 o prefijo válido de longitud máxima. En ningún ancho el documento puede desbordar horizontalmente; la tabla conserva su desplazamiento horizontal **interno**.
+5. No se modifica el comportamiento funcional ya aprobado: prefijo configurable de V4, autoridad paciente única, visitas por orden de filas, tratamientos múltiples de columnas, búsqueda/filtros, valores sintéticos ocultos y Privacy Gate cerrado en la maqueta. Comprobar QA interactivo de 400 columnas.
+6. Las capturas nuevas son el **patrón aprobado de implementación responsive**. La prueba verde de la maqueta y la aprobación del diseño no certifican el React real ni la seguridad del conjunto; estos requieren checks propios DIA y respeto de los criterios sensibles anteriores.
+
+**Estado:** corrección visual C2.2 documentada, técnicamente verificada en maqueta y **lista para preparar implementación React**; todavía sin cambios de dominio, React, PR #141 ni producción. La implementación de las acciones masivas y la evaluación de las columnas restantes son **sensibles** y deben usar los contratos y gates V4, con GO específico sobre el tramo funcional.

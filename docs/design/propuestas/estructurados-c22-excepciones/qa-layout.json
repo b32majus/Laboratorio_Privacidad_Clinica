@@ -1,0 +1,242 @@
+[
+  {
+    "width": 1440,
+    "scroll": 1440,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 457,
+    "gridColumns": "618.688px 457.312px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 1440,
+    "scroll": 1440,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 457,
+    "gridColumns": "618.688px 457.312px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 1280,
+    "scroll": 1280,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 457,
+    "gridColumns": "618.688px 457.312px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 1280,
+    "scroll": 1280,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 457,
+    "gridColumns": "618.688px 457.312px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 1120,
+    "scroll": 1120,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 432,
+    "gridColumns": "584.188px 431.812px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 1120,
+    "scroll": 1120,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 432,
+    "gridColumns": "584.188px 431.812px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 1024,
+    "scroll": 1024,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 942,
+    "gridColumns": "942px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 1024,
+    "scroll": 1024,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 942,
+    "gridColumns": "942px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 960,
+    "scroll": 960,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 878,
+    "gridColumns": "878px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 960,
+    "scroll": 960,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 878,
+    "gridColumns": "878px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 850,
+    "scroll": 850,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 768,
+    "gridColumns": "768px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 850,
+    "scroll": 850,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 768,
+    "gridColumns": "768px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 768,
+    "scroll": 768,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 686,
+    "gridColumns": "686px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 768,
+    "scroll": 768,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 686,
+    "gridColumns": "686px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 700,
+    "scroll": 700,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 618,
+    "gridColumns": "618px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 700,
+    "scroll": 700,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 618,
+    "gridColumns": "618px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 600,
+    "scroll": 600,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 518,
+    "gridColumns": "518px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 600,
+    "scroll": 600,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 518,
+    "gridColumns": "518px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 480,
+    "scroll": 480,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 398,
+    "gridColumns": "398px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 480,
+    "scroll": 480,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 398,
+    "gridColumns": "398px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 375,
+    "scroll": 375,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 321,
+    "gridColumns": "321px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 375,
+    "scroll": 375,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 321,
+    "gridColumns": "321px",
+    "prefix": "ABCDEFGHIJ"
+  },
+  {
+    "width": 320,
+    "scroll": 320,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 266,
+    "gridColumns": "266px",
+    "prefix": "PAC"
+  },
+  {
+    "width": 320,
+    "scroll": 320,
+    "inputsOverlap": false,
+    "validCards": true,
+    "cards": 3,
+    "panelWidth": 266,
+    "gridColumns": "266px",
+    "prefix": "ABCDEFGHIJ"
+  }
+]

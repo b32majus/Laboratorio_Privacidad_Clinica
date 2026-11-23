@@ -16,22 +16,26 @@ main{max-width:1180px;margin:28px auto 70px;padding:0 20px}.breadcrumb{color:var
 .aside{position:sticky;top:15px}.aside .card+.card{margin-top:15px}.reason{background:#FAF7F4;border-radius:8px;border:1px solid var(--line);padding:12px;margin:12px 0;color:#5C514D}.reason strong{display:block;margin-bottom:3px}.key{display:flex;align-items:center;justify-content:space-between;gap:9px;border-bottom:1px solid var(--line);padding:8px 0;font-size:12px}.key:last-child{border:0}.tag{background:#F7EEEA;color:#704B40;padding:4px 7px;border-radius:6px;font-size:11px;font-weight:600}.preview{border:1px solid var(--line);border-radius:8px;padding:9px;max-height:260px;overflow:auto;background:#FCFAF8}.preview table{min-width:0}.preview td,.preview th{padding:6px 7px;font-size:11px;word-break:break-word}.rule{margin-top:10px;color:var(--muted);font-size:11px}details{background:#FAF8F5;border:1px solid var(--line);border-radius:8px;padding:11px;margin:12px 0}summary{font-weight:600;cursor:pointer;color:#765349}
 .plan{margin-top:18px}.plan-grid{display:grid;grid-template-columns:1.7fr 1fr;gap:15px;align-items:start}.flag{border-radius:8px;background:var(--warnbg);color:#6B552D;padding:11px 13px;font-size:12px;border:1px solid #EAD7A8}.good{border-radius:8px;background:var(--okbg);color:var(--ok);padding:11px 13px;font-size:12px;border:1px solid #BDD0C1}
 .identity-panel{margin:0 0 18px}
-.identity-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:18px;align-items:start}
-.identity-fields{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(125px,.7fr);gap:12px;align-items:end}
-.identity-fields label,.visit-label{display:block;font-weight:600;font-size:12px;margin-bottom:5px}
+.identity-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:22px;align-items:start}.identity-grid > *{min-width:0}
+.identity-fields{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(155px,.7fr);gap:14px;align-items:start}.identity-fields > div{min-width:0}
+.identity-fields label,.visit-label{display:block;font-weight:600;font-size:12px;margin-bottom:5px}.identity-fields label{min-height:34px;display:flex;align-items:flex-end;line-height:1.3}
 .identity-fields input,.identity-fields select{display:block;background:#fff;width:100%;border:1px solid #D6C4BD;border-radius:8px;padding:10px;color:var(--text)}
 .identity-fields .field-note{font-size:11px;color:var(--muted);margin:5px 0 0}
 .identity-example{background:#FAF8F5;border:1px solid var(--line);border-radius:8px;padding:14px}
 .identity-example strong{font-weight:600}
-.identity-example .id-rows{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;margin:10px 0}
-.identity-example .id-rows span{padding:7px 8px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:11px}
-.identity-example .id-rows code{font-weight:600;color:#704A40;white-space:nowrap;font-family:Inter,Arial,sans-serif}
+/* Borders belong to cards only: never style the nested "Paciente A" text as another card. */
+.identity-example .id-rows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.identity-example .id-rows > span{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:66px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:11px}
+.identity-example .id-rows > span > span{display:block;border:0;background:none;padding:0;font-size:11px;color:var(--muted);line-height:1.3}
+.identity-example .id-rows code{display:block;font:600 11px/1.45 Inter,Arial,sans-serif;color:#704A40;white-space:normal;overflow-wrap:anywhere}
 .identity-error{border:1px solid #C18A80;background:#FFF4F1;color:#8B4139;border-radius:7px;padding:8px 11px;font-size:12px;margin:9px 0}
 .identity-error:empty{display:none}
-.visit-label{display:flex;align-items:center;gap:8px;cursor:pointer}.visit-label input{accent-color:var(--roseDark)}
+.visit-label{display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:16px;margin-bottom:8px}.visit-label input{accent-color:var(--roseDark)}
 .identity-example .hint{margin-bottom:0}
-@media(max-width:850px){.identity-grid{grid-template-columns:1fr}}
-@media(max-width:480px){.identity-fields{grid-template-columns:1fr}.identity-example .id-rows{grid-template-columns:1fr}.identity-example .id-rows span{display:flex;justify-content:space-between;gap:8px}}
+/* Stack before either side becomes cramped; keep responsive rules inside the identity block. */
+@media(max-width:1100px){.identity-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.identity-fields{grid-template-columns:1fr}.identity-fields label{min-height:0;display:block}.identity-example .id-rows{grid-template-columns:1fr}}
+@media(max-width:480px){.identity-example .id-rows > span{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:0}.identity-example .id-rows code{max-width:65%;text-align:right}}
 .footer{text-align:center;font-size:10px;color:var(--muted);margin:27px 0}
 @media(max-width:950px){.layout,.plan-grid{grid-template-columns:1fr}.aside{position:static}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:460px){main{padding:0 12px;margin-top:17px}.top{padding:12px}.brand{font-size:22px}.card{padding:14px}.stats{gap:8px}.stat{padding:11px}.stat .number{font-size:23px}h1{font-size:30px}h2{font-size:23px}.toolbar select{flex:1 1 100%}.toolbar .btn{flex:1}.tabs button{flex:1}.tools .search{flex-basis:100%}.pill{font-size:10px}}
