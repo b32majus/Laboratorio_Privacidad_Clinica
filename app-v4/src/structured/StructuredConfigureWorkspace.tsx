@@ -51,6 +51,7 @@ import {
   STRUCTURED_DATE_ROLES,
   type ColumnClass,
   type StructuredAction,
+  type StructuredBulkAction,
   type StructuredColumnState,
   type StructuredConfiguration,
   type StructuredDateRole,
@@ -62,9 +63,18 @@ import { DEFAULT_STUDY_ID_PREFIX, type StudyIdPrefixResolution } from "./output-
 import { formatStudyId } from "./study-id";
 import type { ColumnSampleType } from "./column-profile";
 import type { ProposedAction } from "./classification";
+import { StructuredExceptionWorkspace } from "./StructuredExceptionWorkspace";
 
 const focusRing =
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
+
+/**
+ * D-025 C2.2 presentation breakpoint: the canonical C2 comparison stays in
+ * force for the approved small (32-column) surface; wider files open the
+ * exception-first workspace so hundreds of columns are never rendered as
+ * per-column review rows at once.
+ */
+const EXCEPTION_WORKSPACE_MIN_COLUMNS = 32;
 
 /** Visible class labels: classification is never conveyed by color alone. */
 const CLASS_LABELS: Record<ColumnClass, string> = {
@@ -166,6 +176,16 @@ export type StructuredConfigureWorkspaceProps = {
    * visible regardless.
    */
   readonly onOverrideAction?: (columnIndex: number, action: StructuredAction) => void;
+  /**
+   * D-025 C2.2 explicit bulk transition: the selected original `columnIndex`
+   * values and ONE productive V4 Action, applied all-or-nothing by the domain
+   * bridge. When absent the bulk toolbar is not rendered (backward-compatible
+   * controlled surface).
+   */
+  readonly onApplyBulkActions?: (
+    columnIndices: readonly number[],
+    action: StructuredBulkAction
+  ) => void;
   /** Set the single patient-ID authority to a header (or clear with `null`). */
   readonly onSelectPatientId: (header: string | null) => void;
   /**
@@ -224,32 +244,40 @@ export function StructuredConfigureWorkspace(
     onSelectHeaderRow,
     onOverrideClass,
     onOverrideAction,
+    onApplyBulkActions,
     onSelectPatientId,
     onSetDateRole,
     exportReadiness = null,
     outputOptions = null,
   } = props;
 
+  const exceptionMode =
+    configuration !== null && configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS;
+
   return (
     <section className="sx-structured-workspace" aria-labelledby="configure-step-heading">
       <h2 id="configure-step-heading" className="font-display text-xl font-bold text-primary-dark">
-        Preparar datos estructurados
+        {exceptionMode ? "Preparar Excel por excepciones" : "Preparar datos estructurados"}
       </h2>
-      <p className="sx-structured-intro mt-1.5 text-sm leading-relaxed">{WORKSPACE_INTRO}</p>
-      {/*
-        Issue #92 R6: on narrow screens the long intro would push the active
-        decision below the first viewport. The same text stays available here
-        (native keyboard-operable disclosure) and the desktop paragraph above
-        is unchanged.
-      */}
-      <details className="sx-structured-intro-compact mt-1.5 text-sm leading-relaxed">
-        <summary
-          className={`cursor-pointer select-none font-semibold text-primary-dark ${focusRing}`}
-        >
-          Cómo revisar columnas
-        </summary>
-        <p className="mt-1.5 text-neutral-800">{WORKSPACE_INTRO}</p>
-      </details>
+      {!exceptionMode && (
+        <>
+          <p className="sx-structured-intro mt-1.5 text-sm leading-relaxed">{WORKSPACE_INTRO}</p>
+          {/*
+            Issue #92 R6: on narrow screens the long intro would push the active
+            decision below the first viewport. The same text stays available here
+            (native keyboard-operable disclosure) and the desktop paragraph above
+            is unchanged.
+          */}
+          <details className="sx-structured-intro-compact mt-1.5 text-sm leading-relaxed">
+            <summary
+              className={`cursor-pointer select-none font-semibold text-primary-dark ${focusRing}`}
+            >
+              Cómo revisar columnas
+            </summary>
+            <p className="mt-1.5 text-neutral-800">{WORKSPACE_INTRO}</p>
+          </details>
+        </>
+      )}
 
       {errorMessage !== null && (
         <p
@@ -281,6 +309,27 @@ export function StructuredConfigureWorkspace(
             Leyendo el origen estructurado…
           </p>
         ) : null
+      ) : configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
+        /*
+         * D-025 C2.2: the wide exception-first surface. The canonical identity
+         * panel is composed ONCE here and passed in as a node, so the child
+         * never duplicates the patient-ID / prefix / visit authorities.
+         */
+        <StructuredExceptionWorkspace
+          configuration={configuration}
+          identityPanel={
+            <IdentityAndNumberingPanel
+              configuration={configuration}
+              onSelectPatientId={onSelectPatientId}
+              outputOptions={outputOptions}
+            />
+          }
+          onOverrideClass={onOverrideClass}
+          onOverrideAction={onOverrideAction}
+          onSetDateRole={onSetDateRole}
+          onApplyBulkActions={onApplyBulkActions}
+          exportReadiness={exportReadiness}
+        />
       ) : (
         <ConfigurationView
           configuration={configuration}
@@ -1181,7 +1230,7 @@ function ColumnInspector(props: {
         ))}
       </select>
 
-      {onSetDateRole !== undefined && (
+      {onSetDateRole !== undefined && !isPatientId && (
         <>
           <label
             htmlFor={dateRoleSelectId}

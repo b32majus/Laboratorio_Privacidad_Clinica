@@ -51,12 +51,14 @@ import { createDefaultEngineLoader } from "./engine/production-engine";
 import type { ProcessingContext } from "./engine/types";
 import { classifyProcessingFailure } from "./processing-outcome";
 import {
+  applyStructuredBulkActions as applyStructuredBulkActionsConfig,
   createStructuredConfiguration,
   overrideColumnAction as overrideColumnActionConfig,
   overrideColumnClass,
   selectPatientIdColumn,
   setStructuredDateRole as setStructuredDateRoleConfig,
   type StructuredAction,
+  type StructuredBulkAction,
   type StructuredConfiguration,
   type StructuredDateRole,
 } from "./structured/configuration";
@@ -1580,6 +1582,25 @@ export function useJobSession() {
   );
 
   /**
+   * D-025 C2.2 explicit bulk application: read the CURRENT canonical
+   * configuration once through the ref and rebuild it through the canonical
+   * all-or-nothing domain transition. A single callback carries the whole
+   * batch (never N stale per-column callbacks), the plan/gate re-derive in the
+   * same atomic write, and a stale free-text review session is invalidated by
+   * the existing bridge rule when the cell set changes.
+   */
+  const applyStructuredBulkActions = useCallback(
+    (columnIndices: readonly number[], action: StructuredBulkAction) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyStructuredConfiguration(
+        applyStructuredBulkActionsConfig(current.configuration, columnIndices, action)
+      );
+    },
+    [applyStructuredConfiguration]
+  );
+
+  /**
    * Set (or clear) one column's explicit date role (HARDEN-01 WU-A). Orthogonal
    * to the classification; it is the only thing that can activate T19.
    */
@@ -1697,6 +1718,7 @@ export function useJobSession() {
     installStructuredGrid,
     overrideStructuredColumn,
     overrideStructuredColumnAction,
+    applyStructuredBulkActions,
     selectStructuredPatientId,
     setStructuredStudyIdPrefix,
     setStructuredAddVisitNumber,

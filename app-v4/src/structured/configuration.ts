@@ -545,6 +545,18 @@ function buildConfiguration(
     })
   );
   const patientColumnIndex = patientId.status === "resolved" ? patientId.columnIndex : null;
+  // The patient authority and a temporal role are mutually exclusive. Both
+  // role-first and patient-first transitions rebuild here, so neither order
+  // may leave an inert but conflicting date role in the canonical config.
+  if (
+    patientColumnIndex !== null &&
+    (normalizedDateRoles[patientColumnIndex] ?? "none") !== "none"
+  ) {
+    throw new StructuredConfigurationError(
+      "invalid-date-role",
+      "The patient-ID column cannot also carry a date role. Clear the date role explicitly before choosing this patient identifier."
+    );
+  }
 
   const normalizedActionOverrides: Record<number, StructuredAction> = {};
   for (const [rawKey, action] of Object.entries(actionOverrides)) {
@@ -861,6 +873,135 @@ export function overrideColumnAction(
   ) {
     return configuration;
   }
+  return buildConfiguration(
+    configuration.grid,
+    configuration.selectedPatientIdColumn,
+    configuration.overrides,
+    configuration.dateRoles,
+    nextActionOverrides
+  );
+}
+
+/**
+ * D-025 C2.2 productive Action vocabulary accepted by a bulk write. It is
+ * deliberately narrower than {@link StructuredAction}: a bulk selection never
+ * carries `keep` (an unchecked "remaining columns are safe" claim), never
+ * `review-required` (a non-action) and never a derivation (`study-id`,
+ * `date-policy`) that a stronger authority owns.
+ */
+export type StructuredBulkAction = "remove" | "pseudonymize" | "process-as-text";
+
+/** The accepted bulk Action vocabulary, in display order. */
+export const STRUCTURED_BULK_ACTIONS: readonly StructuredBulkAction[] = Object.freeze([
+  "remove",
+  "pseudonymize",
+  "process-as-text",
+]);
+
+/**
+ * Apply one productive Action to several columns in ONE immutable transition
+ * (D-025 C2.2 exception-first workflow). The bounded V4 matrix stays the only
+ * authority: every selected column is validated against
+ * {@link allowedActionsForColumn} BEFORE anything is written, so a batch that
+ * contains a locked or incompatible column fails closed with a typed
+ * {@link StructuredConfigurationError} and leaves the configuration untouched
+ * (never a partial application, never an Unknown autoclassified as safe).
+ *
+ * `action` is typed as the full {@link StructuredAction} so a caller can pass
+ * any review-facing value and receive the typed refusal at this boundary; only
+ * {@link STRUCTURED_BULK_ACTIONS} members are accepted. Entries identical to
+ * the class/header default are still validated and then carry no explicit
+ * delta (the already-proposed result is a permitted no-op).
+ */
+export function applyStructuredBulkActions(
+  configuration: StructuredConfiguration,
+  columnIndices: readonly number[],
+  action: StructuredAction
+): StructuredConfiguration {
+  if (
+    typeof action !== "string" ||
+    !STRUCTURED_BULK_ACTIONS.includes(action as StructuredBulkAction)
+  ) {
+    throw new StructuredConfigurationError(
+      "invalid-action",
+      `"${String(action)}" is not an accepted bulk action; a batch may only apply ${STRUCTURED_BULK_ACTIONS.join(
+        ", "
+      )}.`
+    );
+  }
+  if (!Array.isArray(columnIndices) || columnIndices.length === 0) {
+    throw new StructuredConfigurationError(
+      "invalid-action",
+      "A bulk action requires at least one selected column; nothing was applied."
+    );
+  }
+  const bulkAction = action as StructuredBulkAction;
+  const seen = new Set<number>();
+  const validated: { readonly index: number; readonly entry: StructuredAction | undefined }[] = [];
+  for (const columnIndex of columnIndices) {
+    if (
+      !Number.isInteger(columnIndex) ||
+      columnIndex < 0 ||
+      columnIndex >= configuration.columns.length
+    ) {
+      throw new StructuredConfigurationError(
+        "unknown-column",
+        `Bulk action references column index ${String(columnIndex)}, which does not exist in this structured job (${configuration.columns.length} column(s)).`
+      );
+    }
+    if (seen.has(columnIndex)) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column index ${columnIndex} was selected twice; a bulk action is applied once per column.`
+      );
+    }
+    seen.add(columnIndex);
+    const column = configuration.columns[columnIndex];
+    if (column.actionLocked) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column "${column.header === "" ? "(unnamed column)" : column.header}" is locked by a stronger authority; the whole batch was refused instead of partially applied.`
+      );
+    }
+    if (!column.allowedActions.includes(bulkAction)) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Action "${bulkAction}" is not allowed for the ${column.effectiveClass} column "${column.header === "" ? "(unnamed column)" : column.header}"; the whole batch was refused instead of partially applied.`
+      );
+    }
+    validated.push({
+      index: columnIndex,
+      entry: normalizeActionOverride({
+        effectiveClass: column.effectiveClass,
+        header: column.header,
+        dateRole: column.dateRole,
+        isPatientIdColumn: false,
+        inferredType: column.inferredType,
+        action: bulkAction,
+      }),
+    });
+  }
+
+  const nextActionOverrides: Record<number, StructuredAction> = {
+    ...configuration.actionOverrides,
+  };
+  let changed = false;
+  for (const { index, entry } of validated) {
+    if (entry === undefined) {
+      if (nextActionOverrides[index] !== undefined) {
+        delete nextActionOverrides[index];
+        changed = true;
+      }
+      continue;
+    }
+    if (nextActionOverrides[index] !== entry) {
+      nextActionOverrides[index] = entry;
+      changed = true;
+    }
+  }
+  // Every selected column already carried the requested productive result:
+  // the canonical configuration is returned unchanged (an accepted no-op).
+  if (!changed) return configuration;
   return buildConfiguration(
     configuration.grid,
     configuration.selectedPatientIdColumn,
