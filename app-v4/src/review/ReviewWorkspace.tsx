@@ -46,6 +46,7 @@ import {
   type ManualDetectionInput,
 } from "./review-domain";
 import {
+  type DecisionStatus,
   type DocumentSegment,
   type StatusFilter,
   type WorkspaceFilters,
@@ -65,6 +66,8 @@ const CURRENT_DECISION_LABELS = {
   modified: "Modificada",
   restored: "Original conservado",
 };
+
+const STATUS_LEGEND: readonly DecisionStatus[] = ["pending", "accepted", "modified", "restored"];
 
 const STATUS_FILTERS: readonly { readonly value: StatusFilter; readonly label: string }[] = [
   { value: "all", label: "Todos los estados" },
@@ -178,6 +181,11 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     [session.detections]
   );
   const pending = ordered.filter((d) => decisionStatusOf(session, d.id) === "pending");
+  // D-025 UX-F01: only a single Review's own work can be declared finished.
+  // An empty document never asserts reviewed proposals; a new pending manual
+  // datum (or any pending decision) revokes the notice automatically.
+  const reviewComplete =
+    layout === "single" && session.detections.length > 0 && pending.length === 0;
 
   // Transient UI state — never review authority.
   const [contextSession, setContextSession] = useState(session);
@@ -647,6 +655,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         onSourceSelection={handleSourceSelection}
         typedChoice={chooseManualType}
         contextualPopover={manualPopover}
+        showStatusLegend={layout === "single"}
       />
     ),
     findings: (
@@ -759,6 +768,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         }}
         onManualType={setManualType}
         onSubmitManual={submitManual}
+        reviewComplete={reviewComplete}
       />
     ),
   };
@@ -1098,7 +1108,7 @@ function FilterProgressPane(props: {
                     type="button"
                     onClick={() => onSelect(detection.id)}
                     aria-current={selectedId === detection.id ? "true" : undefined}
-                    className={`w-full rounded border px-2 py-1 text-left text-sm ${
+                    className={`sx-v3-finding-status--${status} w-full rounded border px-2 py-1 text-left text-sm ${
                       selectedId === detection.id
                         ? "border-primary-dark bg-surface-dark text-white"
                         : "border-primary bg-white text-neutral-800 hover:bg-surface-light"
@@ -1155,6 +1165,8 @@ function DocumentPane(props: {
   typedChoice: (type: string) => void;
   /** Transient placement of the contextual classifier, or null when hidden. */
   contextualPopover: ManualPopoverAnchor | null;
+  /** D-025 UX-F01: the V3 status legend is part of the single Review only. */
+  showStatusLegend: boolean;
 }): ReactElement {
   const { session, segments, selectedId, onSelect, onUseSelection } = props;
   return (
@@ -1215,7 +1227,7 @@ function DocumentPane(props: {
                 onClick={() => onSelect(detectionId)}
                 aria-current={isCurrent ? "true" : undefined}
                 aria-label={`${detection?.type ?? "Hallazgo"}: "${segment.text}" — estado de la decisión: ${statusLabel(status)}`}
-                className={`mx-px rounded-sm px-0.5 underline decoration-2 underline-offset-2 ${statusDecor(status)} ${
+                className={`sx-v3-source-status--${status} mx-px rounded-sm px-0.5 underline decoration-2 underline-offset-2 ${statusDecor(status)} ${
                   isCurrent ? "ring-2 ring-primary-dark" : ""
                 } ${focusRing}`}
               >
@@ -1224,6 +1236,22 @@ function DocumentPane(props: {
             );
           })}
         </div>
+        {props.showStatusLegend && (
+          /*
+            D-025 UX-F01: legend lives OUTSIDE the source group. selectionOffsets
+            requires every source child to be a single text node, so no legend,
+            decoration or span may be inserted inside the offset authority.
+          */
+          <ul className="sx-v3-review-legend" aria-label="Leyenda de estados de decisión">
+            {STATUS_LEGEND.map((status) => (
+              <li key={status}>
+                <span className={`sx-v3-review-legend-label sx-v3-source-status--${status}`}>
+                  {statusLabel(status)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
         {props.contextualPopover && (
           /*
             D-025 C3 contextual classifier. It is a sibling of the source group
@@ -1343,8 +1371,21 @@ function InspectorPane(props: {
   onReviewManual: () => void;
   onManualType: (value: string) => void;
   onSubmitManual: (event: { preventDefault(): void }) => void;
+  /** D-025 UX-F01: single Review with findings and zero pending decisions. */
+  reviewComplete: boolean;
 }): ReactElement {
   const { session, selected } = props;
+  // Replaces ONLY the Accept control; modification, restore, notes, manual
+  // append and navigation keep their behaviour (finished never means locked).
+  const finishedNotice = (
+    <div role="status" aria-label="Revisión completada" className="sx-v3-review-finished">
+      <strong>Todas las propuestas revisadas</strong>
+      <p>
+        Ya no quedan datos pendientes. Puedes ir a «Ver resultado» o seleccionar un hallazgo para
+        corregir una decisión.
+      </p>
+    </div>
+  );
   return (
     <aside
       ref={props.inspectorRef}
@@ -1446,6 +1487,7 @@ function InspectorPane(props: {
           {props.error}
         </p>
       )}
+      {!selected && props.reviewComplete && finishedNotice}
       {!selected ? (
         <p className="mt-2 text-sm text-neutral-700">
           Selecciona un hallazgo en la lista o en el texto original para revisar o corregir su
@@ -1535,7 +1577,9 @@ function InspectorPane(props: {
               Candidato de baja confianza: requiere una decisión explícita.
             </p>
           )}
-          {selected.proposed === undefined ? (
+          {props.reviewComplete ? (
+            finishedNotice
+          ) : selected.proposed === undefined ? (
             <>
               {/*
                 Corrective C1: 'accepted' completes an EXISTING proposal; a

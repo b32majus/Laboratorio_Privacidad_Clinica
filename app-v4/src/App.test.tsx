@@ -1020,7 +1020,14 @@ describe("App document intake (T06)", () => {
         name: /12345678A/,
       })
     );
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    // D-025 UX-F01: the finished Review deliberately REPLACES Accept with a
+    // completion notice, while allowing correction of a previous decision.
+    // The pending intent is still tested across Job identity by re-opening
+    // Conservar original on this already-reviewed detection.
+    expect(screen.getByRole("status", { name: "Revisión completada" })).toHaveTextContent(
+      "Todas las propuestas revisadas"
+    );
+    expect(screen.queryByRole("button", { name: "Aceptar detección" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Conservar original$/ }));
     const oldConfirm = screen.getByRole("button", { name: "Sí, conservar original" });
     fireEvent.click(screen.getByRole("button", { name: "Nuevo trabajo" }));

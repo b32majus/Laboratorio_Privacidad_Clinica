@@ -1722,6 +1722,127 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* D-025 UX-F01: visible per-word decision state and an unambiguous    */
+/* single-Review completion notice. Presentation only; every rule is   */
+/* scoped under the V3 single review grid so batch/cells are untouched.*/
+/* Color is never the only cue: underline style and the textual label  */
+/* change too. No gradients, thin borders, approved sage/rose palette. */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--pending {
+  background: #fff8e1;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--accepted {
+  background: color-mix(in srgb, var(--sx-sage) 12%, var(--sx-paper));
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--modified {
+  background: #e0f2fe;
+  text-decoration-line: underline;
+  text-decoration-style: double;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--restored {
+  background: #fdf0dc;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-legend-label {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+/* Selected findings keep their accepted dark selection: tint only the
+   unselected rows, so aria-current=true is never repainted. */
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--pending:not([aria-current="true"]) {
+  background: #fffaf0;
+  border-color: #d9b26a;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--accepted:not([aria-current="true"]) {
+  background: color-mix(in srgb, var(--sx-sage) 8%, #fff);
+  border-color: var(--sx-sage);
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--modified:not([aria-current="true"]) {
+  background: #eef6fd;
+  border-color: #4a7fa5;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--restored:not([aria-current="true"]) {
+  background: #fdf5e8;
+  border-color: #b8863f;
+}
+
+/* Preserve a visible hover affordance even where the decision tint
+   overrides Tailwind's less-specific hover background. */
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  button[class*="sx-v3-finding-status--"]:not([aria-current="true"]):hover {
+  filter: brightness(0.96);
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-finished {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--sx-sage) 35%, var(--sx-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sx-sage) 8%, var(--sx-paper));
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-finished strong {
+  display: block;
+  color: var(--sx-sage);
+  font-size: 14px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-finished p {
+  margin: 4px 0 0;
+  color: var(--sx-ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
 /* Cells: processed summary beside reprocessing; active work before prose. */
 .sophilux-shell .sx-cells-task .sx-r3-cells-tools {
   display: flex;
