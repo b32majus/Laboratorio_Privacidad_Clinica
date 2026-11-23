@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Resultado · Vista ilustrativa C2 D-025</title>
+<style>
+@font-face{font-family:Inter;src:url("../../../../fonts/inter-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Inter;src:url("../../../../fonts/inter-latin-600-normal.woff2") format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Cormorant;src:url("../../../../fonts/cormorant-garamond-latin-600-normal.woff2") format("woff2");font-weight:600;font-display:swap}
+:root{--brand:#B8897D;--active:#B88A7F;--ink:#2D2926;--muted:#6B635D;--bg:#FAF8F5;--line:#E5E0DD;--white:#fff;--warn:#FFF8E1;--safe:#E8F0E8}
+*{box-sizing:border-box}html{scroll-behavior:smooth}body{margin:0;background:var(--bg);font-family:Inter,Arial,sans-serif;color:var(--ink);font-size:14px;line-height:1.55}button,select,input{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.65}button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #966a60;outline-offset:3px}
+header{background:#fff;border-bottom:1px solid var(--line)}.head{max-width:1160px;margin:auto;min-height:82px;padding:14px 24px;display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{font-family:Cormorant,Georgia,serif;font-size:29px;font-weight:600;line-height:1.03}.subtle{font-size:12px;color:var(--muted)}.eyebrow{font-size:11px;letter-spacing:1px;text-transform:uppercase;font-weight:600;color:#966a60}.head-links{display:flex;gap:12px;align-items:center}.head-links button{border:1px solid var(--line);background:#fff;border-radius:8px;padding:9px 13px}
+.notice{border-bottom:1px solid #ecd7d0;background:#FFF9F6;padding:9px 24px;text-align:center;color:#6f4b44;font-size:12px}
+main{max-width:1100px;margin:28px auto;padding:0 22px 80px}.breadcrumb{font-size:12px;color:var(--muted);margin-bottom:20px}.step-title{display:flex;align-items:center;gap:16px;margin:0 0 12px}.step-number{display:inline-grid;place-items:center;border-radius:50%;width:48px;height:48px;background:var(--brand);color:white;font-weight:600;font-size:20px;flex-shrink:0}h1,h2,h3{font-family:Cormorant,Georgia,serif;font-weight:600;line-height:1.1}h1{font-size:35px;margin:0}h2{font-size:26px;margin:0 0 14px}h3{font-size:22px;margin:0 0 10px}.intro{color:var(--muted);margin:0 0 22px}
+.crumbs{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 24px}.crumbs span{padding:5px 12px;border-radius:7px;background:#fff;color:var(--muted);border:1px solid var(--line);font-size:12px}.crumbs span[aria-current=step]{background:#F5E6D3;border-color:#D4AFA6;color:#513a35;font-weight:600}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:22px;margin-bottom:19px;min-width:0}.panel p{margin:6px 0 13px}.small{font-size:12px;color:var(--muted)}label{font-size:13px;font-weight:600;display:block;margin:10px 0 6px}.field,select,input[type=text]{max-width:100%;width:100%;background:#fff;border:1px solid #D4C5C0;border-radius:8px;padding:10px 12px;color:var(--ink)}.max-field{max-width:420px}.btn{border:1px solid #D4C5C0;padding:10px 15px;border-radius:8px;background:white;color:var(--ink);font-weight:600}.primary{background:var(--active);border-color:var(--active);color:white}.btn:hover:not(:disabled){filter:brightness(.97)}.button-row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:14px}.upload{border:2px dashed #D4C5C0;padding:55px 24px;text-align:center;border-radius:12px;background:#FAF8F5;margin-top:18px}.upload h3{margin:0}.upload p{color:var(--muted)}.mini{font-size:12px}.summary{display:flex;gap:12px;flex-wrap:wrap;margin:0 0 17px}.stat{background:#fff;border:1px solid var(--line);border-radius:10px;padding:12px 16px;min-width:150px;flex:1}.stat strong{display:block;font-size:24px;line-height:1.1;font-weight:600}.stat span{font-size:12px;color:var(--muted)}
+.alert{background:var(--warn);border:1px solid #e5d19b;border-radius:8px;padding:12px 15px;margin:0 0 17px;color:#5d4927}.ready{background:var(--safe);border:1px solid #b5cbb5;color:#365439}.two{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(285px,1fr);gap:18px;align-items:start}.table-wrap{overflow-x:auto;max-width:100%;border:1px solid var(--line);border-radius:8px}table{border-collapse:collapse;width:100%;min-width:615px}th{text-align:left;background:#FAF8F5;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.3px;padding:12px 10px;border-bottom:2px solid var(--line)}td{vertical-align:top;padding:10px;border-bottom:1px solid var(--line);font-size:12px}tr:last-child td{border-bottom:0}tr.active{background:#F9EDE8}tr:hover{background:#FCF7F5}td button{font-weight:600;background:none;border:0;color:#71534c;text-decoration:underline;text-underline-offset:3px;padding:2px 0;text-align:left}.tag{display:inline-block;font-size:10px;font-weight:600;border-radius:5px;padding:3px 6px;background:#F6F1EE;color:#63534d}.pending{background:var(--warn);color:#675324}.resolved{background:var(--safe);color:#30503a}.filter{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 13px}.filter .btn{padding:6px 11px;font-size:12px}.filter .active{background:#F5E6D3;border-color:#D4AFA6}.inspector{position:sticky;top:14px}.meta{background:#FAF8F5;border-radius:8px;padding:10px 12px;margin:10px 0;font-size:12px}.meta div{display:flex;justify-content:space-between;gap:8px;margin:3px 0}.inline{display:flex;align-items:center;gap:8px}.inline input{width:auto}.outcomes{display:grid;grid-template-columns:1fr 1fr;gap:16px}.outcomes .panel{margin:0}.preview-tag{font-weight:600;background:#EEE9E6;padding:4px 9px;border-radius:6px;font-size:12px}.disabled-note{font-size:12px;color:#7a504a;margin:10px 0}.muted{color:var(--muted)}.hide{display:none!important}.lower{margin-top:18px}.minor{font-size:11px;text-align:center;color:var(--muted);margin-top:30px}
+/* D-025 UX-02: three distinct concepts; native input, compact help and result preview. */
+.identity-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:17px}
+.option-slab{background:#FAF8F5;border:1px solid var(--line);border-radius:10px;padding:16px;min-width:0}
+.option-slab h4{font-family:Cormorant,Georgia,serif;font-size:23px;font-weight:600;margin:0 0 7px}
+.option-slab p{margin:5px 0 9px}
+.linked-example{border-top:1px solid var(--line);padding-top:12px;margin-top:16px}
+.example-items{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.example-items code{background:#F6F1EE;color:#4b3934;border-radius:6px;padding:5px 8px;font:600 12px Inter,Arial,sans-serif}
+#prefix-error{color:#91483d;font-weight:600}
+#prefix-error:empty{display:none}
+.help{border:1px solid var(--line);background:#FAF8F5;border-radius:8px;margin:8px 0 13px;padding:9px 12px}
+.help summary{cursor:pointer;font-weight:600;font-size:12px;color:#71534c}
+.help dl{display:grid;gap:7px;margin:10px 0 1px}
+.help dt{font-weight:600;font-size:12px}
+.help dd{margin:0;color:var(--muted);font-size:12px}
+.selection-hint{font-size:12px;color:var(--muted);padding:7px 0 3px}
+.top-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:3px 0 17px}
+.top-actions p{margin:0;font-size:12px;color:var(--muted)}
+.output-example{background:#FAF8F5;border:1px solid var(--line);border-radius:8px;padding:12px}
+.output-example .example-items{margin:5px 0}
+@media(max-width:720px){.identity-grid{grid-template-columns:1fr}.top-actions{align-items:stretch}.top-actions .btn{width:100%}}
+@media(max-width:720px){.head{padding:12px 16px}.brand{font-size:23px}.head-links{display:none}main{padding:0 14px;margin:21px auto}.step-title{gap:12px}.step-number{width:41px;height:41px;font-size:18px}h1{font-size:28px}h2{font-size:24px}.panel{padding:16px}.two{grid-template-columns:1fr}.inspector{grid-row:1;position:static}.outcomes{grid-template-columns:1fr}.stat{min-width:130px}.upload{padding:36px 18px}.crumbs{gap:5px}.crumbs span{padding:5px 8px}}
+</style><style>
+a.btn{display:inline-flex;align-items:center;justify-content:center;text-decoration:none}
+a.btn:focus-visible{outline:3px solid #966a60;outline-offset:3px}
+</style></head><body>
+<header><div class="head"><div><div class="brand">Laboratorio de Privacidad Clínica</div><div class="subtle">Tratamiento local de datos · Propuesta visual D-025</div></div><div class="head-links"><button type="button" id="reset">Reiniciar muestra</button><span class="eyebrow">V3 + núcleo V4</span></div></div></header>
+<div class="notice">VISTA SIMULADA INDEPENDIENTE · Sin lectura de archivos ni procesamiento clínico · Descargas deshabilitadas</div>
+<main>
+<div class="breadcrumb">Laboratorio / Datos estructurados / Resultado · vista ilustrativa</div>
+<div class="crumbs"><a href="index.html" class="btn">1 · Cargar</a><a href="index.html#config" class="btn">2 · Revisar columnas</a><span aria-current="step">3 · Resultado</span></div>
+<section id="view-result"><div class="step-title"><span class="step-number">3</span><h1>Resultado</h1></div><p class="intro">Las dos salidas que conserva V4. Esta pantalla ilustra presentación, no certifica preparación real.</p><p class="alert" id="result-gate">Maqueta sin procesamiento. No existen archivos generados ni se habilitan descargas.</p>
+<div class="outcomes"><section class="panel"><span class="eyebrow">Zona compartible</span><h2>Safe</h2><p>Archivo con las transformaciones de privacidad aplicadas, identificadores de estudio y visitas cuando correspondan.</p><span class="preview-tag">No generado en la maqueta</span>
+<div class="output-example" aria-label="Ejemplo ilustrativo del formato de salida"><p class="small">Ejemplo de IDs de estudio (solo presentación):</p><div class="example-items" id="result-id-example"><code>PAC_001 · Visita 1</code><code>PAC_001 · Visita 2</code><code>PAC_002 · Visita 1</code></div></div>
+<div class="button-row"><button class="btn primary" disabled>Descargar Excel seguro</button><button class="btn" disabled>Descargar CSV</button></div></section>
+<section class="panel"><span class="eyebrow">Zona restringida</span><h2>Confidential</h2><p>Correspondencia e información que permitiría reidentificar; nunca aparece mezclada con Safe.</p><span class="preview-tag">No generado en la maqueta</span><div class="button-row"><button class="btn" disabled>Solicitar auditoría confidencial</button></div><p class="disabled-note">En la aplicación real exige confirmación expresa y controles de privacidad.</p></section></div><div class="button-row lower"><a class="btn" href="index.html#config">Volver a revisar columnas</a><a class="btn" href="index.html">Volver a carga</a></div></section>
+
+<p class="minor">D-025 · Resultado independiente · Maqueta sin datos reales ni exportaciones</p>
+</main>
+</body></html>

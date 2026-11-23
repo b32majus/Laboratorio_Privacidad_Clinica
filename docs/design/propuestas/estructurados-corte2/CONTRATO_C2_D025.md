@@ -26,6 +26,14 @@ La revisión humana detectó cuatro ambigüedades reales de la **maqueta**: el p
 5. **Resultado accesible:** CTA «Ver propuesta de Resultado» al principio del bloque de configuración y después de la tabla. Siempre muestra una **previsualización**, incluso si hay pendientes, con Safe/Confidential visualmente separados y todas las descargas inhabilitadas. No equivale a superar el Privacy Gate ni a que exista un archivo procesado.
 6. **Ejemplos prudentes:** las columnas clínicas que aparecen sin pendientes en este ejemplo ficticio se muestran como Sensibles, no como «No sensible» por automatismo del prototipo. Son estados ilustrativos, **no clasificación ni dictamen de riesgo del motor V4**.
 
+## Ajuste de claridad C2 tras segundo feedback de Sil
+
+- **ID_ESTUDIO no es una acción seleccionable:** se retira `Generar ID_ESTUDIO (derivado de V4)` del `select` de tratamiento. Al seleccionar la columna identificadora, se ve en el inspector un dato **derivado, de solo lectura**, con explicación de su origen. La autoridad canónica sigue en `patient-id.ts` + `study-id.ts`.
+- **Procesar como texto es lenguaje técnico interno:** la interfaz de propuesta dice **«Revisar el texto de las celdas»**. La ayuda concreta que una columna `COMENTARIOS` o `OBSERVACIONES` puede contener nombres y fechas dentro del texto narrativo y debe pasar por revisión explícita antes de Safe. La maqueta ofrece esta vía solo para nombres de columnas narrativas ficticias; **no autoriza limitar los tratamientos reales por nombre de columna** en React: los permisos los decide `configuration.ts`/V4.
+- **Resultado independiente por fallo repetido de acceso humano:** además de los enlaces en carga/configuración/paso 3 se incluye **`resultado.html`** en el paquete, abierto directamente por `file://` sin depender de JavaScript o del estado de carga. Los enlaces de vuelta permiten reabrir Configuración. Safe y Confidential son vistas ficticias sin descargas habilitadas; **el ejemplo PAC es estático** en la página independiente, no es la ejecución real de prefijos seleccionados.
+- **Estado:** Sil considera bien el resto de la maqueta; no significa GO formal para implementación React, privacidad o publicación. Esta corrección es solo propuesta de diseño.
+- QA Playwright 1440/375: enlace Resultado desde Cargar, paso 3 y botones superior/inferior, archivo independiente abierto sin entrar en Configuración, navegación inversa, ausencia de `option[value=study-id]`, texto libre contextual, tratamiento bloqueado para desconocidos, 32 columnas/19 pendientes, sin red/JS/overflow y descargas deshabilitadas.
+
 ## Criterios de aceptación propuestos para React (DIA/Metis a decidir al iniciar)
 
 1. Entrada con CSV/XLS/XLSX y cuatro políticas **seleccionadas antes del Job**, usando el loader seguro local V4. Errores, hojas múltiples y fila de encabezado se resuelven explícitamente, sin elección arbitraria.
@@ -50,6 +58,6 @@ La revisión humana detectó cuatro ambigüedades reales de la **maqueta**: el p
 
 - Propuesta: `docs/design/propuestas/estructurados-corte2/index.html`.
 - Capturas Playwright: `screenshots/carga-*`, `config-*`, `ayudas-*`, `resultado-*`, tanto a 1440 como a 375 px (8 PNG en total).
-- QA offline `qa.cjs` / `qa-resultado.json`: 32 filas, 19 pendientes; cambiar clasificación reduce a 18; filtro 18; prefijo editable (`HS1`→`HS1_001`) y error para inválidos; fallback vacío `PAC`; Visita_Num sólo disponible con ID de paciente; ayuda contextual accesible; resultado navegable desde arriba y desde abajo aun con pendientes; todas las exportaciones inhabilitadas, 0 excepciones JS, 0 peticiones externas, 0 scroll horizontal a 1440/375.
+- QA offline `qa.cjs` / `qa-resultado.json`: 32 filas, 19 pendientes; dos cambios explícitos en el recorrido nuevo reducen a 17; filtro 17; prefijo editable (`HS1`→`HS1_001`) con validación y fallback; Visita_Num sólo con ID de paciente; ayuda contextual accesible; tratamiento ID_ESTUDIO solo lectura fuera del desplegable; texto narrativo explicado; Resultado autónomo probado desde Inicio, Configuración y acceso directo, incluso con pendientes; todas las exportaciones inhabilitadas, 0 JS/red/scroll horizontal a 1440/375.
 - **No se han ejecutado tests de integración React en este corte**, puesto que aún es una propuesta HTML aislada.
 - Prohibido tocar PR #141, producción, motor V4, enlaces del VPS, sesiones Herdr ajenas o material de pacientes reales sin autorización.
