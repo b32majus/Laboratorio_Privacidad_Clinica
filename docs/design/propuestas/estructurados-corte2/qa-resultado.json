@@ -1,0 +1,24 @@
+[
+  {
+    "width": 1440,
+    "columns": 32,
+    "initial": 19,
+    "after": 18,
+    "visiblePending": 18,
+    "disabled": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  },
+  {
+    "width": 375,
+    "columns": 32,
+    "initial": 19,
+    "after": 18,
+    "visiblePending": 18,
+    "disabled": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  }
+]
