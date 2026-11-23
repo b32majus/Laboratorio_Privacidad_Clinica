@@ -1,3 +1,5 @@
+> **EMPEZAR AQUÍ D-025 (23/11/2026).** El HANDOFF actual de producto y agentes está FUERA de este Git, en `/srv/kairos-lab/proyectos/laboratorio-privacidad/HANDOFF.md`; su `AGENTS.md` y `DESIGN.md` son normativos. Esta rama React `work/lab-v3-fiel-react-vertical-20261123` parte del V4 seguro `9694e76`, HEAD de código `3c857dd` con Tanda A selección de política ANTES de Job y Tanda B Entrada V3 fiel, 161 pruebas+Playwright 1440/375+CI privacy PASS; Revisión y Resultado aún POR IMPLEMENTAR. La maqueta V3+V4 sí está aprobada visualmente por Sil, este React aún no. El texto histórico siguiente se conserva por trazabilidad pero NO sustituye al HANDOFF del proyecto. Sin push/PR/merge/deploy.
+
 # Laboratorio de Privacidad Clínica — HANDOFF KairOS
 
 ## EMPEZAR AQUÍ (REC-12 R12 · 8 excepciones aprobadas · 22/11/2026)

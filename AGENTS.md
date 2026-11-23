@@ -1,3 +1,5 @@
+> **D-025 · OVERRIDE HUMANO VIGENTE (23/11/2026) — PRIMER VERTICAL REACT.** Sil aprobó expresamente la propuesta visual en `/srv/kairos-lab/proyectos/laboratorio-privacidad/docs/design/propuestas/primer-vertical/` y ordenó iniciar React con la estética/UX válida de V3 original SHA `331bcaf4` sobre el núcleo V4 de PR #141 SHA `9694e76`. **Lee primero los archivos REALES canónicos del proyecto VPS:** `/srv/kairos-lab/proyectos/laboratorio-privacidad/AGENTS.md`, `HANDOFF.md` y **DESIGN.md antes de tocar pantallas**. Esta nota prevalece visualmente sobre Sophilux R3 y los históricos C-087, NUNCA sobre la seguridad V4. Tramos A (6fa57e3) y B (3c857dd) completados en esta rama y verificados; ahora REVISIÓN/RESULTADO pendientes, 24 detecciones reales por probar, React NO-GO humano final. No abrir PR/push/merge/despliegue sin GO. Herdr solo, sin tmux/screen ni manipular sesiones ajenas.
+
 # Atenea — Repository Policy
 
 Status: **CURRENT AUTHORITY — C-087**
