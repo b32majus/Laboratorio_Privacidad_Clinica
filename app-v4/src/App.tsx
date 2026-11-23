@@ -1050,7 +1050,7 @@ export function App() {
             <label className="flex items-center gap-2">
               <span className="sx-fact-label">Política de privacidad:</span>
               <select
-                value={job ? job.policyId : "standard"}
+                value={job ? job.policyId : draftPolicy}
                 disabled={!job}
                 onChange={(event) => {
                   // POLICY-01 (#56): the option is disabled AND this handler
@@ -1061,7 +1061,7 @@ export function App() {
                   if (job === null || !isPolicySelectableForJobKind(next, job.kind)) return;
                   session.updatePolicy(next);
                 }}
-                title={job ? undefined : "Crea primero un trabajo"}
+                title={job ? undefined : "La política elegida se aplicará al crear el trabajo"}
                 className={`sx-select ${focusRing}`}
               >
                 {(Object.keys(POLICY_LABELS) as PrivacyPolicyId[]).map((policyId) => (
@@ -1966,7 +1966,8 @@ function InputStep(props: {
     let nextIndex: number;
     if (event.key in moves) {
       nextIndex =
-        (POLICY_IDS.indexOf(policyDraft) + moves[event.key] + POLICY_IDS.length) % POLICY_IDS.length;
+        (POLICY_IDS.indexOf(policyDraft) + moves[event.key] + POLICY_IDS.length) %
+        POLICY_IDS.length;
     } else if (event.key === "Home") {
       nextIndex = 0;
     } else if (event.key === "End") {
@@ -2047,55 +2048,51 @@ function InputStep(props: {
   };
   return (
     <section aria-labelledby="input-step-heading">
-      {/* U1 (#91) Sophilux B V1 Entrada (VF-01 + VF-08): approved editorial
-          identity/story beside the immediate real intake — no extra landing
-          step, no mock controls. Every real control below keeps its existing
-          id, accessible name, action and order; presentation only. */}
-      <div className="sx-entry-grid">
-        <div className="sx-story">
-          <p className="sx-eyebrow">Trabaja con tranquilidad</p>
-          <p className="sx-display-title">
-            Protege los datos.
-            <br />
-            <em>Conserva el sentido.</em>
-          </p>
-          <p className="sx-intro-copy">
-            La información clínica merece un tratamiento cuidadoso. Revisa textos, documentos y
-            tablas antes de compartirlos con herramientas de IA, sin perder el contexto que importa.
-          </p>
-          <ul className="sx-assurance">
-            <li>
-              <span className="sx-check" aria-hidden="true">
-                ✓
-              </span>{" "}
-              Revisión humana
-            </li>
-            <li>
-              <span className="sx-check" aria-hidden="true">
-                ✓
-              </span>{" "}
-              Trabajo local
-            </li>
-            <li>
-              <span className="sx-check" aria-hidden="true">
-                ✓
-              </span>{" "}
-              Control sobre la salida
-            </li>
-          </ul>
-          <div className="sx-intro-art" aria-hidden="true">
-            <p>La privacidad también puede ser elegante.</p>
-          </div>
-        </div>
-
-        <div className="sx-card">
-          <div className="sx-card-head">
-            <div>
-              <p className="sx-smallcaps">Nuevo trabajo</p>
-              <h2 id="input-step-heading" className="sx-card-title">
-                ¿Qué vamos a revisar?
-              </h2>
+      {/* D-025 tramo B: the approved V3 Entrada composition — a left column of
+          real synthetic examples beside the protagonist editor. Every control
+          below keeps its existing id, accessible name, handler and order; this
+          block only re-composes presentation (no new route, no mock state). */}
+      <div className={`sx-v3-entry ${intakeMode === "files" ? "sx-v3-entry--files" : ""}`}>
+        {intakeMode === "text" && (
+          <aside className="sx-v3-entry-examples" aria-label="Ejemplos de uso">
+            <div className="sx-v3-entry-examples-card">
+              <h2 className="sx-v3-entry-examples-title">Ejemplos de uso</h2>
+              <p className="sx-v3-entry-examples-lede">
+                Casos sintéticos sin datos reales. Elegir un ejemplo solo rellena el borrador; no
+                crea ningún trabajo.
+              </p>
+              <ul className="sx-v3-entry-example-list">
+                {SYNTHETIC_EXAMPLES.map((example) => (
+                  <li key={example.id}>
+                    <button
+                      type="button"
+                      onClick={() => handleExample(example.text)}
+                      aria-label={example.label}
+                      className={`sx-v3-entry-example ${focusRing}`}
+                    >
+                      <span className="sx-v3-entry-example-label">{example.label}</span>
+                      <span className="sx-v3-entry-example-desc">{example.description}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
+            <p className="sx-v3-entry-examples-note">
+              Los ejemplos de esta pantalla son ficticios: no contienen datos de pacientes reales.
+            </p>
+          </aside>
+        )}
+
+        <div className="sx-v3-entry-main">
+          <div className="sx-v3-entry-heading">
+            <p className="sx-smallcaps">Nuevo trabajo</p>
+            <h2 id="input-step-heading" className="sx-v3-entry-title">
+              {intakeMode === "text" ? "Entrada de texto" : "Entrada de archivos"}
+            </h2>
+            <p className="sx-v3-entry-lead">
+              Pega un informe o elige un ejemplo. Antes de procesarlo, indica para qué utilizarás el
+              resultado.
+            </p>
           </div>
           <div className="sx-card-body">
             {/* D-025 tramo A: the policy for the job about to be created is
@@ -2164,8 +2161,8 @@ function InputStep(props: {
                         ¿Cómo utilizarás el resultado?
                       </h2>
                       <p id="policy-dialog-description" className="sx-v3-policy-dialog-desc">
-                        Selecciona la política del trabajo que vas a crear. La elección se aplica
-                        al crear el trabajo y no cambia la del trabajo actual.
+                        Selecciona la política del trabajo que vas a crear. La elección se aplica al
+                        crear el trabajo y no cambia la del trabajo actual.
                       </p>
                     </div>
                     <button
@@ -2303,40 +2300,10 @@ function InputStep(props: {
                   />
                   <details className="sx-intake-extras">
                     <summary>Ejemplos sintéticos y ayuda para pegar</summary>
-
-                    <section aria-labelledby="synthetic-examples-heading" className="mt-3">
-                      <h4
-                        id="synthetic-examples-heading"
-                        className="text-sm font-bold text-neutral-800"
-                      >
-                        Ejemplos sintéticos
-                      </h4>
-                      <p className="mt-1 text-sm leading-relaxed sx-muted">
-                        Casos sintéticos sin datos reales. Elegir un ejemplo solo rellena el
-                        borrador; no crea ningún trabajo.
-                      </p>
-                      <ul
-                        aria-labelledby="synthetic-examples-heading"
-                        className="mt-2 flex flex-wrap gap-2"
-                      >
-                        {SYNTHETIC_EXAMPLES.map((example) => (
-                          <li key={example.id}>
-                            <button
-                              type="button"
-                              onClick={() => handleExample(example.text)}
-                              title={example.description}
-                              className={`sx-pill ${focusRing}`}
-                            >
-                              {example.label}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
-                    </section>
-
                     <p className="mt-2 text-sm leading-relaxed sx-muted">
-                      Lee el contenido actual del portapapeles en este navegador. También puedes
-                      usar Ctrl+V directamente en el campo de texto.
+                      Los ejemplos sintéticos están en la columna izquierda: son casos ficticios que
+                      solo rellenan el borrador. Lee el contenido actual del portapapeles en este
+                      navegador. También puedes usar Ctrl+V directamente en el campo de texto.
                     </p>
                   </details>
                 </section>

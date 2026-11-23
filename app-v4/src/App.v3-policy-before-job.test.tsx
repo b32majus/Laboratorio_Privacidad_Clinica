@@ -33,6 +33,7 @@ describe("D-025 · elección de política antes de crear un trabajo", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: /IA externa/i }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Usar esta política" }));
     expect(screen.getByText("IA externa", { selector: ".sx-v3-policy-name" })).toBeVisible();
+    expect(screen.getByLabelText("Política de privacidad:")).toHaveValue("external-ai");
 
     fireEvent.change(screen.getByLabelText("Pegar texto"), { target: { value: NOTE } });
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
@@ -57,7 +58,9 @@ describe("D-025 · elección de política antes de crear un trabajo", () => {
     const dialog = screen.getByRole("dialog", { name: /cómo utilizarás el resultado/i });
     fireEvent.click(within(dialog).getByRole("radio", { name: /Investigación longitudinal/i }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Usar esta política" }));
-    expect(screen.getByText("Investigación longitudinal", { selector: ".sx-v3-policy-name" })).toBeVisible();
+    expect(
+      screen.getByText("Investigación longitudinal", { selector: ".sx-v3-policy-name" })
+    ).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Borrar sesión" }));
     expect(screen.getByText("Estándar", { selector: ".sx-v3-policy-name" })).toBeVisible();
     expect(screen.getByText("Aún no hay trabajo")).toBeVisible();

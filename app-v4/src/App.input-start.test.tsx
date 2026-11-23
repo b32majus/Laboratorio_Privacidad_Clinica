@@ -596,9 +596,7 @@ describe("Input start quiet routing (REC-08 #80)", () => {
     expect(screen.queryByText("Document batch")).toBeNull();
     expect(screen.queryByText("Structured job")).toBeNull();
     // Adding information stays visually primary with concise format help.
-    expect(
-      screen.getByRole("heading", { level: 2, name: "¿Qué vamos a revisar?" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Entrada de texto" })).toBeInTheDocument();
     chooseFilesMode();
     expect(screen.getByText("TXT, PDF, DOCX, CSV, XLS, XLSX")).toBeInTheDocument();
   });

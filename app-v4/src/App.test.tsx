@@ -295,9 +295,7 @@ describe("App shell", () => {
     await waitForReviewWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Nuevo trabajo" }));
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "¿Qué vamos a revisar?" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Entrada de texto" })).toBeInTheDocument();
     expectNoResultAction();
   });
 
@@ -413,11 +411,9 @@ describe("App shell", () => {
 // intake semantic stays frozen (the domain tests remain the authority).
 // ---------------------------------------------------------------------------
 describe("App input workspace (UX-PILOT-01 #52)", () => {
-  it("frames the empty Input as one ¿Qué vamos a revisar? task", () => {
+  it("frames the empty Input as one Entrada de texto task", () => {
     render(<App />);
-    expect(
-      screen.getByRole("heading", { level: 2, name: "¿Qué vamos a revisar?" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Entrada de texto" })).toBeInTheDocument();
     expect(screen.getByText(/texto o archivos, no ambos/i)).toBeInTheDocument();
   });
 
