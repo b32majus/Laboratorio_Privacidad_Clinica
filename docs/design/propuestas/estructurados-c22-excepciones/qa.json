@@ -1,0 +1,50 @@
+[
+  {
+    "width": 1440,
+    "columns": 400,
+    "pageSize": 50,
+    "identifiedProposals": 4,
+    "attention": 2,
+    "bulkAppliedTo": 4,
+    "navigation": true,
+    "samplesMaskedInitially": true,
+    "preview20SyntheticRows": true,
+    "gateBlocked": true,
+    "overflow": false,
+    "errors": [],
+    "external": [],
+    "downloads": []
+  },
+  {
+    "width": 375,
+    "columns": 400,
+    "pageSize": 50,
+    "identifiedProposals": 4,
+    "attention": 2,
+    "bulkAppliedTo": 4,
+    "navigation": true,
+    "samplesMaskedInitially": true,
+    "preview20SyntheticRows": true,
+    "gateBlocked": true,
+    "overflow": false,
+    "errors": [],
+    "external": [],
+    "downloads": []
+  },
+  {
+    "width": 320,
+    "columns": 400,
+    "pageSize": 50,
+    "identifiedProposals": 4,
+    "attention": 2,
+    "bulkAppliedTo": 4,
+    "navigation": true,
+    "samplesMaskedInitially": true,
+    "preview20SyntheticRows": true,
+    "gateBlocked": true,
+    "overflow": false,
+    "errors": [],
+    "external": [],
+    "downloads": []
+  }
+]
