@@ -169,6 +169,9 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(() => pending[0]?.id ?? null);
   const [filters, setFilters] = useState<WorkspaceFilters>({ status: "all", type: null });
+  // D-025 C1: which accepted V3 mobile pane is visible on small screens.
+  // Presentation only; it never selects, filters or decides anything.
+  const [mobileView, setMobileView] = useState<"document" | "findings">("document");
   const [replacementDraft, setReplacementDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [navigationError, setNavigationError] = useState<string | null>(null);
@@ -218,6 +221,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     setKeepOriginalIntent(null);
     setDecisionReceipt(null);
     setShortcutHelpOpen(false);
+    setMobileView("document");
   }
   useLayoutEffect(() => {
     const active = document.activeElement;
@@ -252,6 +256,33 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const focusInspector = () => {
     inspectorRef.current?.focus();
   };
+  // D-025 C1 corrective: the destination is CSS-hidden while the opposite
+  // mobile tab is active. Reveal it first, then restore meaningful focus.
+  const focusAfterViewRef = useRef<"inspector" | "findings" | null>(null);
+  const revealWithFocus = (view: "document" | "findings", focus: "inspector" | "findings") => {
+    if (mobileView === view) {
+      // No state transition means no layout effect: focus the already-visible
+      // destination immediately (including repeated visits to the same tab).
+      focusAfterViewRef.current = null;
+      (focus === "inspector" ? inspectorRef.current : detectionListRef.current)?.focus({
+        preventScroll: true,
+      });
+      return;
+    }
+    focusAfterViewRef.current = focus;
+    setMobileView(view);
+  };
+  useLayoutEffect(() => {
+    if (layout !== "single") return;
+    const focus = focusAfterViewRef.current;
+    if (focus === "inspector" && mobileView === "document") {
+      focusAfterViewRef.current = null;
+      inspectorRef.current?.focus({ preventScroll: true });
+    } else if (focus === "findings" && mobileView === "findings") {
+      focusAfterViewRef.current = null;
+      detectionListRef.current?.focus({ preventScroll: true });
+    }
+  }, [mobileView, layout]);
 
   const segments = useMemo(() => buildDocumentSegments(session), [session]);
   const detections = useMemo(() => visibleDetections(session, filters), [session, filters]);
@@ -381,6 +412,21 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     setReplacementDraft("");
     setNoteDraft("");
     return true;
+  };
+
+  /**
+   * D-025 C1: selecting a finding from the left list on the V3 single layout
+   * also reveals the document (where the decision controls live) on mobile.
+   * A refused transition (unsaved inspector draft) keeps the current tab.
+   */
+  const selectFromList = (id: string) => {
+    if (selectDetection(id)) {
+      setMobileView("document");
+    } else {
+      // The existing warning is in the Inspector. A refused navigation with
+      // an unsaved draft must never leave that warning behind a hidden pane.
+      revealWithFocus("document", "inspector");
+    }
   };
 
   const decide = (id: string, decision: ExplicitDecisionStatus) => {
@@ -538,8 +584,11 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         selectedId={selectedId}
         onFilterStatus={(status) => setFilters((current) => ({ ...current, status }))}
         onFilterType={(type) => setFilters((current) => ({ ...current, type }))}
-        onSelect={selectDetection}
-        onJumpToInspector={focusInspector}
+        onSelect={layout === "single" ? selectFromList : selectDetection}
+        onJumpToInspector={() => {
+          if (layout === "single") revealWithFocus("document", "inspector");
+          else focusInspector();
+        }}
       />
     ),
     inspector: (
@@ -560,7 +609,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
           setShortcutHelpOpen(false);
           shortcutHelpRef.current?.focus();
         }}
-        onReturnToDetections={() => detectionListRef.current?.focus()}
+        onReturnToDetections={() => {
+          if (layout === "single") revealWithFocus("findings", "findings");
+          else detectionListRef.current?.focus();
+        }}
         previousPending={previousPending ?? null}
         nextPending={nextPending ?? null}
         onNavigate={(id) => selectDetection(id)}
@@ -635,6 +687,16 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     ),
   };
 
+  // Factual pending status: inside the single V3 review region (two-column
+  // composition) and above the accepted batch/cells grid, which is unchanged.
+  const pendingStatus = (
+    <p role="status" className="mt-2 text-sm font-semibold text-primary-dark">
+      {pending.length === 0
+        ? "Sin pendientes. Puedes corregir las decisiones desde la lista o el texto original."
+        : `Pendientes de revisar: ${pending.length}.`}
+    </p>
+  );
+
   return (
     <section
       className="sx-review-workspace"
@@ -648,13 +710,44 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       <p className="mt-1 max-w-3xl text-sm">
         Revisa cada dato y decide explícitamente qué conservar o sustituir.
       </p>
-      <p role="status" className="mt-2 text-sm font-semibold text-primary-dark">
-        {pending.length === 0
-          ? "Sin pendientes. Puedes corregir las decisiones desde la lista o el texto original."
-          : `Pendientes de revisar: ${pending.length}.`}
-      </p>
-      <div role="region" aria-label="Espacio de revisión" className="sx-review-grid mt-4">
-        {paneOrder.map((pane) => paneElements[pane])}
+      {layout !== "single" && pendingStatus}
+      <div
+        role="region"
+        aria-label="Espacio de revisión"
+        className={`sx-review-grid mt-4${layout === "single" ? " sx-v3-review-grid" : ""}`}
+      >
+        {layout === "single" ? (
+          <>
+            {pendingStatus}
+            <div role="group" aria-label="Vista móvil de revisión" className="sx-v3-review-tabs">
+              <button
+                type="button"
+                aria-pressed={mobileView === "document"}
+                onClick={() => setMobileView("document")}
+                className={`sx-v3-review-tab ${focusRing}`}
+              >
+                Documento
+              </button>
+              <button
+                type="button"
+                aria-pressed={mobileView === "findings"}
+                onClick={() => setMobileView("findings")}
+                className={`sx-v3-review-tab ${focusRing}`}
+              >
+                Hallazgos {pending.length}
+              </button>
+            </div>
+            <div className="sx-v3-review-layout" data-mobile-view={mobileView}>
+              <div className="sx-v3-review-aside">{paneElements.findings}</div>
+              <div className="sx-v3-review-main">
+                {paneElements.document}
+                {paneElements.inspector}
+              </div>
+            </div>
+          </>
+        ) : (
+          paneOrder.map((pane) => paneElements[pane])
+        )}
       </div>
     </section>
   );

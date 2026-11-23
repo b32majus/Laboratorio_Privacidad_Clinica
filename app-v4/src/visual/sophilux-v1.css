@@ -1498,6 +1498,155 @@
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* D-025 C1: approved V3 single Review composition — findings aside    */
+/* 288px, document + decision inspector in the main column, and the    */
+/* mobile Documento/Hallazgos tabs from the frozen mock. Presentation  */
+/* only: these rules apply to layout === "single" (sx-v3-review-grid). */
+/* Batch, cells and every review decision stay untouched.              */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-review-task .sx-review-grid.sx-v3-review-grid {
+  display: block;
+}
+
+/* Tabs are the small-screen alternative to hidden content, never desktop. */
+.sophilux-shell .sx-review-task .sx-v3-review-tabs {
+  display: none;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-layout {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-paper);
+  overflow: hidden;
+  min-height: 560px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-aside {
+  min-width: 0;
+  border-right: 1px solid var(--sx-line);
+  background: var(--sx-paper-muted);
+}
+
+/* The accepted R3 desktop strip turns the findings column into
+   display:contents; inside the V3 aside it is a normal column again. */
+.sophilux-shell .sx-review-task .sx-v3-review-aside > .sx-review-findings {
+  display: block;
+  min-width: 0;
+  padding: 12px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-aside .sx-r3-review-tools {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Flex removes inherited grid-area named-placement from V4 review panes:
+   document MUST precede the decision inspector in both DOM and pixels. */
+.sophilux-shell .sx-review-task .sx-v3-review-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  padding: 18px clamp(16px, 3vw, 32px) 24px;
+  background: #fff;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-main .sx-review-inspector {
+  /* The inherited self-start class narrows flex items to intrinsic width. */
+  align-self: stretch;
+  width: 100%;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-main
+  .sx-review-document
+  > section[aria-label="Documento"] {
+  background: #fff;
+  box-shadow: none;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-main
+  .sx-review-document
+  [role="group"][aria-label="Texto del documento con hallazgos"] {
+  max-height: none;
+  font-size: 17px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+/* 721-1023px: preserve readable width without over-squeezed columns. */
+@media (min-width: 721px) and (max-width: 1023px) {
+  .sophilux-shell .sx-review-task .sx-v3-review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-review-task .sx-v3-review-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--sx-line);
+  }
+}
+
+@media (max-width: 720px) {
+  .sophilux-shell .sx-review-task .sx-v3-review-tabs {
+    display: flex;
+    border: 1px solid var(--sx-line);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-tabs button {
+    width: 50%;
+    min-height: 44px;
+    padding: 13px 10px;
+    border: 0;
+    background: #fff;
+    color: var(--sx-ink-soft);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-tabs button[aria-pressed="true"] {
+    color: var(--sx-rose-deep);
+    background: var(--sx-paper-muted);
+    box-shadow: inset 0 -3px 0 var(--sx-rose);
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-layout {
+    display: block;
+    border-radius: 0 0 12px 12px;
+    min-height: 0;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--sx-line);
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-main {
+    padding: 16px 12px 20px;
+  }
+
+  /* Only one accepted pane at a time; the tabs above are the alternative. */
+  .sophilux-shell
+    .sx-review-task
+    .sx-v3-review-layout[data-mobile-view="document"]
+    > .sx-v3-review-aside,
+  .sophilux-shell
+    .sx-review-task
+    .sx-v3-review-layout[data-mobile-view="findings"]
+    > .sx-v3-review-main {
+    display: none;
+  }
+}
+
 /* Cells: processed summary beside reprocessing; active work before prose. */
 .sophilux-shell .sx-cells-task .sx-r3-cells-tools {
   display: flex;
