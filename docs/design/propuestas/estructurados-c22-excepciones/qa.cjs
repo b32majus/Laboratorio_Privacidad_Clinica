@@ -59,7 +59,54 @@ const fs=require('node:fs'),path=require('node:path'),assert=require('node:asser
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.deepEqual(downloads,[]);
   await page.locator('#open-plan').click();
   await page.screenshot({path:path.join(root,'screenshots','plan-'+width+'.png'),fullPage:true});
-  results.push({width,columns:400,pageSize:50,identifiedProposals:4,attention:2,bulkAppliedTo:4,navigation:true,samplesMaskedInitially:true,preview20SyntheticRows:true,gateBlocked:true,overflow,errors,external,downloads});
+  // V4 ID_ESTUDIO simulation: one explicit patient authority, prefix+visits,
+  // refuses invalid values and never changes previous treatments silently.
+  assert.equal(await page.locator('#include-visits').isDisabled(),true);
+  assert.match(await page.locator('#id-rows').innerText(),/Selecciona una columna/);
+  await page.locator('#patient-source').selectOption('0');
+  assert.equal(await page.locator('#patient-source').inputValue(),'');
+  assert.match(await page.locator('#authority-error').innerText(),/ya tiene un tratamiento manual/);
+  assert.equal(await page.locator('#plan-remove').innerText(),'4');
+  // Remove the already-set manual action explicitly, then select patient ID.
+  await page.locator('#search').fill('ID_PACIENTE');
+  await page.locator('#rows select[aria-label="Tratamiento de ID_PACIENTE"]').selectOption('');
+  await page.locator('#patient-source').selectOption('0');
+  assert.equal(await page.locator('#patient-source').inputValue(),'0');
+  assert.equal(await page.locator('#include-visits').isEnabled(),true);
+  assert.equal(await page.locator('#include-visits').isChecked(),true);
+  assert.match(await page.locator('#id-rows').innerText(),/PAC_001 · Visita 1/);
+  assert.match(await page.locator('#id-rows').innerText(),/PAC_001 · Visita 2/);
+  assert.match(await page.locator('#id-rows').innerText(),/PAC_002 · Visita 1/);
+  assert.equal(await page.locator('#rows select[aria-label="Tratamiento de ID_PACIENTE"]').isDisabled(),true);
+  assert.equal(await page.locator('#rows input[aria-label="Seleccionar ID_PACIENTE"]').isDisabled(),true);
+  assert.match(await page.locator('#plan-studyid').innerText(),/ID_PACIENTE → PAC_001/);
+  const prefix=page.locator('#study-prefix');
+  await prefix.fill('T1');
+  assert.match(await page.locator('#id-rows').innerText(),/T1_001 · Visita 1/);
+  await page.locator('#include-visits').uncheck();
+  assert.doesNotMatch(await page.locator('#id-rows').innerText(),/Visita 1/);
+  await page.locator('#include-visits').check();
+  await prefix.fill('1INSEGURO');
+  assert.equal(await prefix.getAttribute('aria-invalid'),'true');
+  assert.match(await page.locator('#prefix-error').innerText(),/Prefijo no válido/);
+  assert.doesNotMatch(await page.locator('#id-rows').innerText(),/PAC_001|T1_001/);
+  await prefix.fill('');
+  assert.equal(await prefix.getAttribute('aria-invalid'),'false');
+  assert.match(await page.locator('#id-rows').innerText(),/PAC_001 · Visita 1/);
+  await page.screenshot({path:path.join(root,'screenshots','identificador-'+width+'.png'),fullPage:true});
+  assert.equal(await page.locator('#gate').isVisible(),true);
+  await page.locator('#reset').click();
+  assert.equal(await page.locator('#patient-source').inputValue(),'');
+  assert.equal(await page.locator('#study-prefix').inputValue(),'PAC');
+  assert.equal(await page.locator('#include-visits').isDisabled(),true);
+  assert.equal(await page.locator('#plan-none').innerText(),'400');
+  assert.equal(await page.locator('#n-changed').innerText(),'0');
+  assert.deepEqual(errors,[]);assert.deepEqual(external,[]);assert.deepEqual(downloads,[]);
+  results.push({width,columns:400,pageSize:50,identifiedProposals:4,attention:2,bulkAppliedTo:4,
+     identityExplicit:true,samePatientStableId:true,prefixConfigurable:true,invalidPrefixBlocked:true,
+     previousManualActionNotSilentlyOverwritten:true,visitsConfigurable:true,
+     navigation:true,samplesMaskedInitially:true,preview20SyntheticRows:true,gateBlocked:true,
+     overflow,errors,external,downloads});
   await page.close();
  }
  await browser.close();fs.writeFileSync(path.join(root,'qa.json'),JSON.stringify(results,null,2)+'\n');
