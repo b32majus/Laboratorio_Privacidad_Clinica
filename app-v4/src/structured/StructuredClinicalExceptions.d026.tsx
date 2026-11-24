@@ -138,6 +138,11 @@ export function StructuredClinicalExceptions({
     const current = configuration.columns[index];
     if (current.actionLocked && current.effectiveAction === "date-policy") return "date-policy";
     if (current.overridden || current.actionSource === "explicit") {
+      if (
+        current.effectiveAction === "pseudonymize-entity" &&
+        treatments[index]?.includes("pseudonymize")
+      )
+        return "pseudonymize";
       return treatments[index]?.includes(current.effectiveAction as ExceptionTreatment)
         ? (current.effectiveAction as ExceptionTreatment)
         : null;

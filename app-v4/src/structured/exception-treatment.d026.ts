@@ -154,7 +154,7 @@ export function applyExceptionTreatment(
         ? overrideColumnAction(
             overrideColumnClass(configuration, index, "quasi-identifier"),
             index,
-            "pseudonymize"
+            "pseudonymize-entity"
           )
         : overrideColumnAction(configuration, index, "pseudonymize");
     case "reuse-study-id":

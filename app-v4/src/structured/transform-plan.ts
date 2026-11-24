@@ -44,6 +44,7 @@ import type {
 import { resolveStructuredDateAgePolicy, type StructuredDateColumnRole } from "./date-age-policy";
 import type { PrivacyPolicyId } from "../domain/job";
 import type { AgeBandWidth } from "./age-band.d026";
+import { deriveExceptionInventory } from "./exception-inventory.d026";
 
 /** Why a column cannot be exported safely. */
 export type StructuredUnsupportedReason =
@@ -54,7 +55,7 @@ export type StructuredColumnDisposition =
   | { readonly kind: "date-age"; readonly role: StructuredDateColumnRole }
   | { readonly kind: "study-id" }
   | { readonly kind: "reuse-study-id"; readonly primaryColumnIndex: number }
-  | { readonly kind: "pseudonymize" }
+  | { readonly kind: "pseudonymize"; readonly prefix?: "MED" | "CENTRO" | "CIUDAD" }
   | { readonly kind: "free-text" }
   | { readonly kind: "keep" }
   | { readonly kind: "remove" }
@@ -120,6 +121,8 @@ function dispositionFor(
       return { kind: "keep" };
     case "pseudonymize":
       return { kind: "pseudonymize" };
+    case "pseudonymize-entity":
+      return { kind: "unsupported", reason: "unsupported-action" };
     case "age-band-5":
     case "age-band-10":
     case "age-band-15":
@@ -153,6 +156,8 @@ export function buildStructuredTransformPlan(
   }
   const profile = resolveStructuredDateAgePolicy(options.policyId);
 
+  const inventory = deriveExceptionInventory(configuration);
+  const entityPrefixes = ["MED", "CENTRO", "CIUDAD"] as const;
   const columns: StructuredTransformPlanColumn[] = configuration.columns.map((column) => ({
     columnIndex: column.columnIndex,
     header: column.header,
@@ -160,9 +165,25 @@ export function buildStructuredTransformPlan(
     effectiveAction: column.effectiveAction,
     dateRole: column.dateRole,
     disposition:
-      column.effectiveAction === "reuse-study-id" && configuration.patientId.status === "resolved"
-        ? { kind: "reuse-study-id", primaryColumnIndex: configuration.patientId.columnIndex }
-        : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
+      column.effectiveAction === "pseudonymize-entity"
+        ? inventory.coverage.complete &&
+          ["professional", "center", "locality"].includes(
+            inventory.columns[column.columnIndex]?.category ?? ""
+          )
+          ? {
+              kind: "pseudonymize",
+              prefix:
+                entityPrefixes[
+                  ["professional", "center", "locality"].indexOf(
+                    inventory.columns[column.columnIndex].category
+                  )
+                ],
+            }
+          : { kind: "unsupported", reason: "unsupported-action" }
+        : column.effectiveAction === "reuse-study-id" &&
+            configuration.patientId.status === "resolved"
+          ? { kind: "reuse-study-id", primaryColumnIndex: configuration.patientId.columnIndex }
+          : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
   }));
 
   const blockingColumns = columns

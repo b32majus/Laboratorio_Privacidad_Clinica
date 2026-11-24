@@ -84,7 +84,7 @@ describe("D026 B2.2a: canonical productive treatments", () => {
     expect(next.columns[3].effectiveClass).toBe("identifier");
     expect(next.columns[4].effectiveClass).toBe("quasi-identifier");
     expect(plan(next).columns[3].disposition).toEqual({ kind: "remove" });
-    expect(plan(next).columns[4].disposition).toEqual({ kind: "pseudonymize" });
+    expect(plan(next).columns[4].disposition).toEqual({ kind: "pseudonymize", prefix: "MED" });
     expect(JSON.stringify(c)).toBe(before);
     expect(next.exportReady).toBe(false);
     const removed = applyExceptionTreatment(next, 4, "remove");
@@ -108,7 +108,7 @@ describe("D026 B2.2a: canonical productive treatments", () => {
     expect(result.status).toBe("ready");
     if (result.status !== "ready") throw Error("expected synthetic output");
     expect(result.output.safe.headers).toEqual(["Medico"]);
-    expect(result.output.safe.rows).toEqual([["QID_001"], ["QID_001"]]);
+    expect(result.output.safe.rows).toEqual([["MED_001"], ["MED_001"]]);
     expect(JSON.stringify(result.output.safe)).not.toMatch(/1234|5678|Profesional A|Centro A/);
   });
   it("routes dates and text to existing review operators, without allowing a raw date override", () => {

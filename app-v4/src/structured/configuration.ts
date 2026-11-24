@@ -100,6 +100,7 @@ export type StructuredAction =
   | "remove"
   | "keep"
   | "pseudonymize"
+  | "pseudonymize-entity"
   | "process-as-text"
   | "reuse-study-id"
   | "age-band-5"
@@ -115,6 +116,7 @@ export const STRUCTURED_ACTIONS: readonly StructuredAction[] = Object.freeze([
   "remove",
   "keep",
   "pseudonymize",
+  "pseudonymize-entity",
   "process-as-text",
   "reuse-study-id",
   "age-band-5",
@@ -648,6 +650,24 @@ function buildConfiguration(
     }
     assertAction(action);
     const classification = classifications[columnIndex];
+    if (action === "pseudonymize-entity") {
+      const record = ageInventory.columns[columnIndex];
+      if (
+        !ageInventory.coverage.complete ||
+        !["professional", "center", "locality"].includes(record?.category ?? "") ||
+        (normalizedOverrides[columnIndex] ?? classification.columnClass) !== "quasi-identifier" ||
+        normalizedGroupIndices.includes(columnIndex) ||
+        (normalizedDateRoles[columnIndex] ?? "none") !== "none" ||
+        columnIndex === patientColumnIndex
+      ) {
+        throw new StructuredConfigurationError(
+          "invalid-action",
+          "La seudonimización por categoría requiere una columna confirmada como profesional, centro o localidad."
+        );
+      }
+      normalizedActionOverrides[columnIndex] = action;
+      continue;
+    }
     if (action === "reuse-study-id") {
       const inventoryRecord = ageInventory.columns[columnIndex];
       if (
@@ -990,6 +1010,29 @@ export function overrideColumnAction(
     throw new StructuredConfigurationError(
       "group-classified-column",
       `La columna "${groupedLabel}" se clasificó como parte de un grupo; primero deshaz la clasificación del grupo y luego edita la columna.`
+    );
+  }
+  if (action === "pseudonymize-entity") {
+    const inventory = deriveExceptionInventory(configuration);
+    const category = inventory.columns[columnIndex]?.category;
+    if (
+      !inventory.coverage.complete ||
+      !["professional", "center", "locality"].includes(category ?? "") ||
+      column.effectiveClass !== "quasi-identifier" ||
+      column.actionLocked
+    ) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        "La seudonimización por categoría requiere una columna confirmada como profesional, centro o localidad."
+      );
+    }
+    return buildConfiguration(
+      configuration.grid,
+      configuration.selectedPatientIdColumn,
+      configuration.overrides,
+      configuration.dateRoles,
+      { ...configuration.actionOverrides, [columnIndex]: action },
+      configuration.groupClassifiedIndices
     );
   }
   const isPatientIdColumn =

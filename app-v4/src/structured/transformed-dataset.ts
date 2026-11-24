@@ -141,10 +141,15 @@ export function formatQuasiToken(sequence: number): string {
 }
 
 /** Pseudonymize one column's values: tokens aligned with the input. */
-export function pseudonymizeColumnValues(values: readonly StructuredCell[]): readonly string[] {
+export function pseudonymizeColumnValues(
+  values: readonly StructuredCell[],
+  prefix = "QID"
+): readonly string[] {
   const { coded } = codifyColumnValues(values);
   return Object.freeze(
-    coded.map((code) => (code === null || code === undefined ? "" : formatQuasiToken(code + 1)))
+    coded.map((code) =>
+      code === null || code === undefined ? "" : `${prefix}_${String(code + 1).padStart(3, "0")}`
+    )
   );
 }
 
@@ -533,6 +538,35 @@ export function computeStructuredOutput(
   const valuesFor = (columnIndex: number): readonly StructuredCell[] =>
     grid.rows.map((row) => row[columnIndex]);
 
+  // D-026: category tokens have one namespace per job/grid, not per
+  // column. Only exact original values are matched; no fuzzy identity linkage.
+  // Keep the legacy QID mapping column-local and reuse the same tokens in
+  // Safe and Confidential.
+  const pseudonymsByColumn = new Map<number, readonly string[]>();
+  for (const prefix of ["MED", "CENTRO", "CIUDAD"] as const) {
+    const columns = plan.columns.filter(
+      (column) => column.disposition.kind === "pseudonymize" && column.disposition.prefix === prefix
+    );
+    if (columns.length === 0) continue;
+    const tokens = pseudonymizeColumnValues(
+      columns.flatMap((column) => valuesFor(column.columnIndex)),
+      prefix
+    );
+    columns.forEach((column, index) => {
+      pseudonymsByColumn.set(
+        column.columnIndex,
+        Object.freeze(tokens.slice(index * grid.rows.length, (index + 1) * grid.rows.length))
+      );
+    });
+  }
+  const pseudonymsFor = (columnIndex: number): readonly string[] => {
+    const existing = pseudonymsByColumn.get(columnIndex);
+    if (existing !== undefined) return existing;
+    const tokens = pseudonymizeColumnValues(valuesFor(columnIndex));
+    pseudonymsByColumn.set(columnIndex, tokens);
+    return tokens;
+  };
+
   // Deterministic Study-ID mappings per study-id column, built once and
   // reused for correspondence and Safe materialization.
   const studyIdsByColumn = new Map<number, readonly (string | null)[]>();
@@ -732,10 +766,10 @@ export function computeStructuredOutput(
     }
 
     if (disposition.kind === "pseudonymize") {
-      // D-021: deterministic column-local categorical tokenization. Blanks
+      // D-021 / D-026: deterministic categorical tokenization. Blanks
       // remain blank and never enter the Confidential mapping; repeated
       // values reuse the token assigned at first appearance.
-      const tokens = pseudonymizeColumnValues(valuesFor(column.columnIndex));
+      const tokens = pseudonymsFor(column.columnIndex);
       const entries: StructuredCorrespondenceEntry[] = [];
       grid.rows.forEach((row, rowIndex) => {
         const token = tokens[rowIndex];
@@ -820,7 +854,7 @@ export function computeStructuredOutput(
         )
       );
     } else if (disposition.kind === "pseudonymize") {
-      const tokens = pseudonymizeColumnValues(valuesFor(column.columnIndex));
+      const tokens = pseudonymsFor(column.columnIndex);
       safeCellsByColumnIndex.set(
         column.columnIndex,
         Object.freeze(tokens.map((token) => (token === "" ? null : token)))
