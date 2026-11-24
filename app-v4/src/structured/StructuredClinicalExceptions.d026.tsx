@@ -53,12 +53,14 @@ type Props = {
   readonly configuration: StructuredConfiguration;
   readonly identityPanel?: ReactElement;
   readonly configurationSummary?: ReactElement;
+  readonly advancedPanel?: ReactElement;
 };
 
 export function StructuredClinicalExceptions({
   configuration,
   identityPanel,
   configurationSummary,
+  advancedPanel,
 }: Props): ReactElement {
   const inventory = useMemo(() => deriveExceptionInventory(configuration), [configuration]);
   const [manual, setManual] = useState<ReadonlySet<number>>(() => new Set());
@@ -110,169 +112,219 @@ export function StructuredClinicalExceptions({
   };
   const header = (index: number): string =>
     configuration.grid.headers[index] || "(columna sin nombre)";
+  const proposalSummary = [...detections, ...manualColumns];
+  const freeTextReviewCount = detections.filter((column) => column.category === "free-text").length;
 
   return (
-    <div className="sx-c22-workspace mt-3">
-      <section
-        className="sx-c22-stats mt-3 grid gap-2 sm:grid-cols-3"
-        aria-label="Resumen del análisis"
-      >
-        <div className="sx-c22-stat">
-          <p className="sx-c22-stat-number">{inventory.columns.length}</p>
-          <p className="sx-c22-stat-desc">Columnas analizadas</p>
+    <div className="sx-d026-workspace mt-3">
+      <section className="sx-d026-stats mt-3" aria-label="Resumen del análisis">
+        <div className="sx-d026-stat">
+          <p className="sx-d026-stat-number">{inventory.columns.length}</p>
+          <p className="sx-d026-stat-desc">Columnas analizadas</p>
         </div>
-        <div className="sx-c22-stat">
-          <p className="sx-c22-stat-number">{detections.length + manualColumns.length}</p>
-          <p className="sx-c22-stat-desc">Campos con tratamiento o revisión</p>
+        <div className="sx-d026-stat">
+          <p className="sx-d026-stat-number">{detections.length + manualColumns.length}</p>
+          <p className="sx-d026-stat-desc">Campos con tratamiento o revisión</p>
         </div>
-        <div className="sx-c22-stat">
-          <p className="sx-c22-stat-number">{remaining.length}</p>
-          <p className="sx-c22-stat-desc">Sin señales detectadas</p>
+        <div className="sx-d026-stat">
+          <p className="sx-d026-stat-number">{remaining.length}</p>
+          <p className="sx-d026-stat-desc">Sin señales detectadas</p>
         </div>
       </section>
 
-      {configurationSummary}
       {identityPanel}
 
-      <section
-        className="sx-c22-table-panel min-w-0 rounded border border-primary bg-surface-light px-3 py-2"
-        aria-label="Campos detectados"
-      >
-        <h2 className="sx-c22-section-title font-display text-base font-bold text-primary-dark">
-          Revisa solo lo que necesita atención
-        </h2>
-        {!inventory.coverage.complete && (
-          <p role="status">
-            Cobertura incompleta: no se han podido revisar todas las celdas; las columnas no
-            verificadas requieren revisión.
-          </p>
-        )}
-        {detections.map((column) => (
-          <div key={column.columnIndex} className="border-t border-primary py-2">
-            <strong>{header(column.columnIndex)}</strong>
-            <p>{CATEGORY_LABELS[column.category]}</p>
-            <p>{PROPOSAL_LABELS[column.proposal]}</p>
-            {(column.category === "uncertain" || column.category === "free-text") && (
-              <p className="text-xs text-neutral-800">
-                {column.reasons
-                  .map((reason) => REVIEW_REASON_LABELS[reason])
-                  .filter(Boolean)
-                  .join(" ") || "La detección requiere una comprobación adicional."}
+      <div className="sx-d026-layout">
+        <div className="sx-d026-main">
+          <section className="sx-d026-card" aria-label="Campos detectados">
+            <div className="sx-d026-section-heading">
+              <div>
+                <p className="sx-d026-eyebrow">2 · Campos detectados</p>
+                <h2>Revisa solo lo que necesita atención</h2>
+                <p className="sx-d026-hint">
+                  Los identificadores del paciente se configuran arriba. Estos son los tratamientos
+                  propuestos, pendientes de aplicación.
+                </p>
+              </div>
+            </div>
+            {!inventory.coverage.complete && (
+              <p role="status">
+                Cobertura incompleta: no se han podido revisar todas las celdas; las columnas no
+                verificadas requieren revisión.
               </p>
             )}
-          </div>
-        ))}
-        {manualColumns.map((column) => (
-          <div key={`manual-${column.columnIndex}`} className="border-t border-primary py-2">
-            <strong>{header(column.columnIndex)}</strong>
-            <p>Excepción añadida manualmente · requiere revisión</p>
-            <p>Propuesta: revisar</p>
-            <button
-              type="button"
-              aria-label={`Deshacer ${header(column.columnIndex)}`}
-              onClick={() => undo(column.columnIndex)}
-            >
-              Deshacer
-            </button>
-          </div>
-        ))}
-      </section>
-
-      <section
-        className="sx-c22-table-panel mt-3 min-w-0 rounded border border-primary bg-surface-light px-3 py-2"
-        aria-label="Completar la detección"
-      >
-        <h2 className="sx-c22-section-title font-display text-base font-bold text-primary-dark">
-          ¿Falta algún campo que pueda identificar al paciente?
-        </h2>
-        <p>
-          Puedes buscar entre las columnas sin señales detectadas y añadir las que necesiten
-          protección.
-        </p>
-        <label className="sr-only" htmlFor="d026-exception-search">
-          Buscar otras columnas
-        </label>
-        <input
-          id="d026-exception-search"
-          className="sx-c22-search min-w-0 rounded border border-primary bg-white px-2 py-1 text-sm"
-          type="search"
-          aria-label="Buscar otras columnas"
-          placeholder="Buscar columna…"
-          value={query}
-          onChange={(event) => {
-            setQuery(event.target.value);
-            setPage(0);
-            if (event.target.value.trim() !== "") setShowAll(true);
-          }}
-        />
-        <button
-          type="button"
-          aria-expanded={showAll}
-          onClick={() => setShowAll((visible) => !visible)}
-          className="mt-2"
-        >
-          {showAll ? "Cerrar listado" : "Consultar todas"}
-        </button>
-        {showAll && (
-          <div>
-            {visibleMatches.map((column) => (
-              <div
-                key={column.columnIndex}
-                className="flex items-center justify-between gap-2 border-t border-primary py-2"
-              >
-                <span>{header(column.columnIndex)}</span>
-                <button
-                  type="button"
-                  aria-label={`Añadir ${header(column.columnIndex)}`}
-                  onClick={() => add(column.columnIndex)}
-                >
-                  Añadir {header(column.columnIndex)}
-                </button>
+            {detections.map((column) => (
+              <div key={column.columnIndex} className="sx-d026-signal-row">
+                <div className="sx-d026-signal-info">
+                  <strong>{header(column.columnIndex)}</strong>
+                  <span>{CATEGORY_LABELS[column.category]}</span>
+                  {(column.category === "uncertain" || column.category === "free-text") && (
+                    <span className="sx-d026-hint">
+                      {column.reasons
+                        .map((reason) => REVIEW_REASON_LABELS[reason])
+                        .filter(Boolean)
+                        .join(" ") || "La detección requiere una comprobación adicional."}
+                    </span>
+                  )}
+                </div>
+                <div className="sx-d026-signal-controls">
+                  <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
+                </div>
               </div>
             ))}
-          </div>
-        )}
-        {showAll && (
-          <div className="mt-2 flex items-center justify-between gap-2">
-            <span aria-live="polite">
-              {matches.length === 0
-                ? "Sin columnas coincidentes"
-                : `Página ${currentPage + 1} de ${pageCount}`}
-            </span>
-            <div className="flex gap-2">
+            {manualColumns.map((column) => (
+              <div key={`manual-${column.columnIndex}`} className="sx-d026-signal-row">
+                <div className="sx-d026-signal-info">
+                  <strong>{header(column.columnIndex)}</strong>
+                  <span>Excepción añadida manualmente · requiere revisión</span>
+                </div>
+                <div className="sx-d026-signal-controls">
+                  <span className="sx-d026-proposal">Propuesta: revisar</span>
+                  <button
+                    type="button"
+                    aria-label={`Deshacer ${header(column.columnIndex)}`}
+                    onClick={() => undo(column.columnIndex)}
+                  >
+                    Deshacer
+                  </button>
+                </div>
+              </div>
+            ))}
+            <p className="sx-d026-hint">
+              Las detecciones dudosas y el texto libre necesitan revisión antes de autorizar una
+              salida. No se confunden con una columna clínica conservada.
+            </p>
+          </section>
+
+          <section className="sx-d026-card" aria-label="Completar la detección">
+            <p className="sx-d026-eyebrow">3 · Completar la detección</p>
+            <h2>¿Falta algún campo que pueda identificar al paciente?</h2>
+            <p>
+              Puedes buscar entre las columnas sin señales detectadas y añadir las que necesiten
+              protección.
+            </p>
+            <div className="sx-d026-search-tools">
+              <label className="sr-only" htmlFor="d026-exception-search">
+                Buscar otras columnas
+              </label>
+              <input
+                id="d026-exception-search"
+                className="sx-d026-search"
+                type="search"
+                aria-label="Buscar otras columnas"
+                placeholder="Buscar columna…"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setPage(0);
+                  if (event.target.value.trim() !== "") setShowAll(true);
+                }}
+              />
               <button
                 type="button"
-                aria-label="Página anterior"
-                disabled={currentPage === 0}
-                onClick={() => setPage(currentPage - 1)}
+                aria-expanded={showAll}
+                onClick={() => setShowAll((visible) => !visible)}
+                className="sx-d026-button"
               >
-                Anterior
-              </button>
-              <button
-                type="button"
-                aria-label="Página siguiente"
-                disabled={currentPage + 1 >= pageCount}
-                onClick={() => setPage(currentPage + 1)}
-              >
-                Siguiente
+                {showAll ? "Cerrar listado" : "Consultar todas"}
               </button>
             </div>
-          </div>
-        )}
-        <label className="mt-3 flex items-start gap-2">
-          <input
-            type="checkbox"
-            checked={acknowledged}
-            onChange={(event) => setAcknowledged(event.target.checked)}
-          />
-          <span>He revisado las detecciones y he señalado los campos adicionales que conozco.</span>
-        </label>
-        <p>
-          Confirmar no demuestra que el archivo sea anónimo ni permite saltar la comprobación de
-          privacidad.
-        </p>
-        <p>La revisión es orientativa y no equivale a una garantía de seguridad.</p>
-      </section>
+            {showAll && (
+              <div>
+                {visibleMatches.map((column) => (
+                  <div key={column.columnIndex} className="sx-d026-match">
+                    <span>{header(column.columnIndex)}</span>
+                    <button
+                      type="button"
+                      aria-label={`Añadir ${header(column.columnIndex)}`}
+                      onClick={() => add(column.columnIndex)}
+                    >
+                      Añadir {header(column.columnIndex)}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {showAll && (
+              <div className="sx-d026-pager">
+                <span aria-live="polite">
+                  {matches.length === 0
+                    ? "Sin columnas coincidentes"
+                    : `Página ${currentPage + 1} de ${pageCount}`}
+                </span>
+                <div className="sx-d026-button-row">
+                  <button
+                    type="button"
+                    aria-label="Página anterior"
+                    disabled={currentPage === 0}
+                    onClick={() => setPage(currentPage - 1)}
+                  >
+                    Anterior
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Página siguiente"
+                    disabled={currentPage + 1 >= pageCount}
+                    onClick={() => setPage(currentPage + 1)}
+                  >
+                    Siguiente
+                  </button>
+                </div>
+              </div>
+            )}
+            <label className="sx-d026-confirm">
+              <input
+                type="checkbox"
+                checked={acknowledged}
+                onChange={(event) => setAcknowledged(event.target.checked)}
+              />
+              <span>
+                He revisado las detecciones y he señalado los campos adicionales que conozco.
+              </span>
+            </label>
+            <p className="sx-d026-hint">
+              Confirmar no demuestra que el archivo sea anónimo ni permite saltar la comprobación de
+              privacidad.
+            </p>
+          </section>
+          {advancedPanel}
+        </div>
+        <aside className="sx-d026-aside" aria-label="Vista previa y comprobación">
+          <section className="sx-d026-card">
+            <p className="sx-d026-eyebrow">Vista previa</p>
+            <h3>Tu archivo protegido</h3>
+            <p className="sx-d026-hint">Propuestas, no transformaciones aplicadas</p>
+            <ul className="sx-d026-proposal-list">
+              {proposalSummary.map((column) => (
+                <li key={column.columnIndex}>
+                  <span>{header(column.columnIndex)}</span>
+                  <strong>{PROPOSAL_LABELS[column.proposal]}</strong>
+                </li>
+              ))}
+            </ul>
+            <p className="sx-d026-reason">
+              <strong>Información clínica</strong>
+              Diagnósticos, tratamientos, analíticas y escalas permanecen como propuesta de
+              conservación, sujetos a comprobación de privacidad.
+            </p>
+            <p className="sx-d026-aside-count">
+              <span>Campos sin señales detectadas</span>
+              <strong>{remaining.length}</strong>
+            </p>
+            <p className="sx-d026-aside-count">
+              <span>Revisión de texto libre</span>
+              <strong>
+                {freeTextReviewCount > 0 ? `${freeTextReviewCount} pendiente` : "Sin señales"}
+              </strong>
+            </p>
+            <p className="sx-d026-flag">
+              Un archivo seudonimizado sigue siendo dato personal. La revisión es orientativa y no
+              equivale a una garantía de seguridad.
+            </p>
+          </section>
+          {configurationSummary}
+        </aside>
+      </div>
     </div>
   );
 }

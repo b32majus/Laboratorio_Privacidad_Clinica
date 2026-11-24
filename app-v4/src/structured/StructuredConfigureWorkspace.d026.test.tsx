@@ -42,7 +42,7 @@ describe("D-026 B2b: real configuration composition without changing V4 authorit
     (wide) => {
       const { container, onSelectPatientId, configuration } = show(wide);
       expect(
-        screen.getByRole("heading", { name: "Preparar Excel por excepciones" })
+        screen.getByRole("heading", { name: "Protege la identidad. Conserva el dato clínico." })
       ).toBeInTheDocument();
       const summary = screen.getByRole("region", { name: "Resumen del análisis" });
       expect(within(summary).getByText(String(configuration.columns.length))).toBeInTheDocument();

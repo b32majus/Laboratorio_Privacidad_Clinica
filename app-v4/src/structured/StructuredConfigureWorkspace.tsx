@@ -275,7 +275,11 @@ export function StructuredConfigureWorkspace(
   return (
     <section className="sx-structured-workspace" aria-labelledby="configure-step-heading">
       <h2 id="configure-step-heading" className="font-display text-xl font-bold text-primary-dark">
-        {exceptionMode ? "Preparar Excel por excepciones" : "Preparar datos estructurados"}
+        {clinicalExceptions
+          ? "Protege la identidad. Conserva el dato clínico."
+          : exceptionMode
+            ? "Preparar Excel por excepciones"
+            : "Preparar datos estructurados"}
       </h2>
       {!exceptionMode && (
         <>
@@ -342,37 +346,40 @@ export function StructuredConfigureWorkspace(
                 configuration={configuration}
                 onSelectPatientId={onSelectPatientId}
                 outputOptions={outputOptions}
+                compact
               />
             }
+            advancedPanel={
+              <details className="sx-d026-advanced">
+                <summary className={`cursor-pointer font-semibold text-primary-dark ${focusRing}`}>
+                  Revisión avanzada
+                </summary>
+                {configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
+                  <StructuredExceptionWorkspace
+                    configuration={configuration}
+                    onOverrideClass={onOverrideClass}
+                    onOverrideAction={onOverrideAction}
+                    onSetDateRole={onSetDateRole}
+                    onApplyBulkActions={onApplyBulkActions}
+                    onApplyBulkClasses={onApplyBulkClasses}
+                    onUndoBulkClasses={onUndoBulkClasses}
+                    exportReadiness={exportReadiness}
+                  />
+                ) : (
+                  <ConfigurationView
+                    configuration={configuration}
+                    onOverrideClass={onOverrideClass}
+                    onOverrideAction={onOverrideAction}
+                    onSelectPatientId={onSelectPatientId}
+                    onSetDateRole={onSetDateRole}
+                    exportReadiness={exportReadiness}
+                    outputOptions={outputOptions}
+                    hideSummaryAndIdentity
+                  />
+                )}
+              </details>
+            }
           />
-          <details className="mt-3 rounded border border-neutral-300 bg-surface-light px-3 py-2">
-            <summary className={`cursor-pointer font-semibold text-primary-dark ${focusRing}`}>
-              Revisión avanzada
-            </summary>
-            {configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
-              <StructuredExceptionWorkspace
-                configuration={configuration}
-                onOverrideClass={onOverrideClass}
-                onOverrideAction={onOverrideAction}
-                onSetDateRole={onSetDateRole}
-                onApplyBulkActions={onApplyBulkActions}
-                onApplyBulkClasses={onApplyBulkClasses}
-                onUndoBulkClasses={onUndoBulkClasses}
-                exportReadiness={exportReadiness}
-              />
-            ) : (
-              <ConfigurationView
-                configuration={configuration}
-                onOverrideClass={onOverrideClass}
-                onOverrideAction={onOverrideAction}
-                onSelectPatientId={onSelectPatientId}
-                onSetDateRole={onSetDateRole}
-                exportReadiness={exportReadiness}
-                outputOptions={outputOptions}
-                hideSummaryAndIdentity
-              />
-            )}
-          </details>
         </div>
       ) : configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
         /*
@@ -739,8 +746,9 @@ function ConfigurationSummary(props: {
 function PatientIdAuthority(props: {
   configuration: StructuredConfiguration;
   onSelectPatientId: (header: string | null) => void;
+  compact?: boolean;
 }): ReactElement {
-  const { configuration, onSelectPatientId } = props;
+  const { configuration, onSelectPatientId, compact = false } = props;
   const { patientId } = configuration;
   return (
     <div className="sx-v3-structured-step mt-3">
@@ -749,14 +757,18 @@ function PatientIdAuthority(props: {
         language; the control keeps its previous accessible name so existing
         reviewer-facing regression oracles stay valid.
       */}
-      <p className="sx-v3-structured-step-label">
-        1 · Columna que identifica al paciente en el archivo original
-      </p>
-      <p className="mt-1 text-xs text-neutral-800">
-        Exactamente una columna es la autoridad de identificación del paciente para este trabajo
-        estructurado. Se elige aquí una sola vez; la tabla comparativa nunca re-declara ese
-        significado.
-      </p>
+      {!compact && (
+        <>
+          <p className="sx-v3-structured-step-label">
+            1 · Columna que identifica al paciente en el archivo original
+          </p>
+          <p className="mt-1 text-xs text-neutral-800">
+            Exactamente una columna es la autoridad de identificación del paciente para este trabajo
+            estructurado. Se elige aquí una sola vez; la tabla comparativa nunca re-declara ese
+            significado.
+          </p>
+        </>
+      )}
       <label
         htmlFor="patient-id-column"
         className="mt-2 block text-sm font-semibold text-neutral-800"
@@ -778,7 +790,7 @@ function PatientIdAuthority(props: {
           </option>
         ))}
       </select>
-      {patientId.status === "resolved" && (
+      {patientId.status === "resolved" && !compact && (
         <p className="mt-1 text-xs text-neutral-800">
           <span className="font-semibold">Seleccionada:</span> {patientId.column}
         </p>
@@ -810,25 +822,151 @@ function IdentityAndNumberingPanel(props: {
   configuration: StructuredConfiguration;
   onSelectPatientId: (header: string | null) => void;
   outputOptions: StructuredConfigureWorkspaceProps["outputOptions"];
+  compact?: boolean;
 }): ReactElement {
-  const { configuration, onSelectPatientId, outputOptions } = props;
+  const { configuration, onSelectPatientId, outputOptions, compact = false } = props;
+  if (compact) {
+    const invalid =
+      outputOptions?.prefixInvalid != null || outputOptions?.prefixResolution?.status === "invalid";
+    const prefix =
+      outputOptions?.prefixResolution?.status === "valid"
+        ? outputOptions.prefixResolution.prefix
+        : DEFAULT_STUDY_ID_PREFIX;
+    const selected = configuration.patientId.status === "resolved";
+    const first = formatStudyId(1, prefix);
+    const second = formatStudyId(2, prefix);
+    return (
+      <section aria-label="Autoridad de identificación del paciente" className="sx-d026-identity">
+        <p className="sx-d026-eyebrow">1 · Identificación</p>
+        <h2>¿Cómo quieres identificar a cada paciente?</h2>
+        <p className="sx-d026-hint">Elige un único campo de origen para vincular sus registros.</p>
+        <div className="sx-d026-identity-grid">
+          <div>
+            <div className="sx-d026-identity-fields">
+              <PatientIdAuthority
+                configuration={configuration}
+                onSelectPatientId={onSelectPatientId}
+                compact
+              />
+              {outputOptions && (
+                <div>
+                  <label htmlFor="structured-study-id-prefix">Prefijo personalizado</label>
+                  <input
+                    id="structured-study-id-prefix"
+                    type="text"
+                    value={outputOptions.prefix}
+                    disabled={!selected}
+                    aria-invalid={invalid}
+                    onChange={(event) => outputOptions.onPrefixChange(event.target.value)}
+                  />
+                  <p className="sx-d026-hint">
+                    Hasta 10 caracteres, letras y números. Empieza por una letra.
+                  </p>
+                  {invalid && (
+                    <p role="alert">{outputOptions.prefixInvalid ?? "Prefijo no válido."}</p>
+                  )}
+                </div>
+              )}
+            </div>
+            {outputOptions && (
+              <>
+                <label className="sx-d026-visit" htmlFor="structured-visit-number">
+                  <input
+                    id="structured-visit-number"
+                    type="checkbox"
+                    checked={outputOptions.addVisitNumber}
+                    disabled={!outputOptions.visitAvailable}
+                    onChange={(event) => outputOptions.onToggleVisitNumber(event.target.checked)}
+                  />
+                  Añadir columna Visita_Num
+                </label>
+                <p className="sx-d026-hint">
+                  Cuenta las ocurrencias de cada paciente en el orden de las filas; no indica orden
+                  cronológico.
+                </p>
+              </>
+            )}
+          </div>
+          <div
+            className="sx-d026-identity-example"
+            role="group"
+            aria-label="Ejemplo del formato de identificación (ficticio)"
+          >
+            <strong>Ejemplo del identificador resultante</strong>
+            {!selected ? (
+              <p className="sx-d026-hint">Selecciona el campo de origen.</p>
+            ) : invalid ? (
+              <p role="status">Corrige el prefijo para ver el ejemplo.</p>
+            ) : (
+              <>
+                <p className="sx-d026-hint">
+                  Ejemplo ficticio: un código por paciente en todas sus visitas.
+                </p>
+                <div className="sx-d026-id-examples">
+                  <span>
+                    Paciente A{" "}
+                    <code>
+                      {first}
+                      {outputOptions?.addVisitNumber ? " · Visita 1" : ""}
+                    </code>
+                  </span>
+                  <span>
+                    Paciente A{" "}
+                    <code>
+                      {first}
+                      {outputOptions?.addVisitNumber ? " · Visita 2" : ""}
+                    </code>
+                  </span>
+                  <span>
+                    Paciente B{" "}
+                    <code>
+                      {second}
+                      {outputOptions?.addVisitNumber ? " · Visita 1" : ""}
+                    </code>
+                  </span>
+                </div>
+              </>
+            )}
+            {outputOptions && (
+              <p className="sx-d026-hint">
+                {outputOptions.summary.rowCount} filas
+                {outputOptions.summary.patient
+                  ? ` · ${outputOptions.summary.patient.uniquePatients} pacientes · ${outputOptions.summary.patient.linkedRows} filas vinculadas`
+                  : ""}
+              </p>
+            )}
+          </div>
+        </div>
+      </section>
+    );
+  }
   return (
     <section
       aria-label="Autoridad de identificación del paciente"
-      className="sx-structured-patient sx-v3-structured-identity min-w-0 px-3 py-2"
+      className={`sx-structured-patient sx-v3-structured-identity min-w-0 px-3 py-2 ${
+        compact ? "sx-d026-identity" : ""
+      }`}
     >
-      <h3 className="sx-v3-structured-panel-title font-display font-bold text-primary-dark">
-        {outputOptions !== null && outputOptions !== undefined
-          ? "Identificación del paciente y numeración de visitas"
-          : "Identificación del paciente"}
-      </h3>
-      <p className="mt-1 text-sm text-neutral-800">
-        Son decisiones distintas: qué columna vincula los registros, cómo se llamará el
-        identificador de estudio generado y si se numeran las filas de cada paciente.
-      </p>
-      <PatientIdAuthority configuration={configuration} onSelectPatientId={onSelectPatientId} />
+      {!compact && (
+        <>
+          <h3 className="sx-v3-structured-panel-title font-display font-bold text-primary-dark">
+            {outputOptions !== null && outputOptions !== undefined
+              ? "Identificación del paciente y numeración de visitas"
+              : "Identificación del paciente"}
+          </h3>
+          <p className="mt-1 text-sm text-neutral-800">
+            Son decisiones distintas: qué columna vincula los registros, cómo se llamará el
+            identificador de estudio generado y si se numeran las filas de cada paciente.
+          </p>
+        </>
+      )}
+      <PatientIdAuthority
+        configuration={configuration}
+        onSelectPatientId={onSelectPatientId}
+        compact={compact}
+      />
       {outputOptions !== null && outputOptions !== undefined && (
-        <OutputOptionsSection outputOptions={outputOptions} />
+        <OutputOptionsSection outputOptions={outputOptions} compact={compact} />
       )}
     </section>
   );
@@ -841,8 +979,9 @@ function IdentityAndNumberingPanel(props: {
  */
 function OutputOptionsSection(props: {
   outputOptions: NonNullable<StructuredConfigureWorkspaceProps["outputOptions"]>;
+  compact?: boolean;
 }): ReactElement {
-  const { outputOptions } = props;
+  const { outputOptions, compact = false } = props;
   const { summary } = outputOptions;
   /**
    * Synthetic format legend only (D-025 C2): the prefix is the canonical V4
@@ -860,7 +999,7 @@ function OutputOptionsSection(props: {
   const firstStudyId = examplePrefix === null ? null : formatStudyId(1, examplePrefix);
   const secondStudyId = examplePrefix === null ? null : formatStudyId(2, examplePrefix);
   return (
-    <div className="sx-v3-structured-options mt-3">
+    <div className={`sx-v3-structured-options mt-3 ${compact ? "sx-d026-options" : ""}`}>
       <p className="text-sm text-neutral-800">
         Cómo se formatean los ID de estudio generados. Cambiar estas opciones nunca cambia la
         agrupación de pacientes ni la secuencia de los registros; solo el texto del identificador
