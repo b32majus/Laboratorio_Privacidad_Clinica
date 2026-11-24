@@ -65,6 +65,7 @@ const ACTION_LABELS: Record<StructuredAction, string> = {
   "age-band-15": "Intervalo de 15 años",
   "age-band-20": "Intervalo de 20 años",
   "study-id": "ID de estudio",
+  "reuse-study-id": "Usar el mismo ID de estudio",
   "date-policy": "Política de fechas",
   remove: "Eliminar",
   keep: "Conservar",

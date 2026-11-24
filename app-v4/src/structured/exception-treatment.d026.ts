@@ -14,6 +14,7 @@ import { deriveExceptionInventory, type ExceptionCategory } from "./exception-in
 
 export type ExceptionTreatment =
   | "remove"
+  | "reuse-study-id"
   | "pseudonymize"
   | "date-policy"
   | "process-as-text"
@@ -40,6 +41,14 @@ function treatmentOptions(
   if (configuration.groupClassifiedIndices.includes(index) || column.actionLocked) return [];
   switch (category) {
     case "patient-id":
+      if (
+        configuration.patientId.status === "resolved" &&
+        configuration.patientId.columnIndex !== index &&
+        column.effectiveClass === "identifier" &&
+        !configuration.groupClassifiedIndices.includes(index)
+      )
+        return ["remove", "reuse-study-id"];
+      return ["remove"];
     case "patient-name":
     case "direct-contact":
       return ["remove"];
@@ -135,7 +144,11 @@ export function applyExceptionTreatment(
             index,
             "remove"
           )
-        : overrideColumnClass(configuration, index, "identifier");
+        : overrideColumnAction(
+            overrideColumnClass(configuration, index, "identifier"),
+            index,
+            "remove"
+          );
     case "pseudonymize":
       return category === "professional" || category === "center" || category === "locality"
         ? overrideColumnAction(
@@ -144,6 +157,12 @@ export function applyExceptionTreatment(
             "pseudonymize"
           )
         : overrideColumnAction(configuration, index, "pseudonymize");
+    case "reuse-study-id":
+      return overrideColumnAction(
+        overrideColumnClass(configuration, index, "identifier"),
+        index,
+        "reuse-study-id"
+      );
     case "date-policy":
       return setStructuredDateRole(
         configuration,

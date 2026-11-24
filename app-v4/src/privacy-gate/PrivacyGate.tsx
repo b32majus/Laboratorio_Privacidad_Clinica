@@ -70,6 +70,7 @@ const STRUCTURED_DISPOSITION_LABELS: Record<PrivacyGateStructuredColumn["disposi
   keep: "Conservar",
   remove: "Eliminar",
   "study-id": "ID de estudio",
+  "reuse-study-id": "Mismo ID de estudio",
   "free-text": "Texto libre",
   unsupported: "No compatible",
 };

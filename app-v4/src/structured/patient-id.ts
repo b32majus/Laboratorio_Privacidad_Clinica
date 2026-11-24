@@ -59,10 +59,16 @@ export function resolvePatientIdColumn(options: {
   const index = classifications.findIndex(
     (classification) => classification.column.header === selectedPatientIdColumn
   );
-  if (index === -1) {
+  const matches = classifications.filter(
+    (classification) => classification.column.header === selectedPatientIdColumn
+  );
+  if (index === -1 || selectedPatientIdColumn.trim() === "" || matches.length !== 1) {
     return {
       status: "selection-error",
-      message: `The selected patient-ID column "${selectedPatientIdColumn}" does not exist in this structured job.`,
+      message:
+        index === -1
+          ? `No existe la columna de identidad seleccionada «${selectedPatientIdColumn}».`
+          : "La columna de identidad seleccionada está vacía o duplicada; elige una única columna.",
     };
   }
 

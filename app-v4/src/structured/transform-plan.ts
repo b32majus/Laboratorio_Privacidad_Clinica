@@ -53,6 +53,7 @@ export type StructuredUnsupportedReason =
 export type StructuredColumnDisposition =
   | { readonly kind: "date-age"; readonly role: StructuredDateColumnRole }
   | { readonly kind: "study-id" }
+  | { readonly kind: "reuse-study-id"; readonly primaryColumnIndex: number }
   | { readonly kind: "pseudonymize" }
   | { readonly kind: "free-text" }
   | { readonly kind: "keep" }
@@ -107,6 +108,8 @@ function dispositionFor(
   switch (effectiveAction) {
     case "study-id":
       return { kind: "study-id" };
+    case "reuse-study-id":
+      return { kind: "unsupported", reason: "unsupported-action" };
     case "date-policy":
       if (role === "visit") return { kind: "date-age", role: "visit-date" };
       if (role === "birth") return { kind: "date-age", role: "birth-date" };
@@ -156,7 +159,10 @@ export function buildStructuredTransformPlan(
     effectiveClass: column.effectiveClass,
     effectiveAction: column.effectiveAction,
     dateRole: column.dateRole,
-    disposition: dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
+    disposition:
+      column.effectiveAction === "reuse-study-id" && configuration.patientId.status === "resolved"
+        ? { kind: "reuse-study-id", primaryColumnIndex: configuration.patientId.columnIndex }
+        : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
   }));
 
   const blockingColumns = columns
@@ -182,6 +188,9 @@ export function buildStructuredTransformPlan(
     blockingColumns: Object.freeze(blockingColumns),
     requiresPatientIdForShift,
     missingPatientId,
-    dispositionsReady: blockingColumns.length === 0 && !missingPatientId,
+    dispositionsReady:
+      blockingColumns.length === 0 &&
+      !missingPatientId &&
+      configuration.patientId.status !== "selection-error",
   });
 }

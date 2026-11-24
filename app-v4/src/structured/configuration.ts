@@ -101,6 +101,7 @@ export type StructuredAction =
   | "keep"
   | "pseudonymize"
   | "process-as-text"
+  | "reuse-study-id"
   | "age-band-5"
   | "age-band-10"
   | "age-band-15"
@@ -115,6 +116,7 @@ export const STRUCTURED_ACTIONS: readonly StructuredAction[] = Object.freeze([
   "keep",
   "pseudonymize",
   "process-as-text",
+  "reuse-study-id",
   "age-band-5",
   "age-band-10",
   "age-band-15",
@@ -309,6 +311,7 @@ export function allowedActionsForColumn(facts: {
   readonly isPatientIdColumn: boolean;
   readonly inferredType: ColumnSampleType;
   readonly ageEligible?: boolean;
+  readonly aliasEligible?: boolean;
 }): readonly StructuredAction[] {
   if (facts.isPatientIdColumn) return Object.freeze(["study-id"] as const);
   if (facts.dateRole === "visit" || facts.dateRole === "birth") {
@@ -320,7 +323,9 @@ export function allowedActionsForColumn(facts: {
   const textLike = facts.inferredType === "text";
   switch (facts.effectiveClass) {
     case "identifier":
-      return Object.freeze(["remove"] as const);
+      return facts.aliasEligible
+        ? Object.freeze(["remove", "reuse-study-id"] as const)
+        : Object.freeze(["remove"] as const);
     case "sensitive":
       return textLike
         ? Object.freeze(["keep", "process-as-text"] as const)
@@ -391,7 +396,8 @@ function resolveColumnState(
   dateRole: StructuredDateRole | undefined,
   explicitAction: StructuredAction | undefined,
   isPatientIdColumn: boolean,
-  ageEligible = false
+  ageEligible = false,
+  aliasEligible = false
 ): StructuredColumnState {
   const detectedClass = classification.columnClass;
   const effectiveClass = override ?? detectedClass;
@@ -411,6 +417,7 @@ function resolveColumnState(
     isPatientIdColumn,
     inferredType: classification.column.inferredType,
     ageEligible,
+    aliasEligible,
   });
   return Object.freeze({
     columnIndex: classification.column.columnIndex,
@@ -500,6 +507,7 @@ function normalizeActionOverride(facts: {
   readonly isPatientIdColumn: boolean;
   readonly inferredType: ColumnSampleType;
   readonly ageEligible?: boolean;
+  readonly aliasEligible?: boolean;
   readonly action: StructuredAction;
 }): StructuredAction | undefined {
   const allowed = allowedActionsForColumn(facts);
@@ -640,6 +648,25 @@ function buildConfiguration(
     }
     assertAction(action);
     const classification = classifications[columnIndex];
+    if (action === "reuse-study-id") {
+      const inventoryRecord = ageInventory.columns[columnIndex];
+      if (
+        patientColumnIndex === null ||
+        patientColumnIndex === columnIndex ||
+        inventoryRecord?.category !== "patient-id" ||
+        !ageInventory.coverage.complete ||
+        (normalizedOverrides[columnIndex] ?? classification.columnClass) !== "identifier" ||
+        (normalizedDateRoles[columnIndex] ?? "none") !== "none" ||
+        normalizedGroupIndices.includes(columnIndex)
+      ) {
+        throw new StructuredConfigurationError(
+          "invalid-action",
+          "La reutilización requiere una identidad principal y una columna secundaria de paciente confirmada."
+        );
+      }
+      normalizedActionOverrides[columnIndex] = action;
+      continue;
+    }
     const isLockedColumn =
       columnIndex === patientColumnIndex || (normalizedDateRoles[columnIndex] ?? "none") !== "none";
     if (isLockedColumn) {
@@ -668,7 +695,12 @@ function buildConfiguration(
       normalizedDateRoles[classification.column.columnIndex],
       normalizedActionOverrides[classification.column.columnIndex],
       classification.column.columnIndex === patientColumnIndex,
-      ageEligible.has(classification.column.columnIndex)
+      ageEligible.has(classification.column.columnIndex),
+      patientColumnIndex !== null &&
+        classification.column.columnIndex !== patientColumnIndex &&
+        ageInventory.coverage.complete &&
+        ageInventory.columns[classification.column.columnIndex]?.category === "patient-id" &&
+        !normalizedGroupIndices.includes(classification.column.columnIndex)
     )
   );
   const columnsRequiringReview = columns
@@ -778,7 +810,12 @@ export function overrideColumnClass(
           deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ===
           "age",
       });
-      if (candidateAllowed.includes(pendingExplicit)) {
+      if (
+        candidateAllowed.includes(pendingExplicit) ||
+        (pendingExplicit === "reuse-study-id" &&
+          columnClass === "identifier" &&
+          column.allowedActions.includes("reuse-study-id"))
+      ) {
         nextActionOverrides[columnIndex] = pendingExplicit;
       }
     }
@@ -907,6 +944,11 @@ export function selectPatientIdColumn(
       isPatientIdColumn: false,
     });
   }
+  if (header !== configuration.selectedPatientIdColumn) {
+    nextActionOverrides = Object.fromEntries(
+      Object.entries(nextActionOverrides).filter(([, action]) => action !== "reuse-study-id")
+    );
+  }
   return buildConfiguration(
     configuration.grid,
     header,
@@ -953,6 +995,31 @@ export function overrideColumnAction(
   const isPatientIdColumn =
     configuration.patientId.status === "resolved" &&
     configuration.patientId.columnIndex === columnIndex;
+  if (action === "reuse-study-id") {
+    const inventory = deriveExceptionInventory({ grid: configuration.grid });
+    if (
+      configuration.patientId.status !== "resolved" ||
+      configuration.patientId.columnIndex === columnIndex ||
+      inventory.coverage.complete !== true ||
+      column.effectiveClass !== "identifier" ||
+      column.actionLocked ||
+      inventory.columns[columnIndex]?.category !== "patient-id" ||
+      configuration.groupClassifiedIndices.includes(columnIndex)
+    ) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        "La reutilización requiere una identidad principal y una columna secundaria de paciente confirmada."
+      );
+    }
+    return buildConfiguration(
+      configuration.grid,
+      configuration.selectedPatientIdColumn,
+      configuration.overrides,
+      configuration.dateRoles,
+      { ...configuration.actionOverrides, [columnIndex]: action },
+      configuration.groupClassifiedIndices
+    );
+  }
   // Validate closed BEFORE rebuilding: contradicts locked authorities,
   // productive Unknown, and out-of-matrix combinations all throw here.
   const entry = normalizeActionOverride({

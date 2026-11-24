@@ -11,6 +11,7 @@ import { exceptionTreatmentOptions, type ExceptionTreatment } from "./exception-
 const PAGE_SIZE = 50;
 const TREATMENT_LABELS: Readonly<Record<ExceptionTreatment, string>> = {
   remove: "Eliminar",
+  "reuse-study-id": "Usar el mismo ID de estudio",
   pseudonymize: "Seudonimizar",
   "date-policy": "Aplicar política de fechas",
   "process-as-text": "Revisar texto libre",

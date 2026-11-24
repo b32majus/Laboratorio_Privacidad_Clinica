@@ -97,6 +97,7 @@ export type PrivacyGateStructuredColumn = {
     | "keep"
     | "remove"
     | "study-id"
+    | "reuse-study-id"
     | "free-text"
     | "unsupported";
 };

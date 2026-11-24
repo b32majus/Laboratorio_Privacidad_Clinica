@@ -47,6 +47,8 @@ import {
   type StructuredOutputOptions,
 } from "./output-options";
 import { buildStudyIdMapping, STUDY_ID_HEADER } from "./study-id";
+import { verifySecondaryIdentityCorrespondence } from "./identity-correspondence.d026";
+import { deriveExceptionInventory } from "./exception-inventory.d026";
 import type { StructuredTransformPlan, StructuredTransformPlanColumn } from "./transform-plan";
 import { canFinalize, getFinalText } from "../review/review-domain";
 import { generalizeCompletedYears } from "./age-band.d026";
@@ -189,6 +191,25 @@ export function structuredBlockReasons(
   outputOptions?: StructuredOutputOptions
 ): readonly string[] {
   const reasons: string[] = [];
+  if (configuration?.patientId.status === "selection-error") {
+    reasons.push(
+      "La selección de la columna de identidad está vacía o duplicada; elige una columna única."
+    );
+  }
+  if (configuration?.patientId.status === "resolved") {
+    const primaryIndex = configuration.patientId.columnIndex;
+    const aliases = deriveExceptionInventory(configuration).columns.filter(
+      (c) => c.category === "patient-id" && c.columnIndex !== primaryIndex
+    );
+    const check = verifySecondaryIdentityCorrespondence(
+      configuration.grid,
+      primaryIndex,
+      aliases.map((c) => c.columnIndex)
+    );
+    if (!check.valid) reasons.push(check.reason);
+  } else if (plan.columns.some((c) => c.disposition.kind === "reuse-study-id")) {
+    reasons.push("La reutilización de identidad no tiene una fuente principal válida.");
+  }
   const unsupported = plan.columns.filter((column) => column.disposition.kind === "unsupported");
 
   const unknown = unsupported.filter(
@@ -257,6 +278,7 @@ export function structuredBlockReasons(
           column.disposition.kind === "pseudonymize" ||
           column.disposition.kind === "date-age" ||
           column.disposition.kind === "age-band" ||
+          column.disposition.kind === "reuse-study-id" ||
           column.disposition.kind === "free-text")
     );
     for (const other of colliding) {
@@ -295,6 +317,7 @@ export function structuredBlockReasons(
             column.disposition.kind === "pseudonymize" ||
             column.disposition.kind === "date-age" ||
             column.disposition.kind === "age-band" ||
+            column.disposition.kind === "reuse-study-id" ||
             column.disposition.kind === "free-text")
       );
       for (const other of colliding) {
@@ -426,6 +449,23 @@ export function computeStructuredOutput(
     );
   }
   const grid = configuration.grid;
+  if (configuration.patientId.status === "selection-error") {
+    throw new Error("La selección de la columna de identidad está vacía o duplicada.");
+  }
+  if (configuration.patientId.status === "resolved") {
+    const primaryIndex = configuration.patientId.columnIndex;
+    const aliases = deriveExceptionInventory(configuration).columns.filter(
+      (c) => c.category === "patient-id" && c.columnIndex !== primaryIndex
+    );
+    const check = verifySecondaryIdentityCorrespondence(
+      grid,
+      primaryIndex,
+      aliases.map((c) => c.columnIndex)
+    );
+    if (!check.valid) throw new Error(check.reason);
+  } else if (plan.columns.some((c) => c.disposition.kind === "reuse-study-id")) {
+    throw new Error("La reutilización de identidad no tiene una fuente principal válida.");
+  }
 
   // REC-04 WU-B: resolve the effective Study-ID prefix once (blank/absent is
   // the heritage default; invalid refuses here — preparation blocks first so
@@ -437,6 +477,35 @@ export function computeStructuredOutput(
     );
   }
   const studyIdPrefix = resolvedPrefix.prefix;
+  const primaryIndex =
+    configuration.patientId.status === "resolved" ? configuration.patientId.columnIndex : null;
+  const aliasColumns = plan.columns.filter(
+    (column) => column.disposition.kind === "reuse-study-id"
+  );
+  if (
+    aliasColumns.some(
+      (column) =>
+        column.disposition.kind === "reuse-study-id" &&
+        (primaryIndex === null ||
+          column.disposition.primaryColumnIndex !== primaryIndex ||
+          configuration.columns[column.columnIndex]?.effectiveAction !== "reuse-study-id")
+    )
+  ) {
+    throw new Error("La correspondencia de identidad no coincide con la configuración vigente.");
+  }
+  const aliasCheck =
+    primaryIndex === null
+      ? null
+      : verifySecondaryIdentityCorrespondence(
+          grid,
+          primaryIndex,
+          aliasColumns.map((column) => column.columnIndex),
+          studyIdPrefix
+        );
+  if (aliasCheck !== null && !aliasCheck.valid) throw new Error(aliasCheck.reason);
+  const aliasMappings = aliasCheck?.valid
+    ? aliasCheck.secondaryToStudyId
+    : new Map<number, ReadonlyMap<string, string>>();
 
   const dateColumns = plan.columns.filter((column) => column.disposition.kind === "date-age");
   let dateApplication: StructuredDateAgeApplication | null = null;
@@ -520,6 +589,23 @@ export function computeStructuredOutput(
 
   for (const column of plan.columns) {
     const disposition = column.disposition;
+    if (disposition.kind === "reuse-study-id") {
+      const aliases = aliasMappings.get(column.columnIndex);
+      if (!aliases) throw new Error("No se pudo confirmar la correspondencia de identidad.");
+      safeHeaders.push(column.header);
+      safeColumnIndices.push(column.columnIndex);
+      correspondenceColumns.push(
+        Object.freeze({
+          columnIndex: column.columnIndex,
+          header: column.header,
+          disposition: "study-id" as const,
+          entries: Object.freeze(
+            [...aliases].map(([original, transformed]) => Object.freeze({ original, transformed }))
+          ),
+        })
+      );
+      continue;
+    }
     if (disposition.kind === "remove") {
       correspondenceColumns.push(
         Object.freeze({
@@ -755,6 +841,17 @@ export function computeStructuredOutput(
       safeCellsByColumnIndex.set(
         column.columnIndex,
         Object.freeze(studyIds.map((studyId) => studyId ?? null))
+      );
+    } else if (disposition.kind === "reuse-study-id") {
+      const aliases = aliasMappings.get(column.columnIndex);
+      if (!aliases) throw new Error("No se pudo confirmar la correspondencia de identidad.");
+      safeCellsByColumnIndex.set(
+        column.columnIndex,
+        Object.freeze(
+          valuesFor(column.columnIndex).map((cell) =>
+            isBlankCell(cell) ? null : (aliases.get(String(cell)) ?? null)
+          )
+        )
       );
     } else {
       safeCellsByColumnIndex.set(
