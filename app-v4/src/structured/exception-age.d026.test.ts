@@ -45,6 +45,8 @@ describe("D026 B2.2b age treatment", () => {
     expect(prepared.status).toBe("ready");
     if (prepared.status !== "ready") throw Error("Expected synthetic output");
     expect(prepared.output.safe.rows.map((r) => r[0])).toEqual(expected);
+    expect(prepared.output.confidential.columns[0].disposition).toBe("age-band");
+    expect(prepared.output.confidential.totals).toMatchObject({ dateAge: 0, ageBand: 1 });
     expect(prepared.output.confidential.columns[0].entries).toContainEqual({
       original: "47",
       transformed: expected[0],

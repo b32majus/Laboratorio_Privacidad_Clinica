@@ -443,7 +443,10 @@ function resolveColumnState(
     effectiveAction: resolved.action,
     actionSource: resolved.source,
     actionLocked: locked,
-    allowedActions,
+    allowedActions:
+      resolved.action === "pseudonymize-entity" && !locked
+        ? Object.freeze([...allowedActions, "pseudonymize-entity"] as StructuredAction[])
+        : allowedActions,
     requiresReview: resolved.action === "review-required",
     confidence: classification.confidence,
     evidence: Object.freeze([...classification.evidence]),
@@ -825,7 +828,15 @@ export function overrideColumnClass(
   const nextActionOverrides: Record<number, StructuredAction> = {};
   for (const [rawKey, action] of Object.entries(configuration.actionOverrides)) {
     const index = Number(rawKey);
-    if (index === columnIndex) continue;
+    if (index === columnIndex) {
+      if (
+        action === "pseudonymize-entity" &&
+        columnClass === configuration.columns[columnIndex].effectiveClass
+      ) {
+        nextActionOverrides[index] = action;
+      }
+      continue;
+    }
     nextActionOverrides[index] = action;
   }
   const pendingExplicit = configuration.actionOverrides[columnIndex];

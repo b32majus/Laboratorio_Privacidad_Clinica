@@ -1,3 +1,4 @@
+import { ageBandActionAllowed } from "./structured/age-band.d026";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -1508,6 +1509,14 @@ export function useJobSession() {
     (columnIndex: number, action: StructuredAction) => {
       const current = structuredRef.current;
       if (current === null) return;
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        current.jobId !== job.id ||
+        !ageBandActionAllowed(action, job.policyId)
+      )
+        return;
       applyStructuredConfiguration(
         overrideColumnActionConfig(current.configuration, columnIndex, action)
       );
@@ -1521,6 +1530,7 @@ export function useJobSession() {
       const job = stateRef.current.job;
       if (current === null || job === null || job.kind !== "structured" || current.jobId !== job.id)
         return;
+      if (!ageBandActionAllowed(treatment, job.policyId)) return;
       applyStructuredConfiguration(
         applyExceptionTreatment(current.configuration, columnIndex, treatment)
       );

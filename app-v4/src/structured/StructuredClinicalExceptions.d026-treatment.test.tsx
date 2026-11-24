@@ -82,6 +82,50 @@ describe("D026 productive treatment selector", () => {
     expect(selector()).toHaveValue("pseudonymize");
   });
 
+  it.each(["strict", "external-ai", "longitudinal-research"] as const)(
+    "disables the narrow band under %s, preserving a stale choice until corrected",
+    (policyId) => {
+      const configuration = applyExceptionTreatment(
+        createStructuredConfiguration({ headers: ["Edad"], rows: [[47]] }),
+        0,
+        "age-band-5"
+      );
+      const choices: string[] = [];
+      const onTreatment = (_index: number, action: string) => {
+        choices.push(action);
+      };
+      const { rerender } = render(
+        <StructuredClinicalExceptions
+          configuration={configuration}
+          policyId="standard"
+          onTreatment={onTreatment}
+        />
+      );
+      const select = () => screen.getByRole("combobox", { name: "Tratamiento Edad" });
+      expect(
+        within(select()).getByRole("option", { name: "Intervalo de edad de 5 años" })
+      ).not.toBeDisabled();
+      rerender(
+        <StructuredClinicalExceptions
+          configuration={configuration}
+          policyId={policyId}
+          onTreatment={onTreatment}
+        />
+      );
+      expect(select()).toHaveValue("age-band-5");
+      expect(
+        within(
+          screen.getByRole("complementary", { name: "Vista previa y comprobación" })
+        ).getByText(/Intervalo de edad de 5 años.*No permitido/)
+      ).toBeInTheDocument();
+      expect(
+        within(select()).getByRole("option", { name: /Intervalo de edad de 5 años.*No permitido/ })
+      ).toBeDisabled();
+      fireEvent.change(select(), { target: { value: "age-band-10" } });
+      expect(choices).toEqual(["age-band-10"]);
+    }
+  );
+
   it("applies a canonical choice, updates the preview and invalidates acknowledgement", () => {
     function Harness() {
       const [configuration, setConfiguration] = useState(() =>

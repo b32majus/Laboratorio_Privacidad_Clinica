@@ -1,3 +1,4 @@
+import { ageBandActionAllowed } from "./age-band.d026";
 /**
  * Structured comparative Configure workspace (issue #85; Work Order T20 #24;
  * SPEC_V4_BATCH_AND_STRUCTURED.md §5-§7, SPEC_V4_APP_AND_REVIEW.md §4/§9,
@@ -101,7 +102,7 @@ const ACTION_LABELS: Record<StructuredAction, string> = {
   remove: "Eliminar",
   keep: "Conservar",
   pseudonymize: "Seudonimizar",
-  "pseudonymize-entity": "Seudonimizar",
+  "pseudonymize-entity": "Seudonimizar por categoría",
   "generalize-entity": "Generalizar",
   "process-as-text": "Revisar el texto de las celdas",
   "review-required": "Requiere revisión",
@@ -371,6 +372,7 @@ export function StructuredConfigureWorkspace(
                 </summary>
                 {configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
                   <StructuredExceptionWorkspace
+                    policyId={policyId}
                     configuration={configuration}
                     onOverrideClass={onOverrideClass}
                     onOverrideAction={onOverrideAction}
@@ -382,6 +384,7 @@ export function StructuredConfigureWorkspace(
                   />
                 ) : (
                   <ConfigurationView
+                    policyId={policyId}
                     configuration={configuration}
                     onOverrideClass={onOverrideClass}
                     onOverrideAction={onOverrideAction}
@@ -403,6 +406,7 @@ export function StructuredConfigureWorkspace(
          * never duplicates the patient-ID / prefix / visit authorities.
          */
         <StructuredExceptionWorkspace
+          policyId={policyId}
           configuration={configuration}
           identityPanel={
             <IdentityAndNumberingPanel
@@ -421,6 +425,7 @@ export function StructuredConfigureWorkspace(
         />
       ) : (
         <ConfigurationView
+          policyId={policyId}
           configuration={configuration}
           onOverrideClass={onOverrideClass}
           onOverrideAction={onOverrideAction}
@@ -561,6 +566,7 @@ function SheetSelection(props: {
  * dominant four-field comparison table with a contextual inspector.
  */
 function ConfigurationView(props: {
+  policyId?: PrivacyPolicyId;
   configuration: StructuredConfiguration;
   onOverrideClass: (columnIndex: number, columnClass: ColumnClass) => void;
   onOverrideAction?: (columnIndex: number, action: StructuredAction) => void;
@@ -579,6 +585,7 @@ function ConfigurationView(props: {
     exportReadiness,
     outputOptions,
     hideSummaryAndIdentity = false,
+    policyId,
   } = props;
 
   /**
@@ -652,6 +659,7 @@ function ConfigurationView(props: {
         )}
         {selectedColumn !== null && (
           <ColumnInspector
+            policyId={policyId}
             column={selectedColumn}
             isPatientId={
               configuration.patientId.status === "resolved" &&
@@ -1358,6 +1366,7 @@ function ComparisonRow(props: {
  * cards offered — the canonical callbacks stay the only write path.
  */
 function ColumnInspector(props: {
+  policyId?: PrivacyPolicyId;
   column: StructuredColumnState;
   isPatientId: boolean;
   isPending: boolean;
@@ -1371,6 +1380,7 @@ function ColumnInspector(props: {
 }): ReactElement {
   const {
     column,
+    policyId,
     isPatientId,
     isPending,
     otherPendingIndices,
@@ -1509,8 +1519,13 @@ function ColumnInspector(props: {
               className={`mt-1 w-full rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
             >
               {column.allowedActions.map((action) => (
-                <option key={action} value={action}>
+                <option
+                  key={action}
+                  value={action}
+                  disabled={!ageBandActionAllowed(action, policyId)}
+                >
                   {ACTION_LABELS[action]}
+                  {!ageBandActionAllowed(action, policyId) ? " · No permitido por la política" : ""}
                 </option>
               ))}
             </select>

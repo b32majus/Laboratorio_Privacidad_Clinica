@@ -492,7 +492,7 @@ describe("StructuredConfigureWorkspace — bounded Action control (REC-03 WU-B, 
     if (!select) throw new Error("expected the bounded Action control for Fecha_Nac");
     expect(select.tagName).toBe("SELECT");
     const options = Array.from(select.querySelectorAll("option")).map((option) => option.value);
-    expect(options).toEqual(["review-required", "pseudonymize", "keep"]);
+    expect(options).toEqual(["review-required", "pseudonymize", "remove", "keep"]);
     expect(select).toHaveValue("review-required");
 
     fireEvent.change(select, { target: { value: "pseudonymize" } });

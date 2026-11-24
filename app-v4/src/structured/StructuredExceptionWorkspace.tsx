@@ -1,3 +1,5 @@
+import { ageBandActionAllowed } from "./age-band.d026";
+import type { PrivacyPolicyId } from "../domain/job";
 /**
  * D-025 C2.2 exception-first structured workspace (approved design
  * `docs/design/propuestas/estructurados-c22-excepciones`, criteria
@@ -70,7 +72,7 @@ const ACTION_LABELS: Record<StructuredAction, string> = {
   remove: "Eliminar",
   keep: "Conservar",
   pseudonymize: "Seudonimizar",
-  "pseudonymize-entity": "Seudonimizar",
+  "pseudonymize-entity": "Seudonimizar por categoría",
   "generalize-entity": "Generalizar",
   "process-as-text": "Revisar el texto de las celdas",
   "review-required": "Requiere revisión",
@@ -139,6 +141,7 @@ function isChanged(column: StructuredColumnState, isPatientId: boolean): boolean
 type FilterId = "priority" | "identifiers" | "risk" | "all" | "changed";
 
 export type StructuredExceptionWorkspaceProps = {
+  readonly policyId?: PrivacyPolicyId;
   readonly configuration: StructuredConfiguration;
   /**
    * The canonical identity/numbering panel, composed once by the parent from
@@ -175,6 +178,7 @@ export function StructuredExceptionWorkspace(
   const {
     configuration,
     identityPanel = null,
+    policyId,
     exportReadiness,
     onOverrideClass,
     onOverrideAction,
@@ -582,6 +586,7 @@ export function StructuredExceptionWorkspace(
 
         {selectedColumn !== null && (
           <ExceptionInspector
+            policyId={policyId}
             key={selectedColumn.columnIndex}
             configuration={configuration}
             column={selectedColumn}
@@ -763,6 +768,7 @@ function ExceptionRow(props: {
 }
 
 function ExceptionInspector(props: {
+  readonly policyId?: PrivacyPolicyId;
   readonly configuration: StructuredConfiguration;
   readonly column: StructuredColumnState;
   readonly isPatientId: boolean;
@@ -770,8 +776,15 @@ function ExceptionInspector(props: {
   readonly onOverrideAction?: (columnIndex: number, action: StructuredAction) => void;
   readonly onSetDateRole?: (columnIndex: number, role: StructuredDateRole) => void;
 }): ReactElement {
-  const { configuration, column, isPatientId, onOverrideClass, onOverrideAction, onSetDateRole } =
-    props;
+  const {
+    configuration,
+    column,
+    policyId,
+    isPatientId,
+    onOverrideClass,
+    onOverrideAction,
+    onSetDateRole,
+  } = props;
   const name = columnName(column);
   // D-025 C2.3: a group-approved column is read-only here until its group is
   // undone, mirroring the canonical guard in `configuration.ts`.
@@ -889,8 +902,13 @@ function ExceptionInspector(props: {
               className={`mt-1 w-full rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
             >
               {column.allowedActions.map((action) => (
-                <option key={action} value={action}>
+                <option
+                  key={action}
+                  value={action}
+                  disabled={!ageBandActionAllowed(action, policyId)}
+                >
                   {ACTION_LABELS[action]}
+                  {!ageBandActionAllowed(action, policyId) ? " · No permitido por la política" : ""}
                 </option>
               ))}
             </select>

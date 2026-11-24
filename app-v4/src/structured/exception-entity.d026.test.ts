@@ -50,6 +50,10 @@ describe("D026 explicit category-specific pseudonyms", () => {
       ],
     });
     for (const index of [0, 1, 2]) c = applyExceptionTreatment(c, index, "pseudonymize");
+    c = overrideColumnClass(c, 1, "quasi-identifier");
+    expect(c.columns[1].effectiveAction).toBe("pseudonymize-entity");
+    expect(c.columns[1].allowedActions).toContain("pseudonymize-entity");
+    expect(overrideColumnClass(c, 1, "identifier").columns[1].effectiveAction).toBe("remove");
     const result = prepareStructuredOutput(c, plan(c));
     expect(result.status).toBe("ready");
     if (result.status !== "ready") throw Error("Expected synthetic result");

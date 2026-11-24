@@ -4087,6 +4087,14 @@
   border: 1px solid var(--sx-line-strong); border-radius: 8px;
   padding: 8px 10px; color: var(--sx-ink); font-size: 12px;
 }
+/* These are native choice controls, not static proposal labels. */
+.sophilux-shell .sx-structured-task select.sx-d026-field,
+.sophilux-shell .sx-structured-task .sx-d026-identity select {
+  appearance: auto;
+  background-image: none;
+  padding-inline-end: 10px;
+  cursor: pointer;
+}
 .sophilux-shell .sx-structured-task .sx-d026-field:focus-visible {
   outline: 2px solid var(--sx-rose-deep); outline-offset: 2px;
 }

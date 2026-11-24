@@ -350,3 +350,35 @@ describe("xlsx-export privacy boundary — no content logging/storage/network", 
     expect(loader).toContain("/vendor/xlsx.full.min.js");
   });
 });
+
+it("writes age-band correspondence separately from date-age metadata", async () => {
+  const { buildConfidentialXlsxBytes } = await import("./xlsx-export");
+  const base = correspondence();
+  const workbook = readWorkbook(
+    buildConfidentialXlsxBytes(XLSX, {
+      ...base,
+      columns: [
+        {
+          columnIndex: 0,
+          header: "Edad",
+          disposition: "age-band",
+          entries: [{ original: "47", transformed: "40–49 años" }],
+        },
+      ],
+      totals: {
+        dateAge: 0,
+        ageBand: 1,
+        pseudonymize: 0,
+        remove: 0,
+        studyId: 0,
+        freeText: 0,
+        transformedCells: 1,
+      },
+    })
+  );
+  const values = Object.values(workbook.sheet("Metadata").cells).map((cell) => cell?.v);
+  expect(values).toContain("age_band_columns");
+  expect(Object.values(workbook.sheet("Correspondence").cells).map((cell) => cell?.v)).toContain(
+    "age-band"
+  );
+});

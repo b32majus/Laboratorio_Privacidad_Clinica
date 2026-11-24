@@ -7,6 +7,7 @@ import {
 } from "./exception-inventory.d026";
 import type { StructuredConfiguration } from "./configuration";
 import type { PrivacyPolicyId } from "../domain/job";
+import { ageBandActionAllowed } from "./age-band.d026";
 import { resolveStructuredDateAgePolicy } from "./date-age-policy";
 import { exceptionTreatmentOptions, type ExceptionTreatment } from "./exception-treatment.d026";
 
@@ -94,10 +95,12 @@ export function StructuredClinicalExceptions({
   const [showAll, setShowAll] = useState(false);
 
   const [previousConfiguration, setPreviousConfiguration] = useState(configuration);
+  const [previousPolicy, setPreviousPolicy] = useState(policyId);
   // Reset before the next committed render: never carry a confirmation or a
   // selection from a different configuration into the new one.
-  if (previousConfiguration !== configuration) {
+  if (previousConfiguration !== configuration || previousPolicy !== policyId) {
     setPreviousConfiguration(configuration);
+    setPreviousPolicy(policyId);
     setAcknowledged(false);
     setTreatmentError(false);
     if (previousConfiguration.grid !== configuration.grid) {
@@ -160,6 +163,8 @@ export function StructuredClinicalExceptions({
     category: ExceptionCategory,
     index: number
   ): string => {
+    if (!ageBandActionAllowed(treatment, policyId))
+      return `${TREATMENT_LABELS[treatment]} · No permitido por la política`;
     if (treatment !== "date-policy" || policyId === undefined) return TREATMENT_LABELS[treatment];
     const assigned = configuration.columns[index].dateRole;
     const role =
@@ -248,7 +253,11 @@ export function StructuredClinicalExceptions({
                       value={selectedTreatment(column.columnIndex) ?? ""}
                       onChange={(event) => {
                         const choice = event.target.value as ExceptionTreatment;
-                        if (!treatments[column.columnIndex]?.includes(choice)) return;
+                        if (
+                          !treatments[column.columnIndex]?.includes(choice) ||
+                          !ageBandActionAllowed(choice, policyId)
+                        )
+                          return;
                         setAcknowledged(false);
                         setTreatmentError(false);
                         try {
@@ -262,7 +271,11 @@ export function StructuredClinicalExceptions({
                         {PROPOSAL_LABELS[column.proposal]}
                       </option>
                       {treatments[column.columnIndex].map((treatment) => (
-                        <option key={treatment} value={treatment}>
+                        <option
+                          key={treatment}
+                          value={treatment}
+                          disabled={!ageBandActionAllowed(treatment, policyId)}
+                        >
                           {treatmentLabel(treatment, column.category, column.columnIndex)}
                         </option>
                       ))}

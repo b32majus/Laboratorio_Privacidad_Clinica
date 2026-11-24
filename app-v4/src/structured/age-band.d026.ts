@@ -1,5 +1,11 @@
 import { generalizeCompletedYears as generalizeDecade } from "../engine/age-operator";
 import { isBlankCell, type StructuredCell } from "./grid";
+import type { PrivacyPolicyId } from "../domain/job";
+
+/** D026 provisional policy matrix: narrow bands only under Standard. */
+export function ageBandActionAllowed(action: string, policyId?: PrivacyPolicyId): boolean {
+  return action !== "age-band-5" || policyId === undefined || policyId === "standard";
+}
 
 export const AGE_BAND_WIDTHS = [5, 10, 15, 20] as const;
 export type AgeBandWidth = (typeof AGE_BAND_WIDTHS)[number];

@@ -65,6 +65,7 @@ export class XlsxExportError extends Error {
 
 const VALID_DISPOSITIONS = [
   "date-age",
+  "age-band",
   "pseudonymize",
   "generalize-entity",
   "remove",
@@ -278,6 +279,7 @@ export function buildConfidentialXlsxBytes(lib: XlsxLib, confidential: unknown):
     ["policy", confidential.policyId],
     ["correspondence_columns", String(confidential.columns.length)],
     ["date_age_columns", String(totals.dateAge)],
+    ...(totals.ageBand && totals.ageBand > 0 ? [["age_band_columns", String(totals.ageBand)]] : []),
     ["pseudonymize_columns", String(totals.pseudonymize)],
     ...(totals.generalizeEntity && totals.generalizeEntity > 0
       ? [["generalize_entity_columns", String(totals.generalizeEntity)]]

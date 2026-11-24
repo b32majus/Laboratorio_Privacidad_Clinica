@@ -43,7 +43,7 @@ import type {
 } from "./configuration";
 import { resolveStructuredDateAgePolicy, type StructuredDateColumnRole } from "./date-age-policy";
 import type { PrivacyPolicyId } from "../domain/job";
-import type { AgeBandWidth } from "./age-band.d026";
+import { ageBandActionAllowed, type AgeBandWidth } from "./age-band.d026";
 import { deriveExceptionInventory } from "./exception-inventory.d026";
 
 /** Why a column cannot be exported safely. */
@@ -207,8 +207,7 @@ export function buildStructuredTransformPlan(
       (column) =>
         column.disposition.kind === "unsupported" ||
         (column.disposition.kind === "age-band" &&
-          column.disposition.width === 5 &&
-          options.policyId !== "standard")
+          !ageBandActionAllowed(`age-band-${column.disposition.width}`, options.policyId))
     )
     .map((column) => column.columnIndex);
 

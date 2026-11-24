@@ -51,7 +51,7 @@ import { verifySecondaryIdentityCorrespondence } from "./identity-correspondence
 import { deriveExceptionInventory } from "./exception-inventory.d026";
 import type { StructuredTransformPlan, StructuredTransformPlanColumn } from "./transform-plan";
 import { canFinalize, getFinalText } from "../review/review-domain";
-import { generalizeCompletedYears } from "./age-band.d026";
+import { ageBandActionAllowed, generalizeCompletedYears } from "./age-band.d026";
 import { generalizedLocationLabel } from "../engine/location-generalization";
 
 /**
@@ -81,13 +81,20 @@ export type StructuredCorrespondenceColumn = {
   readonly columnIndex: number;
   readonly header: string;
   readonly disposition:
-    "date-age" | "pseudonymize" | "generalize-entity" | "remove" | "study-id" | "free-text";
+    | "date-age"
+    | "age-band"
+    | "pseudonymize"
+    | "generalize-entity"
+    | "remove"
+    | "study-id"
+    | "free-text";
   readonly entries: readonly StructuredCorrespondenceEntry[];
 };
 
 /** Coarse correspondence totals for the Confidential artifact header. */
 export type StructuredCorrespondenceTotals = {
   readonly dateAge: number;
+  readonly ageBand?: number;
   readonly pseudonymize: number;
   readonly generalizeEntity?: number;
   readonly remove: number;
@@ -255,7 +262,9 @@ export function structuredBlockReasons(
   }
   if (plan.policyId !== "standard") {
     const ageBands = plan.columns.filter(
-      (column) => column.disposition.kind === "age-band" && column.disposition.width === 5
+      (column) =>
+        column.disposition.kind === "age-band" &&
+        !ageBandActionAllowed(`age-band-${column.disposition.width}`, plan.policyId)
     );
     if (ageBands.length > 0)
       reasons.push(
@@ -755,7 +764,7 @@ export function computeStructuredOutput(
         Object.freeze({
           columnIndex: column.columnIndex,
           header: column.header,
-          disposition: "date-age" as const,
+          disposition: "age-band" as const,
           entries: Object.freeze(
             valuesFor(column.columnIndex).map((cell, rowIndex) =>
               Object.freeze({
@@ -976,6 +985,12 @@ export function computeStructuredOutput(
 
   const totals: StructuredCorrespondenceTotals = Object.freeze({
     dateAge: correspondenceColumns.filter((column) => column.disposition === "date-age").length,
+    ...(correspondenceColumns.some((column) => column.disposition === "age-band")
+      ? {
+          ageBand: correspondenceColumns.filter((column) => column.disposition === "age-band")
+            .length,
+        }
+      : {}),
     pseudonymize: correspondenceColumns.filter((column) => column.disposition === "pseudonymize")
       .length,
     ...(correspondenceColumns.some((column) => column.disposition === "generalize-entity")
