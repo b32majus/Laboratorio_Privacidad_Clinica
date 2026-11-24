@@ -1,0 +1,121 @@
+/**
+ * D-026 B2.2a bounded bridge from advisory exception signals to the canonical
+ * V4 configuration transitions. Inventory is re-derived from the job and
+ * never grants a treatment by itself.
+ */
+import {
+  overrideColumnAction,
+  overrideColumnClass,
+  setStructuredDateRole,
+  StructuredConfigurationError,
+  type StructuredConfiguration,
+} from "./configuration";
+import { deriveExceptionInventory, type ExceptionCategory } from "./exception-inventory.d026";
+
+export type ExceptionTreatment = "remove" | "pseudonymize" | "date-policy" | "process-as-text";
+
+function assertIndex(configuration: StructuredConfiguration, index: number): void {
+  if (!Number.isInteger(index) || index < 0 || index >= configuration.columns.length) {
+    throw new StructuredConfigurationError(
+      "unknown-column",
+      `Unknown column index ${String(index)}.`
+    );
+  }
+}
+
+function treatmentOptions(
+  configuration: StructuredConfiguration,
+  index: number,
+  category: ExceptionCategory
+): readonly ExceptionTreatment[] {
+  const column = configuration.columns[index];
+  if (configuration.groupClassifiedIndices.includes(index) || column.actionLocked) return [];
+  switch (category) {
+    case "patient-id":
+    case "patient-name":
+    case "direct-contact":
+      return ["remove"];
+    case "professional":
+    case "center":
+    case "locality":
+      return ["pseudonymize", "remove"];
+    case "birth-date":
+    case "care-date":
+      return column.dateRole === "none" ? ["date-policy"] : [];
+    case "free-text":
+      return column.inferredType === "text" && column.allowedActions.includes("process-as-text")
+        ? ["process-as-text"]
+        : [];
+    default:
+      return [];
+  }
+}
+
+function deriveAvailable(
+  configuration: StructuredConfiguration,
+  index: number
+): readonly ExceptionTreatment[] {
+  assertIndex(configuration, index);
+  const inventory = deriveExceptionInventory(configuration);
+  if (!inventory.coverage.complete) return [];
+  const record = inventory.columns[index];
+  if (
+    !record ||
+    record.columnIndex !== index ||
+    record.category === "uncertain" ||
+    record.category === "no-signal"
+  ) {
+    return [];
+  }
+  return Object.freeze([...treatmentOptions(configuration, index, record.category)]);
+}
+
+/** Productive choices currently supported by the canonical V4 operators. */
+export function availableExceptionTreatments(
+  configuration: StructuredConfiguration,
+  index: number
+): readonly ExceptionTreatment[] {
+  return deriveAvailable(configuration, index);
+}
+
+/** Apply exactly one advertised treatment through existing V4 authorities. */
+export function applyExceptionTreatment(
+  configuration: StructuredConfiguration,
+  index: number,
+  treatment: ExceptionTreatment
+): StructuredConfiguration {
+  assertIndex(configuration, index);
+  if (!deriveAvailable(configuration, index).includes(treatment)) {
+    throw new StructuredConfigurationError(
+      "invalid-action",
+      `Treatment "${String(treatment)}" is not available for this column.`
+    );
+  }
+  const category = deriveExceptionInventory(configuration).columns[index].category;
+  switch (treatment) {
+    case "remove":
+      return category === "professional" || category === "center" || category === "locality"
+        ? overrideColumnAction(
+            overrideColumnClass(configuration, index, "quasi-identifier"),
+            index,
+            "remove"
+          )
+        : overrideColumnClass(configuration, index, "identifier");
+    case "pseudonymize":
+      return category === "professional" || category === "center" || category === "locality"
+        ? overrideColumnAction(
+            overrideColumnClass(configuration, index, "quasi-identifier"),
+            index,
+            "pseudonymize"
+          )
+        : overrideColumnAction(configuration, index, "pseudonymize");
+    case "date-policy":
+      return setStructuredDateRole(
+        configuration,
+        index,
+        category === "birth-date" ? "birth" : "visit"
+      );
+    case "process-as-text":
+      return overrideColumnAction(configuration, index, "process-as-text");
+  }
+}

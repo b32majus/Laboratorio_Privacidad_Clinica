@@ -323,8 +323,14 @@ export function allowedActionsForColumn(facts: {
         : Object.freeze(["review-required"] as const);
     case "quasi-identifier":
       return textLike
-        ? Object.freeze(["review-required", "pseudonymize", "keep", "process-as-text"] as const)
-        : Object.freeze(["review-required", "pseudonymize", "keep"] as const);
+        ? Object.freeze([
+            "review-required",
+            "pseudonymize",
+            "remove",
+            "keep",
+            "process-as-text",
+          ] as const)
+        : Object.freeze(["review-required", "pseudonymize", "remove", "keep"] as const);
   }
 }
 
