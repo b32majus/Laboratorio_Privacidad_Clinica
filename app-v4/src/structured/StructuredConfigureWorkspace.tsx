@@ -65,6 +65,7 @@ import { formatStudyId } from "./study-id";
 import type { ColumnSampleType } from "./column-profile";
 import type { ProposedAction } from "./classification";
 import { StructuredExceptionWorkspace } from "./StructuredExceptionWorkspace";
+import { StructuredClinicalExceptions } from "./StructuredClinicalExceptions.d026";
 
 const focusRing =
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
@@ -145,6 +146,8 @@ const WORKSPACE_INTRO =
   "tratan como seguras para conservar.";
 
 export type StructuredConfigureWorkspaceProps = {
+  /** D-026 advisory exception-first presentation; false preserves the prior surface. */
+  readonly clinicalExceptions?: boolean;
   /**
    * The frozen canonical configuration, or `null` while the structured source
    * is being read / awaiting an explicit sheet.
@@ -262,10 +265,12 @@ export function StructuredConfigureWorkspace(
     onSetDateRole,
     exportReadiness = null,
     outputOptions = null,
+    clinicalExceptions = false,
   } = props;
 
   const exceptionMode =
-    configuration !== null && configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS;
+    configuration !== null &&
+    (clinicalExceptions || configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS);
 
   return (
     <section className="sx-structured-workspace" aria-labelledby="configure-step-heading">
@@ -322,6 +327,53 @@ export function StructuredConfigureWorkspace(
             Leyendo el origen estructurado…
           </p>
         ) : null
+      ) : clinicalExceptions ? (
+        <div className="mt-3">
+          <StructuredClinicalExceptions
+            configuration={configuration}
+            configurationSummary={
+              <ConfigurationSummary
+                configuration={configuration}
+                exportReadiness={exportReadiness}
+              />
+            }
+            identityPanel={
+              <IdentityAndNumberingPanel
+                configuration={configuration}
+                onSelectPatientId={onSelectPatientId}
+                outputOptions={outputOptions}
+              />
+            }
+          />
+          <details className="mt-3 rounded border border-neutral-300 bg-surface-light px-3 py-2">
+            <summary className={`cursor-pointer font-semibold text-primary-dark ${focusRing}`}>
+              Revisión avanzada
+            </summary>
+            {configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
+              <StructuredExceptionWorkspace
+                configuration={configuration}
+                onOverrideClass={onOverrideClass}
+                onOverrideAction={onOverrideAction}
+                onSetDateRole={onSetDateRole}
+                onApplyBulkActions={onApplyBulkActions}
+                onApplyBulkClasses={onApplyBulkClasses}
+                onUndoBulkClasses={onUndoBulkClasses}
+                exportReadiness={exportReadiness}
+              />
+            ) : (
+              <ConfigurationView
+                configuration={configuration}
+                onOverrideClass={onOverrideClass}
+                onOverrideAction={onOverrideAction}
+                onSelectPatientId={onSelectPatientId}
+                onSetDateRole={onSetDateRole}
+                exportReadiness={exportReadiness}
+                outputOptions={outputOptions}
+                hideSummaryAndIdentity
+              />
+            )}
+          </details>
+        </div>
       ) : configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
         /*
          * D-025 C2.2: the wide exception-first surface. The canonical identity
@@ -494,6 +546,7 @@ function ConfigurationView(props: {
   onSetDateRole?: (columnIndex: number, role: StructuredDateRole) => void;
   exportReadiness: { readonly ready: boolean; readonly reasons: readonly string[] } | null;
   outputOptions: StructuredConfigureWorkspaceProps["outputOptions"];
+  hideSummaryAndIdentity?: boolean;
 }): ReactElement {
   const {
     configuration,
@@ -503,6 +556,7 @@ function ConfigurationView(props: {
     onSetDateRole,
     exportReadiness,
     outputOptions,
+    hideSummaryAndIdentity = false,
   } = props;
 
   /**
@@ -564,12 +618,16 @@ function ConfigurationView(props: {
         re-derived and every callback stays the canonical one.
       */}
       <div className="sx-structured-grid sx-v3-structured-grid grid items-start gap-3 lg:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
-        <ConfigurationSummary configuration={configuration} exportReadiness={exportReadiness} />
-        <IdentityAndNumberingPanel
-          configuration={configuration}
-          onSelectPatientId={onSelectPatientId}
-          outputOptions={outputOptions}
-        />
+        {!hideSummaryAndIdentity && (
+          <ConfigurationSummary configuration={configuration} exportReadiness={exportReadiness} />
+        )}
+        {!hideSummaryAndIdentity && (
+          <IdentityAndNumberingPanel
+            configuration={configuration}
+            onSelectPatientId={onSelectPatientId}
+            outputOptions={outputOptions}
+          />
+        )}
         {selectedColumn !== null && (
           <ColumnInspector
             column={selectedColumn}

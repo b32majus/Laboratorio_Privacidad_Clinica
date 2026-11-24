@@ -1123,6 +1123,7 @@ export function App() {
           <div className="sx-structured-task">
             <StructuredConfigureWorkspace
               key={job.id}
+              clinicalExceptions
               configuration={structuredConfiguration}
               errorMessage={structuredError}
               sheetNames={structuredSheet?.jobId === job.id ? structuredSheet.sheetNames : null}

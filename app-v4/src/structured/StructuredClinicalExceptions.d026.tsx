@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactElement } from "react";
+import { useMemo, useState, type ReactElement } from "react";
 
 import {
   deriveExceptionInventory,
@@ -31,20 +31,53 @@ const PROPOSAL_LABELS: Readonly<Record<ExceptionProposal, string>> = {
   review: "Propuesta: revisar",
 };
 
-type Props = { readonly configuration: StructuredConfiguration };
+const REVIEW_REASON_LABELS: Readonly<Record<string, string>> = {
+  "header-blank": "La columna no tiene nombre.",
+  "header-duplicate": "El nombre de columna está repetido.",
+  "header-conflict": "El nombre contiene señales de distintas categorías.",
+  "header-date-role-unresolved": "No se ha podido determinar qué representa la fecha.",
+  "content-in-unrecognised-column":
+    "El contenido tiene señales de identificación no explicadas por el nombre.",
+  "content-unlabelled-date": "Hay fechas cuyo significado no está determinado.",
+  "mixed-value-types": "La columna mezcla distintos tipos de datos.",
+  "no-values-to-support-header": "No hay valores suficientes para confirmar la categoría.",
+  "incompatible-value-type": "El tipo de dato no concuerda con la categoría detectada.",
+  "content-signal-incompatible-with-header":
+    "El contenido y el nombre sugieren categorías distintas.",
+  "content-signal-in-clinical-column": "Hay posibles identificadores en una columna clínica.",
+  "coverage-incomplete": "La comprobación del contenido no se ha completado.",
+  "text-needs-review": "El texto libre requiere revisión de su contenido.",
+};
 
-export function StructuredClinicalExceptions({ configuration }: Props): ReactElement {
+type Props = {
+  readonly configuration: StructuredConfiguration;
+  readonly identityPanel?: ReactElement;
+  readonly configurationSummary?: ReactElement;
+};
+
+export function StructuredClinicalExceptions({
+  configuration,
+  identityPanel,
+  configurationSummary,
+}: Props): ReactElement {
   const inventory = useMemo(() => deriveExceptionInventory(configuration), [configuration]);
   const [manual, setManual] = useState<ReadonlySet<number>>(() => new Set());
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
   const [acknowledged, setAcknowledged] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
-  useEffect(() => {
+  const [previousConfiguration, setPreviousConfiguration] = useState(configuration);
+  // Reset before the next committed render: never carry a confirmation or a
+  // selection from a different configuration into the new one.
+  if (previousConfiguration !== configuration) {
+    setPreviousConfiguration(configuration);
     setManual(new Set());
     setAcknowledged(false);
+    setQuery("");
+    setShowAll(false);
     setPage(0);
-  }, [configuration, configuration.grid]);
+  }
 
   const manualColumns = inventory.columns.filter((column) => manual.has(column.columnIndex));
   const detections = inventory.columns.filter(
@@ -81,7 +114,7 @@ export function StructuredClinicalExceptions({ configuration }: Props): ReactEle
   return (
     <div className="sx-c22-workspace mt-3">
       <section
-        className="sx-c22-stats mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5"
+        className="sx-c22-stats mt-3 grid gap-2 sm:grid-cols-3"
         aria-label="Resumen del análisis"
       >
         <div className="sx-c22-stat">
@@ -97,6 +130,9 @@ export function StructuredClinicalExceptions({ configuration }: Props): ReactEle
           <p className="sx-c22-stat-desc">Sin señales detectadas</p>
         </div>
       </section>
+
+      {configurationSummary}
+      {identityPanel}
 
       <section
         className="sx-c22-table-panel min-w-0 rounded border border-primary bg-surface-light px-3 py-2"
@@ -116,6 +152,14 @@ export function StructuredClinicalExceptions({ configuration }: Props): ReactEle
             <strong>{header(column.columnIndex)}</strong>
             <p>{CATEGORY_LABELS[column.category]}</p>
             <p>{PROPOSAL_LABELS[column.proposal]}</p>
+            {(column.category === "uncertain" || column.category === "free-text") && (
+              <p className="text-xs text-neutral-800">
+                {column.reasons
+                  .map((reason) => REVIEW_REASON_LABELS[reason])
+                  .filter(Boolean)
+                  .join(" ") || "La detección requiere una comprobación adicional."}
+              </p>
+            )}
           </div>
         ))}
         {manualColumns.map((column) => (
@@ -158,50 +202,63 @@ export function StructuredClinicalExceptions({ configuration }: Props): ReactEle
           onChange={(event) => {
             setQuery(event.target.value);
             setPage(0);
+            if (event.target.value.trim() !== "") setShowAll(true);
           }}
         />
-        <div>
-          {visibleMatches.map((column) => (
-            <div
-              key={column.columnIndex}
-              className="flex items-center justify-between gap-2 border-t border-primary py-2"
-            >
-              <span>{header(column.columnIndex)}</span>
+        <button
+          type="button"
+          aria-expanded={showAll}
+          onClick={() => setShowAll((visible) => !visible)}
+          className="mt-2"
+        >
+          {showAll ? "Cerrar listado" : "Consultar todas"}
+        </button>
+        {showAll && (
+          <div>
+            {visibleMatches.map((column) => (
+              <div
+                key={column.columnIndex}
+                className="flex items-center justify-between gap-2 border-t border-primary py-2"
+              >
+                <span>{header(column.columnIndex)}</span>
+                <button
+                  type="button"
+                  aria-label={`Añadir ${header(column.columnIndex)}`}
+                  onClick={() => add(column.columnIndex)}
+                >
+                  Añadir {header(column.columnIndex)}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+        {showAll && (
+          <div className="mt-2 flex items-center justify-between gap-2">
+            <span aria-live="polite">
+              {matches.length === 0
+                ? "Sin columnas coincidentes"
+                : `Página ${currentPage + 1} de ${pageCount}`}
+            </span>
+            <div className="flex gap-2">
               <button
                 type="button"
-                aria-label={`Añadir ${header(column.columnIndex)}`}
-                onClick={() => add(column.columnIndex)}
+                aria-label="Página anterior"
+                disabled={currentPage === 0}
+                onClick={() => setPage(currentPage - 1)}
               >
-                Añadir {header(column.columnIndex)}
+                Anterior
+              </button>
+              <button
+                type="button"
+                aria-label="Página siguiente"
+                disabled={currentPage + 1 >= pageCount}
+                onClick={() => setPage(currentPage + 1)}
+              >
+                Siguiente
               </button>
             </div>
-          ))}
-        </div>
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <span aria-live="polite">
-            {matches.length === 0
-              ? "Sin columnas coincidentes"
-              : `Página ${currentPage + 1} de ${pageCount}`}
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              aria-label="Página anterior"
-              disabled={currentPage === 0}
-              onClick={() => setPage(currentPage - 1)}
-            >
-              Anterior
-            </button>
-            <button
-              type="button"
-              aria-label="Página siguiente"
-              disabled={currentPage + 1 >= pageCount}
-              onClick={() => setPage(currentPage + 1)}
-            >
-              Siguiente
-            </button>
           </div>
-        </div>
+        )}
         <label className="mt-3 flex items-start gap-2">
           <input
             type="checkbox"
