@@ -45,7 +45,8 @@ export type StructuredConfigurationErrorCode =
   | "invalid-action"
   | "invalid-grid"
   | "invalid-date-role"
-  | "duplicate-date-role";
+  | "duplicate-date-role"
+  | "group-classified-column";
 
 /** Typed configuration failure (D-009 fail-closed). */
 export class StructuredConfigurationError extends Error {
@@ -217,7 +218,15 @@ export type StructuredConfiguration = {
   readonly dateRoles: Readonly<Record<number, StructuredDateRole>>;
   /** Column indices whose effective Action is `review-required` (export blocked). */
   readonly columnsRequiringReview: readonly number[];
-  /** Structured export gate (false while any column requires review). */
+  /**
+   * D-025 C2.3 group-classification mark: column indices whose class came from
+   * a bulk group decision that has NOT been verified by the pending aggregated
+   * re-identification risk evaluation. A non-empty mark keeps the structured
+   * export gate closed even when no column requires review (a group approval
+   * never grants Safe/Confidential by itself).
+   */
+  readonly groupClassifiedIndices: readonly number[];
+  /** Structured export gate (false while any column requires review or a group decision is unverified). */
   readonly exportReady: boolean;
 };
 
@@ -514,10 +523,26 @@ function buildConfiguration(
   selectedPatientIdColumn: string | null,
   overrides: Readonly<Record<number, ColumnClass>>,
   dateRoles: Readonly<Record<number, StructuredDateRole>> = {},
-  actionOverrides: Readonly<Record<number, StructuredAction>> = {}
+  actionOverrides: Readonly<Record<number, StructuredAction>> = {},
+  groupClassifiedIndices: readonly number[] = []
 ): StructuredConfiguration {
   assertGrid(grid);
   const classifications = classifyGridColumns(grid);
+
+  const normalizedGroupIndices: number[] = [];
+  const seenGroupIndices = new Set<number>();
+  for (const rawIndex of groupClassifiedIndices) {
+    if (!Number.isInteger(rawIndex) || rawIndex < 0 || rawIndex >= classifications.length) {
+      throw new StructuredConfigurationError(
+        "unknown-column",
+        `Group classification references column index ${String(rawIndex)}, which does not exist in this structured job (${classifications.length} column(s)).`
+      );
+    }
+    if (seenGroupIndices.has(rawIndex)) continue;
+    seenGroupIndices.add(rawIndex);
+    normalizedGroupIndices.push(rawIndex);
+  }
+  normalizedGroupIndices.sort((left, right) => left - right);
 
   const normalizedOverrides: Record<number, ColumnClass> = {};
   for (const [rawKey, columnClass] of Object.entries(overrides)) {
@@ -615,7 +640,8 @@ function buildConfiguration(
     actionOverrides: Object.freeze({ ...normalizedActionOverrides }),
     dateRoles: Object.freeze({ ...normalizedDateRoles }),
     columnsRequiringReview: Object.freeze(columnsRequiringReview),
-    exportReady: columnsRequiringReview.length === 0,
+    groupClassifiedIndices: Object.freeze([...normalizedGroupIndices]),
+    exportReady: columnsRequiringReview.length === 0 && normalizedGroupIndices.length === 0,
   });
 }
 
@@ -664,6 +690,17 @@ export function overrideColumnClass(
       `Cannot override column index ${String(columnIndex)}: this structured job has ${configuration.columns.length} column(s).`
     );
   }
+  // D-025 C2.3: a group-approved column is only editable after its group is
+  // undone. A silent manual edit would invalidate the group snapshot without
+  // detection and could lower the aggregate-risk mark.
+  if (configuration.groupClassifiedIndices.includes(columnIndex)) {
+    const groupedColumn = configuration.columns[columnIndex];
+    const groupedLabel = groupedColumn.header === "" ? "(unnamed column)" : groupedColumn.header;
+    throw new StructuredConfigurationError(
+      "group-classified-column",
+      `La columna "${groupedLabel}" se clasificó como parte de un grupo; primero deshaz la clasificación del grupo y luego edita la columna.`
+    );
+  }
   // A class change may invalidate a stored Action choice (e.g. an explicit
   // quasi `pseudonymize` followed by an override to Sensitive): the stale
   // choice is dropped fail-closed back to the new class default rather than
@@ -707,7 +744,8 @@ export function overrideColumnClass(
       [columnIndex]: columnClass,
     },
     configuration.dateRoles,
-    nextActionOverrides
+    nextActionOverrides,
+    configuration.groupClassifiedIndices
   );
 }
 
@@ -733,6 +771,14 @@ export function setStructuredDateRole(
       `Cannot set the date role of column index ${String(columnIndex)}: this structured job has ${configuration.columns.length} column(s).`
     );
   }
+  if (configuration.groupClassifiedIndices.includes(columnIndex)) {
+    const groupedColumn = configuration.columns[columnIndex];
+    const groupedLabel = groupedColumn.header === "" ? "(unnamed column)" : groupedColumn.header;
+    throw new StructuredConfigurationError(
+      "group-classified-column",
+      `La columna "${groupedLabel}" se clasificó como parte de un grupo; primero deshaz la clasificación del grupo y luego edita la columna.`
+    );
+  }
   const nextDateRoles: Record<number, StructuredDateRole> = { ...configuration.dateRoles };
   if (role === "none") {
     delete nextDateRoles[columnIndex];
@@ -751,7 +797,8 @@ export function setStructuredDateRole(
             configuration.patientId.status === "resolved" &&
             configuration.patientId.columnIndex === columnIndex,
         })
-      : configuration.actionOverrides
+      : configuration.actionOverrides,
+    configuration.groupClassifiedIndices
   );
 }
 
@@ -815,7 +862,8 @@ export function selectPatientIdColumn(
     header,
     configuration.overrides,
     configuration.dateRoles,
-    nextActionOverrides
+    nextActionOverrides,
+    configuration.groupClassifiedIndices
   );
 }
 
@@ -845,6 +893,13 @@ export function overrideColumnAction(
     );
   }
   const column = configuration.columns[columnIndex];
+  if (configuration.groupClassifiedIndices.includes(columnIndex)) {
+    const groupedLabel = column.header === "" ? "(unnamed column)" : column.header;
+    throw new StructuredConfigurationError(
+      "group-classified-column",
+      `La columna "${groupedLabel}" se clasificó como parte de un grupo; primero deshaz la clasificación del grupo y luego edita la columna.`
+    );
+  }
   const isPatientIdColumn =
     configuration.patientId.status === "resolved" &&
     configuration.patientId.columnIndex === columnIndex;
@@ -878,7 +933,8 @@ export function overrideColumnAction(
     configuration.selectedPatientIdColumn,
     configuration.overrides,
     configuration.dateRoles,
-    nextActionOverrides
+    nextActionOverrides,
+    configuration.groupClassifiedIndices
   );
 }
 
@@ -1007,7 +1063,233 @@ export function applyStructuredBulkActions(
     configuration.selectedPatientIdColumn,
     configuration.overrides,
     configuration.dateRoles,
-    nextActionOverrides
+    nextActionOverrides,
+    configuration.groupClassifiedIndices
+  );
+}
+
+/**
+ * D-025 C2.3 explicit group class choice. Deliberately narrower than
+ * {@link ColumnClass}: a blind group decision can never declare a column an
+ * Identifier or leave it Unknown, and it never grants Safe/Confidential by
+ * itself (the aggregated re-identification risk is still pending).
+ */
+export type StructuredBulkClass = "sensitive" | "insensitive" | "quasi-identifier";
+
+/** The accepted group-class vocabulary, in display order. */
+export const STRUCTURED_BULK_CLASSES: readonly StructuredBulkClass[] = Object.freeze([
+  "sensitive",
+  "insensitive",
+  "quasi-identifier",
+]);
+
+/** One reversible group-classification decision (D-025 C2.3 undo payload). */
+export type StructuredBulkClassUndoEntry = {
+  readonly columnIndex: number;
+  readonly previousOverride: ColumnClass | null;
+  readonly previouslyGrouped: boolean;
+  readonly appliedClass: ColumnClass;
+};
+
+/**
+ * Conservative header signal for a column that must never join a blind group
+ * classification: dates, patient/identifier names, free text, contact paths.
+ * Token-bounded so ordinary measurement headers (`NAD_mcf1_derecha`) pass.
+ */
+const GROUP_CLASS_RISK_HEADER =
+  /(?:^|[^a-z0-9])(fecha|date|nacimiento|birth|visita|visit|paciente|patient|identificador|identifier|id|nombre|name|dni|nie|nif|direccion|address|nota|notas|observacion|observaciones|comentario|comentarios|texto|text|libre|free|email|correo|mail|telefono|phone|movil)(?:[^a-z0-9]|$)/i;
+
+/** Inferred sample types a blind group classification may safely cover. */
+const GROUP_CLASS_SAFE_TYPES: readonly ColumnSampleType[] = Object.freeze(["number", "boolean"]);
+
+function assertBulkClass(columnClass: ColumnClass): asserts columnClass is StructuredBulkClass {
+  if (!STRUCTURED_BULK_CLASSES.includes(columnClass as StructuredBulkClass)) {
+    throw new StructuredConfigurationError(
+      "invalid-class",
+      `"${String(columnClass)}" is not an accepted group class; a group decision may only apply ${STRUCTURED_BULK_CLASSES.join(
+        ", "
+      )}.`
+    );
+  }
+}
+
+/**
+ * Apply one explicit class to several unresolved columns in ONE immutable
+ * transition (D-025 C2.3 group classification). Only columns that are still
+ * Unknown, un-overridden, unlocked by a stronger authority, without a date
+ * role, and free of date/identifier/free-text header or inferred-type risk may
+ * join. Every member is validated BEFORE anything is rebuilt: one incompatible
+ * column refuses the whole group (never a partial application), and a group
+ * decision never claims that sensitive values are anonymous.
+ */
+export function applyStructuredBulkClasses(
+  configuration: StructuredConfiguration,
+  columnIndices: readonly number[],
+  columnClass: ColumnClass
+): StructuredConfiguration {
+  assertBulkClass(columnClass);
+  if (!Array.isArray(columnIndices) || columnIndices.length === 0) {
+    throw new StructuredConfigurationError(
+      "invalid-action",
+      "A group classification requires at least one selected column; nothing was applied."
+    );
+  }
+  const seen = new Set<number>();
+  for (const columnIndex of columnIndices) {
+    if (
+      !Number.isInteger(columnIndex) ||
+      columnIndex < 0 ||
+      columnIndex >= configuration.columns.length
+    ) {
+      throw new StructuredConfigurationError(
+        "unknown-column",
+        `Group classification references column index ${String(columnIndex)}, which does not exist in this structured job (${configuration.columns.length} column(s)).`
+      );
+    }
+    if (seen.has(columnIndex)) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column index ${columnIndex} was selected twice; a group classification is applied once per column.`
+      );
+    }
+    seen.add(columnIndex);
+    const column = configuration.columns[columnIndex];
+    const label = column.header === "" ? "(unnamed column)" : column.header;
+    if (column.effectiveClass !== "unknown" || column.overridden) {
+      throw new StructuredConfigurationError(
+        "invalid-class",
+        `Column "${label}" is no longer an unresolved Unknown (its class is "${column.effectiveClass}"); the whole group was refused instead of overriding a previous decision.`
+      );
+    }
+    if (column.actionLocked || column.dateRole !== "none") {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column "${label}" is locked by a stronger authority (patient-ID or date role); the whole group was refused instead of partially applied.`
+      );
+    }
+    if (GROUP_CLASS_RISK_HEADER.test(column.header)) {
+      throw new StructuredConfigurationError(
+        "invalid-class",
+        `Column "${label}" carries a date, identifier or free-text header signal and cannot join a blind group classification; review it individually.`
+      );
+    }
+    if (!GROUP_CLASS_SAFE_TYPES.includes(column.inferredType)) {
+      throw new StructuredConfigurationError(
+        "invalid-class",
+        `Column "${label}" has inferred type "${column.inferredType}", which is not a safe member of a blind group classification; review it individually.`
+      );
+    }
+  }
+
+  // Every member validated: build the new frozen configuration exactly once.
+  const nextOverrides: Record<number, ColumnClass> = { ...configuration.overrides };
+  for (const columnIndex of columnIndices) nextOverrides[columnIndex] = columnClass;
+  const nextGrouped = [
+    ...new Set([...configuration.groupClassifiedIndices, ...columnIndices]),
+  ].sort((left, right) => left - right);
+  return buildConfiguration(
+    configuration.grid,
+    configuration.selectedPatientIdColumn,
+    nextOverrides,
+    configuration.dateRoles,
+    configuration.actionOverrides,
+    nextGrouped
+  );
+}
+
+/**
+ * Revert exactly one prior group classification in ONE canonical rebuild
+ * (D-025 C2.3 undo). The caller supplies the prior snapshot of each member.
+ * All entries are validated first: a member without the group mark, with a
+ * snapshot combination no real group application can produce, that is locked,
+ * or whose class diverged from the recorded `appliedClass` (any later manual
+ * edit), refuses the whole undo instead of overwriting it. Restoring an empty group mark
+ * leaves the gate back on the ordinary review matrix; no risk approval is
+ * invented.
+ */
+export function undoStructuredBulkClasses(
+  configuration: StructuredConfiguration,
+  changes: readonly StructuredBulkClassUndoEntry[]
+): StructuredConfiguration {
+  if (!Array.isArray(changes) || changes.length === 0) {
+    throw new StructuredConfigurationError(
+      "invalid-action",
+      "Undoing a group classification requires at least one prior decision; nothing was reverted."
+    );
+  }
+  const seen = new Set<number>();
+  for (const change of changes) {
+    const columnIndex = change.columnIndex;
+    if (
+      !Number.isInteger(columnIndex) ||
+      columnIndex < 0 ||
+      columnIndex >= configuration.columns.length
+    ) {
+      throw new StructuredConfigurationError(
+        "unknown-column",
+        `Undo references column index ${String(columnIndex)}, which does not exist in this structured job (${configuration.columns.length} column(s)).`
+      );
+    }
+    if (seen.has(columnIndex)) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column index ${columnIndex} appears twice in the undo list; each group decision is reverted once.`
+      );
+    }
+    seen.add(columnIndex);
+    assertBulkClass(change.appliedClass);
+    if (change.previousOverride !== null) assertClass(change.previousOverride);
+    const column = configuration.columns[columnIndex];
+    const label = column.header === "" ? "(unnamed column)" : column.header;
+    if (!configuration.groupClassifiedIndices.includes(columnIndex)) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column "${label}" carries no group classification mark; an undo cannot unmark an individual decision.`
+      );
+    }
+    if (change.previousOverride !== null || change.previouslyGrouped) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `The undo snapshot for column "${label}" is not one a group classification can produce (previous override "${String(
+          change.previousOverride
+        )}", previously grouped ${String(change.previouslyGrouped)}); the whole undo was refused instead of inventing a prior decision.`
+      );
+    }
+    if (column.actionLocked || column.dateRole !== "none") {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        `Column "${label}" is locked by a stronger authority; the undo was refused instead of touching a locked column.`
+      );
+    }
+    if (
+      column.effectiveClass !== change.appliedClass ||
+      configuration.overrides[columnIndex] !== change.appliedClass
+    ) {
+      throw new StructuredConfigurationError(
+        "invalid-class",
+        `Column "${label}" no longer carries the group classification "${change.appliedClass}"; the undo was refused instead of overwriting a later manual change.`
+      );
+    }
+  }
+
+  const nextOverrides: Record<number, ColumnClass> = { ...configuration.overrides };
+  const nextGrouped = new Set<number>(configuration.groupClassifiedIndices);
+  for (const change of changes) {
+    if (change.previousOverride === null) {
+      delete nextOverrides[change.columnIndex];
+    } else {
+      nextOverrides[change.columnIndex] = change.previousOverride;
+    }
+    if (change.previouslyGrouped) nextGrouped.add(change.columnIndex);
+    else nextGrouped.delete(change.columnIndex);
+  }
+  return buildConfiguration(
+    configuration.grid,
+    configuration.selectedPatientIdColumn,
+    nextOverrides,
+    configuration.dateRoles,
+    configuration.actionOverrides,
+    [...nextGrouped]
   );
 }
 

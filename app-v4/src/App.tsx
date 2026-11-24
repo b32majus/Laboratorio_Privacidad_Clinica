@@ -1132,6 +1132,8 @@ export function App() {
               onOverrideClass={session.overrideStructuredColumn}
               onOverrideAction={session.overrideStructuredColumnAction}
               onApplyBulkActions={session.applyStructuredBulkActions}
+              onApplyBulkClasses={session.applyStructuredGroupClasses}
+              onUndoBulkClasses={session.undoStructuredGroupClasses}
               onSelectPatientId={session.selectStructuredPatientId}
               onSetDateRole={session.setStructuredColumnDateRole}
               exportReadiness={

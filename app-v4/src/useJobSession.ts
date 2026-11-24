@@ -52,13 +52,16 @@ import type { ProcessingContext } from "./engine/types";
 import { classifyProcessingFailure } from "./processing-outcome";
 import {
   applyStructuredBulkActions as applyStructuredBulkActionsConfig,
+  applyStructuredBulkClasses as applyStructuredBulkClassesConfig,
   createStructuredConfiguration,
   overrideColumnAction as overrideColumnActionConfig,
   overrideColumnClass,
   selectPatientIdColumn,
   setStructuredDateRole as setStructuredDateRoleConfig,
+  undoStructuredBulkClasses as undoStructuredBulkClassesConfig,
   type StructuredAction,
   type StructuredBulkAction,
+  type StructuredBulkClassUndoEntry,
   type StructuredConfiguration,
   type StructuredDateRole,
 } from "./structured/configuration";
@@ -1601,6 +1604,38 @@ export function useJobSession() {
   );
 
   /**
+   * D-025 C2.3 explicit group classification: read the CURRENT canonical
+   * configuration once through the ref and rebuild it through the canonical
+   * all-or-nothing group transition (ONE atomic write, never a per-column
+   * loop). The group mark keeps the structured export gate closed until the
+   * pending aggregated risk evaluation exists; the UI has no bypass.
+   */
+  const applyStructuredGroupClasses = useCallback(
+    (columnIndices: readonly number[], columnClass: ColumnClass) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyStructuredConfiguration(
+        applyStructuredBulkClassesConfig(current.configuration, columnIndices, columnClass)
+      );
+    },
+    [applyStructuredConfiguration]
+  );
+
+  /**
+   * D-025 C2.3 undo of exactly one group snapshot (ONE canonical rebuild).
+   * A stale snapshot is refused by the domain instead of overwriting later
+   * manual decisions.
+   */
+  const undoStructuredGroupClasses = useCallback(
+    (entries: readonly StructuredBulkClassUndoEntry[]) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyStructuredConfiguration(undoStructuredBulkClassesConfig(current.configuration, entries));
+    },
+    [applyStructuredConfiguration]
+  );
+
+  /**
    * Set (or clear) one column's explicit date role (HARDEN-01 WU-A). Orthogonal
    * to the classification; it is the only thing that can activate T19.
    */
@@ -1719,6 +1754,8 @@ export function useJobSession() {
     overrideStructuredColumn,
     overrideStructuredColumnAction,
     applyStructuredBulkActions,
+    applyStructuredGroupClasses,
+    undoStructuredGroupClasses,
     selectStructuredPatientId,
     setStructuredStudyIdPrefix,
     setStructuredAddVisitNumber,

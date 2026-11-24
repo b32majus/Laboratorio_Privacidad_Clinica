@@ -52,6 +52,7 @@ import {
   type ColumnClass,
   type StructuredAction,
   type StructuredBulkAction,
+  type StructuredBulkClassUndoEntry,
   type StructuredColumnState,
   type StructuredConfiguration,
   type StructuredDateRole,
@@ -186,6 +187,16 @@ export type StructuredConfigureWorkspaceProps = {
     columnIndices: readonly number[],
     action: StructuredBulkAction
   ) => void;
+  /**
+   * D-025 C2.3 grouped pending review (exception-first surface only): ONE
+   * atomic group-class application and ONE atomic undo of its snapshot. The
+   * narrow 32-column C2 surface never receives them.
+   */
+  readonly onApplyBulkClasses?: (
+    columnIndices: readonly number[],
+    columnClass: ColumnClass
+  ) => void;
+  readonly onUndoBulkClasses?: (entries: readonly StructuredBulkClassUndoEntry[]) => void;
   /** Set the single patient-ID authority to a header (or clear with `null`). */
   readonly onSelectPatientId: (header: string | null) => void;
   /**
@@ -245,6 +256,8 @@ export function StructuredConfigureWorkspace(
     onOverrideClass,
     onOverrideAction,
     onApplyBulkActions,
+    onApplyBulkClasses,
+    onUndoBulkClasses,
     onSelectPatientId,
     onSetDateRole,
     exportReadiness = null,
@@ -328,6 +341,8 @@ export function StructuredConfigureWorkspace(
           onOverrideAction={onOverrideAction}
           onSetDateRole={onSetDateRole}
           onApplyBulkActions={onApplyBulkActions}
+          onApplyBulkClasses={onApplyBulkClasses}
+          onUndoBulkClasses={onUndoBulkClasses}
           exportReadiness={exportReadiness}
         />
       ) : (

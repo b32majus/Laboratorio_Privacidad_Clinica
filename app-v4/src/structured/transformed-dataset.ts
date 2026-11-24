@@ -201,6 +201,16 @@ export function structuredBlockReasons(
     reasons.push(`Structured export is blocked while ${unknown.length} columns require review.`);
   }
 
+  // D-025 C2.3: an explicit group classification is never a Safe/Confidential
+  // approval by itself. The aggregated re-identification risk of classifying
+  // columns by group is still pending, so the gate stays closed even when no
+  // column requires review. Value-free: names no cell content.
+  if (configuration !== undefined && configuration.groupClassifiedIndices.length > 0) {
+    reasons.push(
+      "La exportación estructurada está bloqueada: hay columnas clasificadas por grupos pendientes de evaluar el riesgo agregado de reidentificación; la salida permanece bloqueada."
+    );
+  }
+
   for (const column of unsupported) {
     if (column.disposition.kind !== "unsupported") continue;
     if (column.disposition.reason === "generalize-without-operator") {

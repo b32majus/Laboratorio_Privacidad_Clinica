@@ -33,10 +33,12 @@ import {
   type ColumnClass,
   type StructuredAction,
   type StructuredBulkAction,
+  type StructuredBulkClassUndoEntry,
   type StructuredColumnState,
   type StructuredConfiguration,
   type StructuredDateRole,
 } from "./configuration";
+import { StructuredGroupReview } from "./StructuredGroupReview.c23";
 import { localizeStructuredBlockReason, localizeStructuredEvidence } from "./reason-labels";
 
 /** Columns shown per table page (approved C2.2 contract). */
@@ -148,6 +150,16 @@ export type StructuredExceptionWorkspaceProps = {
     columnIndices: readonly number[],
     action: StructuredBulkAction
   ) => void;
+  /**
+   * D-025 C2.3 grouped pending review: ONE atomic group-class application and
+   * ONE atomic undo of its snapshot. When absent the C2.3 panel is not
+   * rendered (the approved C2.2 surface stays unchanged).
+   */
+  readonly onApplyBulkClasses?: (
+    columnIndices: readonly number[],
+    columnClass: ColumnClass
+  ) => void;
+  readonly onUndoBulkClasses?: (entries: readonly StructuredBulkClassUndoEntry[]) => void;
 };
 
 export function StructuredExceptionWorkspace(
@@ -161,6 +173,8 @@ export function StructuredExceptionWorkspace(
     onOverrideAction,
     onSetDateRole,
     onApplyBulkActions,
+    onApplyBulkClasses,
+    onUndoBulkClasses,
   } = props;
 
   const columns = configuration.columns;
@@ -572,6 +586,14 @@ export function StructuredExceptionWorkspace(
         )}
       </div>
 
+      {onApplyBulkClasses !== undefined && (
+        <StructuredGroupReview
+          configuration={configuration}
+          onApplyBulkClasses={onApplyBulkClasses}
+          onUndoBulkClasses={onUndoBulkClasses}
+        />
+      )}
+
       <section
         aria-labelledby="sx-c22-plan-heading"
         className="sx-c22-plan mt-3 rounded border border-primary bg-surface-light px-3 py-2"
@@ -609,8 +631,8 @@ export function StructuredExceptionWorkspace(
           </div>
         </dl>
         <p className="sx-c22-plan-note mt-1 text-xs text-neutral-700">
-          «Sin tratamiento» no equivale a «conservar de forma segura». Las columnas desconocidas
-          siguen pendientes y nunca se convierten en «conservar» desde esta pantalla.
+          «Sin tratamiento» no equivale a un tratamiento seguro. Las columnas desconocidas siguen
+          pendientes y nunca pasan a formar parte de la salida desde esta pantalla.
         </p>
         {reasons.length > 0 ? (
           <ul
@@ -744,6 +766,9 @@ function ExceptionInspector(props: {
   const { configuration, column, isPatientId, onOverrideClass, onOverrideAction, onSetDateRole } =
     props;
   const name = columnName(column);
+  // D-025 C2.3: a group-approved column is read-only here until its group is
+  // undone, mirroring the canonical guard in `configuration.ts`.
+  const isGroupClassified = configuration.groupClassifiedIndices.includes(column.columnIndex);
   const classSelectId = `sx-c22-class-${column.columnIndex}`;
   const actionSelectId = `sx-c22-action-${column.columnIndex}`;
   const dateRoleSelectId = `sx-c22-date-role-${column.columnIndex}`;
@@ -776,11 +801,22 @@ function ExceptionInspector(props: {
         )}
       </dl>
 
+      {isGroupClassified && (
+        <p
+          role="status"
+          className="mt-3 rounded border border-primary bg-white p-2 text-sm text-neutral-800"
+        >
+          Esta columna fue clasificada como parte de un grupo. Deshaz primero la decisión del grupo
+          para modificarla.
+        </p>
+      )}
+
       <label htmlFor={classSelectId} className="mt-3 block text-sm font-semibold text-neutral-800">
         Clasificación del revisor para {name}
       </label>
       <select
         id={classSelectId}
+        disabled={isGroupClassified}
         value={column.effectiveClass}
         onChange={(event) => onOverrideClass(column.columnIndex, event.target.value as ColumnClass)}
         className={`mt-1 w-full rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
@@ -810,6 +846,7 @@ function ExceptionInspector(props: {
           </label>
           <select
             id={dateRoleSelectId}
+            disabled={isGroupClassified}
             value={column.dateRole}
             onChange={(event) =>
               onSetDateRole(column.columnIndex, event.target.value as StructuredDateRole)
@@ -837,6 +874,7 @@ function ExceptionInspector(props: {
             </label>
             <select
               id={actionSelectId}
+              disabled={isGroupClassified}
               value={column.effectiveAction}
               onChange={(event) =>
                 onOverrideAction(column.columnIndex, event.target.value as StructuredAction)
