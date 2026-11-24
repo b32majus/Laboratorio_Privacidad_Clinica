@@ -3169,9 +3169,11 @@
   border-color: var(--sx-line-strong);
   font-family: var(--sx-sans);
 }
-/* Native checkboxes retain keyboard/focus semantics; only their selected
-   color follows the existing C2.2 palette (table and Visita_Num alike). */
+/* Tailwind Forms uses appearance:none + currentColor for checked/indeterminate
+   boxes, so accent-color alone leaves them blue. Preserve native input events
+   and the existing check/dash icons; set their actual paint color instead. */
 .sophilux-shell .sx-structured-task .sx-c22-workspace input[type="checkbox"] {
+  color: var(--sx-rose-deep);
   accent-color: var(--sx-rose-deep);
 }
 .sophilux-shell .sx-structured-task .sx-c22-table-region {
