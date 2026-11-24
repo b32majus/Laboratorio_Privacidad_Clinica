@@ -4081,3 +4081,12 @@
   .sophilux-shell .sx-structured-task .sx-d026-search-tools { flex-wrap: wrap; }
   .sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search { flex-basis: 100%; }
 }
+
+.sophilux-shell .sx-structured-task .sx-d026-field {
+  width: 100%; min-width: 0; background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong); border-radius: 8px;
+  padding: 8px 10px; color: var(--sx-ink); font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-field:focus-visible {
+  outline: 2px solid var(--sx-rose-deep); outline-offset: 2px;
+}

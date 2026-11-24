@@ -41,7 +41,12 @@ function treatmentOptions(
       return ["pseudonymize", "remove"];
     case "birth-date":
     case "care-date":
-      return column.dateRole === "none" ? ["date-policy"] : [];
+      return column.dateRole === "none" &&
+        !Object.values(configuration.dateRoles).includes(
+          category === "birth-date" ? "birth" : "visit"
+        )
+        ? ["date-policy"]
+        : [];
     case "free-text":
       return column.inferredType === "text" && column.allowedActions.includes("process-as-text")
         ? ["process-as-text"]
@@ -76,6 +81,23 @@ export function availableExceptionTreatments(
   index: number
 ): readonly ExceptionTreatment[] {
   return deriveAvailable(configuration, index);
+}
+
+/** One inventory pass for rendering all choices, rather than rescanning each column. */
+export function exceptionTreatmentOptions(
+  configuration: StructuredConfiguration
+): readonly (readonly ExceptionTreatment[])[] {
+  const inventory = deriveExceptionInventory(configuration);
+  return Object.freeze(
+    configuration.columns.map((column, index) => {
+      const record = inventory.columns[index];
+      return Object.freeze(
+        inventory.coverage.complete && record?.columnIndex === column.columnIndex
+          ? [...treatmentOptions(configuration, index, record.category)]
+          : []
+      );
+    })
+  );
 }
 
 /** Apply exactly one advertised treatment through existing V4 authorities. */

@@ -67,6 +67,10 @@ import {
 } from "./structured/configuration";
 import type { ColumnClass } from "./structured/classification";
 import {
+  applyExceptionTreatment,
+  type ExceptionTreatment,
+} from "./structured/exception-treatment.d026";
+import {
   createEmptyFreeTextState,
   enumerateFreeTextCells,
   isFreeTextCellSetCurrent,
@@ -1511,6 +1515,19 @@ export function useJobSession() {
     [applyStructuredConfiguration]
   );
 
+  const chooseStructuredExceptionTreatment = useCallback(
+    (columnIndex: number, treatment: ExceptionTreatment) => {
+      const current = structuredRef.current;
+      const job = stateRef.current.job;
+      if (current === null || job === null || job.kind !== "structured" || current.jobId !== job.id)
+        return;
+      applyStructuredConfiguration(
+        applyExceptionTreatment(current.configuration, columnIndex, treatment)
+      );
+    },
+    [applyStructuredConfiguration]
+  );
+
   /**
    * Set (or clear with `null`) the single structured patient-ID column
    * authority. REC-04 WU-B heritage rule: acquiring the authority for the
@@ -1753,6 +1770,7 @@ export function useJobSession() {
     installStructuredGrid,
     overrideStructuredColumn,
     overrideStructuredColumnAction,
+    chooseStructuredExceptionTreatment,
     applyStructuredBulkActions,
     applyStructuredGroupClasses,
     undoStructuredGroupClasses,

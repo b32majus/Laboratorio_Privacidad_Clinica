@@ -6,8 +6,15 @@ import {
   type ExceptionProposal,
 } from "./exception-inventory.d026";
 import type { StructuredConfiguration } from "./configuration";
+import { exceptionTreatmentOptions, type ExceptionTreatment } from "./exception-treatment.d026";
 
 const PAGE_SIZE = 50;
+const TREATMENT_LABELS: Readonly<Record<ExceptionTreatment, string>> = {
+  remove: "Eliminar",
+  pseudonymize: "Seudonimizar",
+  "date-policy": "Aplicar política de fechas",
+  "process-as-text": "Revisar texto libre",
+};
 
 const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
   "patient-id": "Identificador de paciente",
@@ -51,6 +58,7 @@ const REVIEW_REASON_LABELS: Readonly<Record<string, string>> = {
 
 type Props = {
   readonly configuration: StructuredConfiguration;
+  readonly onTreatment?: (index: number, treatment: ExceptionTreatment) => void;
   readonly identityPanel?: ReactElement;
   readonly configurationSummary?: ReactElement;
   readonly advancedPanel?: ReactElement;
@@ -58,11 +66,17 @@ type Props = {
 
 export function StructuredClinicalExceptions({
   configuration,
+  onTreatment,
   identityPanel,
   configurationSummary,
   advancedPanel,
 }: Props): ReactElement {
   const inventory = useMemo(() => deriveExceptionInventory(configuration), [configuration]);
+  const treatments = useMemo(
+    () => (onTreatment ? exceptionTreatmentOptions(configuration) : []),
+    [configuration, onTreatment]
+  );
+  const [treatmentError, setTreatmentError] = useState(false);
   const [manual, setManual] = useState<ReadonlySet<number>>(() => new Set());
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(0);
@@ -74,11 +88,14 @@ export function StructuredClinicalExceptions({
   // selection from a different configuration into the new one.
   if (previousConfiguration !== configuration) {
     setPreviousConfiguration(configuration);
-    setManual(new Set());
     setAcknowledged(false);
-    setQuery("");
-    setShowAll(false);
-    setPage(0);
+    setTreatmentError(false);
+    if (previousConfiguration.grid !== configuration.grid) {
+      setManual(new Set());
+      setQuery("");
+      setShowAll(false);
+      setPage(0);
+    }
   }
 
   const manualColumns = inventory.columns.filter((column) => manual.has(column.columnIndex));
@@ -112,6 +129,16 @@ export function StructuredClinicalExceptions({
   };
   const header = (index: number): string =>
     configuration.grid.headers[index] || "(columna sin nombre)";
+  const selectedTreatment = (index: number): ExceptionTreatment | null => {
+    const current = configuration.columns[index];
+    if (current.actionLocked && current.effectiveAction === "date-policy") return "date-policy";
+    if (current.overridden || current.actionSource === "explicit") {
+      return treatments[index]?.includes(current.effectiveAction as ExceptionTreatment)
+        ? (current.effectiveAction as ExceptionTreatment)
+        : null;
+    }
+    return null;
+  };
   const proposalSummary = [...detections, ...manualColumns];
   const freeTextReviewCount = detections.filter((column) => column.category === "free-text").length;
 
@@ -142,8 +169,8 @@ export function StructuredClinicalExceptions({
                 <p className="sx-d026-eyebrow">2 · Campos detectados</p>
                 <h2>Revisa solo lo que necesita atención</h2>
                 <p className="sx-d026-hint">
-                  Los identificadores del paciente se configuran arriba. Estos son los tratamientos
-                  propuestos, pendientes de aplicación.
+                  Los identificadores del paciente se configuran arriba. Elige los tratamientos
+                  disponibles; las alternativas aún no implementadas requieren revisión.
                 </p>
               </div>
             </div>
@@ -151,6 +178,11 @@ export function StructuredClinicalExceptions({
               <p role="status">
                 Cobertura incompleta: no se han podido revisar todas las celdas; las columnas no
                 verificadas requieren revisión.
+              </p>
+            )}
+            {treatmentError && (
+              <p role="alert">
+                No se pudo aplicar el tratamiento. Revisa la configuración de la columna.
               </p>
             )}
             {detections.map((column) => (
@@ -168,7 +200,41 @@ export function StructuredClinicalExceptions({
                   )}
                 </div>
                 <div className="sx-d026-signal-controls">
-                  <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
+                  {configuration.columns[column.columnIndex].effectiveAction === "study-id" ? (
+                    <span className="sx-d026-proposal">
+                      ID_ESTUDIO · identificación seleccionada
+                    </span>
+                  ) : onTreatment && treatments[column.columnIndex]?.length > 0 ? (
+                    <select
+                      className="sx-d026-field"
+                      aria-label={`Tratamiento ${header(column.columnIndex)}`}
+                      value={selectedTreatment(column.columnIndex) ?? ""}
+                      onChange={(event) => {
+                        const choice = event.target.value as ExceptionTreatment;
+                        if (!treatments[column.columnIndex]?.includes(choice)) return;
+                        setAcknowledged(false);
+                        setTreatmentError(false);
+                        try {
+                          onTreatment(column.columnIndex, choice);
+                        } catch {
+                          setTreatmentError(true);
+                        }
+                      }}
+                    >
+                      <option value="" disabled>
+                        {PROPOSAL_LABELS[column.proposal]}
+                      </option>
+                      {treatments[column.columnIndex].map((treatment) => (
+                        <option key={treatment} value={treatment}>
+                          {TREATMENT_LABELS[treatment]}
+                        </option>
+                      ))}
+                    </select>
+                  ) : selectedTreatment(column.columnIndex) === "date-policy" ? (
+                    <span className="sx-d026-proposal">Política de fechas seleccionada</span>
+                  ) : (
+                    <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
+                  )}
                 </div>
               </div>
             ))}
@@ -293,12 +359,20 @@ export function StructuredClinicalExceptions({
           <section className="sx-d026-card">
             <p className="sx-d026-eyebrow">Vista previa</p>
             <h3>Tu archivo protegido</h3>
-            <p className="sx-d026-hint">Propuestas, no transformaciones aplicadas</p>
+            <p className="sx-d026-hint">
+              Tratamientos elegidos y propuestas pendientes. No es una salida autorizada.
+            </p>
             <ul className="sx-d026-proposal-list">
               {proposalSummary.map((column) => (
                 <li key={column.columnIndex}>
                   <span>{header(column.columnIndex)}</span>
-                  <strong>{PROPOSAL_LABELS[column.proposal]}</strong>
+                  <strong>
+                    {configuration.columns[column.columnIndex].effectiveAction === "study-id"
+                      ? "ID_ESTUDIO"
+                      : selectedTreatment(column.columnIndex)
+                        ? TREATMENT_LABELS[selectedTreatment(column.columnIndex)!]
+                        : PROPOSAL_LABELS[column.proposal]}
+                  </strong>
                 </li>
               ))}
             </ul>

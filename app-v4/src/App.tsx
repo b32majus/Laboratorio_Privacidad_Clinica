@@ -1132,6 +1132,7 @@ export function App() {
               onSelectHeaderRow={handleSelectStructuredHeaderRow}
               onOverrideClass={session.overrideStructuredColumn}
               onOverrideAction={session.overrideStructuredColumnAction}
+              onExceptionTreatment={session.chooseStructuredExceptionTreatment}
               onApplyBulkActions={session.applyStructuredBulkActions}
               onApplyBulkClasses={session.applyStructuredGroupClasses}
               onUndoBulkClasses={session.undoStructuredGroupClasses}
