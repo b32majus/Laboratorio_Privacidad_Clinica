@@ -6,6 +6,8 @@ import {
   type ExceptionProposal,
 } from "./exception-inventory.d026";
 import type { StructuredConfiguration } from "./configuration";
+import type { PrivacyPolicyId } from "../domain/job";
+import { resolveStructuredDateAgePolicy } from "./date-age-policy";
 import { exceptionTreatmentOptions, type ExceptionTreatment } from "./exception-treatment.d026";
 
 const PAGE_SIZE = 50;
@@ -63,6 +65,7 @@ const REVIEW_REASON_LABELS: Readonly<Record<string, string>> = {
 
 type Props = {
   readonly configuration: StructuredConfiguration;
+  readonly policyId?: PrivacyPolicyId;
   readonly onTreatment?: (index: number, treatment: ExceptionTreatment) => void;
   readonly identityPanel?: ReactElement;
   readonly configurationSummary?: ReactElement;
@@ -71,6 +74,7 @@ type Props = {
 
 export function StructuredClinicalExceptions({
   configuration,
+  policyId,
   onTreatment,
   identityPanel,
   configurationSummary,
@@ -148,6 +152,27 @@ export function StructuredClinicalExceptions({
         : null;
     }
     return null;
+  };
+  const treatmentLabel = (
+    treatment: ExceptionTreatment,
+    category: ExceptionCategory,
+    index: number
+  ): string => {
+    if (treatment !== "date-policy" || policyId === undefined) return TREATMENT_LABELS[treatment];
+    const assigned = configuration.columns[index].dateRole;
+    const role =
+      assigned === "birth" || (assigned === "none" && category === "birth-date")
+        ? "birth-date"
+        : "visit-date";
+    const action = resolveStructuredDateAgePolicy(policyId).actions[role];
+    switch (action.kind) {
+      case "generalize-month":
+        return "Conservar mes y año";
+      case "shift-per-patient":
+        return "Desplazar fechas por paciente";
+      case "age-band":
+        return "Convertir en intervalo de edad en la visita";
+    }
   };
   const proposalSummary = [...detections, ...manualColumns];
   const freeTextReviewCount = detections.filter((column) => column.category === "free-text").length;
@@ -236,12 +261,14 @@ export function StructuredClinicalExceptions({
                       </option>
                       {treatments[column.columnIndex].map((treatment) => (
                         <option key={treatment} value={treatment}>
-                          {TREATMENT_LABELS[treatment]}
+                          {treatmentLabel(treatment, column.category, column.columnIndex)}
                         </option>
                       ))}
                     </select>
                   ) : selectedTreatment(column.columnIndex) === "date-policy" ? (
-                    <span className="sx-d026-proposal">Política de fechas seleccionada</span>
+                    <span className="sx-d026-proposal">
+                      {treatmentLabel("date-policy", column.category, column.columnIndex)}
+                    </span>
                   ) : (
                     <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
                   )}
@@ -380,7 +407,11 @@ export function StructuredClinicalExceptions({
                     {configuration.columns[column.columnIndex].effectiveAction === "study-id"
                       ? "ID_ESTUDIO"
                       : selectedTreatment(column.columnIndex)
-                        ? TREATMENT_LABELS[selectedTreatment(column.columnIndex)!]
+                        ? treatmentLabel(
+                            selectedTreatment(column.columnIndex)!,
+                            column.category,
+                            column.columnIndex
+                          )
                         : PROPOSAL_LABELS[column.proposal]}
                   </strong>
                 </li>

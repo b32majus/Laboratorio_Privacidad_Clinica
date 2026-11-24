@@ -38,7 +38,17 @@ function treatmentOptions(
   category: ExceptionCategory
 ): readonly ExceptionTreatment[] {
   const column = configuration.columns[index];
-  if (configuration.groupClassifiedIndices.includes(index) || column.actionLocked) return [];
+  if (configuration.groupClassifiedIndices.includes(index) || column.effectiveAction === "study-id")
+    return [];
+  if (category === "birth-date" || category === "care-date") {
+    if (column.dateRole !== "none") return ["date-policy", "remove"];
+    const role = category === "birth-date" ? "birth" : "visit";
+    const assignedElsewhere = Object.entries(configuration.dateRoles).some(
+      ([key, value]) => Number(key) !== index && value === role
+    );
+    return assignedElsewhere ? ["remove"] : ["date-policy", "remove"];
+  }
+  if (column.actionLocked) return [];
   switch (category) {
     case "patient-id":
       if (
@@ -56,14 +66,6 @@ function treatmentOptions(
     case "center":
     case "locality":
       return ["pseudonymize", "remove"];
-    case "birth-date":
-    case "care-date":
-      return column.dateRole === "none" &&
-        !Object.values(configuration.dateRoles).includes(
-          category === "birth-date" ? "birth" : "visit"
-        )
-        ? ["date-policy"]
-        : [];
     case "age":
       return ["age-band-5", "age-band-10", "age-band-15", "age-band-20", "remove"];
     case "free-text":
@@ -135,6 +137,14 @@ export function applyExceptionTreatment(
   const category = deriveExceptionInventory(configuration).columns[index].category;
   switch (treatment) {
     case "remove":
+      if (category === "birth-date" || category === "care-date") {
+        const cleared = setStructuredDateRole(configuration, index, "none");
+        return overrideColumnAction(
+          overrideColumnClass(cleared, index, "quasi-identifier"),
+          index,
+          "remove"
+        );
+      }
       return category === "age" ||
         category === "professional" ||
         category === "center" ||
@@ -164,6 +174,7 @@ export function applyExceptionTreatment(
         "reuse-study-id"
       );
     case "date-policy":
+      if (configuration.columns[index].dateRole !== "none") return configuration;
       return setStructuredDateRole(
         configuration,
         index,

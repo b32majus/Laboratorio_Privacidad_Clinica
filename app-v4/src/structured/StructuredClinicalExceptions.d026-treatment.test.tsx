@@ -8,6 +8,43 @@ import { StructuredClinicalExceptions } from "./StructuredClinicalExceptions.d02
 
 afterEach(cleanup);
 describe("D026 productive treatment selector", () => {
+  it("shows the actual date operator and lets the reviewer remove or restore it", () => {
+    function Harness() {
+      const [configuration, setConfiguration] = useState(() =>
+        createStructuredConfiguration({
+          headers: ["Fecha_Visita", "Fecha_Nacimiento"],
+          rows: [["2026-01-12", "1980-03-14"]],
+        })
+      );
+      return (
+        <StructuredClinicalExceptions
+          configuration={configuration}
+          policyId="standard"
+          onTreatment={(index, treatment) =>
+            setConfiguration((c) => applyExceptionTreatment(c, index, treatment))
+          }
+        />
+      );
+    }
+    render(<Harness />);
+    const select = () => screen.getByRole("combobox", { name: "Tratamiento Fecha_Visita" });
+    expect(
+      within(select()).getByRole("option", { name: "Conservar mes y año" })
+    ).toBeInTheDocument();
+    fireEvent.change(select(), { target: { value: "date-policy" } });
+    expect(select()).toHaveValue("date-policy");
+    fireEvent.change(select(), { target: { value: "remove" } });
+    expect(select()).toHaveValue("remove");
+    fireEvent.change(select(), { target: { value: "date-policy" } });
+    expect(select()).toHaveValue("date-policy");
+    expect(
+      within(screen.getByRole("complementary", { name: "Vista previa y comprobación" })).getByText(
+        "Conservar mes y año",
+        { exact: true }
+      )
+    ).toBeInTheDocument();
+  });
+
   it("applies a canonical choice, updates the preview and invalidates acknowledgement", () => {
     function Harness() {
       const [configuration, setConfiguration] = useState(() =>

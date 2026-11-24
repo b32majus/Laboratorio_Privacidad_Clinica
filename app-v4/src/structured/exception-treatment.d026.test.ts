@@ -62,7 +62,7 @@ describe("D026 B2.2a: canonical productive treatments", () => {
     expect(availableExceptionTreatments(c, 4)).toEqual(["pseudonymize", "remove"]);
     expect(availableExceptionTreatments(c, 5)).toEqual(["pseudonymize", "remove"]);
     expect(availableExceptionTreatments(c, 6)).toEqual(["pseudonymize", "remove"]);
-    expect(availableExceptionTreatments(c, 8)).toEqual(["date-policy"]);
+    expect(availableExceptionTreatments(c, 8)).toEqual(["date-policy", "remove"]);
     expect(availableExceptionTreatments(c, 9)).toEqual(["process-as-text"]);
     expect(availableExceptionTreatments(c, 10)).toEqual([]);
     expect(availableExceptionTreatments(c, 7)).toEqual([

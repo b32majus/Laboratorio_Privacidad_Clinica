@@ -1124,6 +1124,7 @@ export function App() {
             <StructuredConfigureWorkspace
               key={job.id}
               clinicalExceptions
+              policyId={job.policyId}
               configuration={structuredConfiguration}
               errorMessage={structuredError}
               sheetNames={structuredSheet?.jobId === job.id ? structuredSheet.sheetNames : null}

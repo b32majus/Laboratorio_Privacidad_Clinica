@@ -67,6 +67,7 @@ import type { ProposedAction } from "./classification";
 import { StructuredExceptionWorkspace } from "./StructuredExceptionWorkspace";
 import { StructuredClinicalExceptions } from "./StructuredClinicalExceptions.d026";
 import type { ExceptionTreatment } from "./exception-treatment.d026";
+import type { PrivacyPolicyId } from "../domain/job";
 
 const focusRing =
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
@@ -155,6 +156,7 @@ const WORKSPACE_INTRO =
 export type StructuredConfigureWorkspaceProps = {
   /** D-026 advisory exception-first presentation; false preserves the prior surface. */
   readonly clinicalExceptions?: boolean;
+  readonly policyId?: PrivacyPolicyId;
   readonly onExceptionTreatment?: (index: number, treatment: ExceptionTreatment) => void;
   /**
    * The frozen canonical configuration, or `null` while the structured source
@@ -274,6 +276,7 @@ export function StructuredConfigureWorkspace(
     exportReadiness = null,
     outputOptions = null,
     clinicalExceptions = false,
+    policyId,
     onExceptionTreatment,
   } = props;
 
@@ -344,6 +347,7 @@ export function StructuredConfigureWorkspace(
         <div className="mt-3">
           <StructuredClinicalExceptions
             configuration={configuration}
+            policyId={policyId}
             onTreatment={onExceptionTreatment}
             configurationSummary={
               <ConfigurationSummary
