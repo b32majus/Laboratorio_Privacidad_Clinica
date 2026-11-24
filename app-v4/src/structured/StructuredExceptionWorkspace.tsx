@@ -71,6 +71,7 @@ const ACTION_LABELS: Record<StructuredAction, string> = {
   keep: "Conservar",
   pseudonymize: "Seudonimizar",
   "pseudonymize-entity": "Seudonimizar",
+  "generalize-entity": "Generalizar",
   "process-as-text": "Revisar el texto de las celdas",
   "review-required": "Requiere revisión",
 };

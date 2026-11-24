@@ -45,6 +45,43 @@ describe("D026 productive treatment selector", () => {
     ).toBeInTheDocument();
   });
 
+  it("generalizes locations through the actual selector without implying anonymity", () => {
+    function Harness() {
+      const [configuration, setConfiguration] = useState(() =>
+        createStructuredConfiguration({
+          headers: ["Centro", "Ciudad"],
+          rows: [["Centro ficticio A", "Localidad ficticia A"]],
+        })
+      );
+      return (
+        <StructuredClinicalExceptions
+          configuration={configuration}
+          onTreatment={(index, treatment) =>
+            setConfiguration((c) => applyExceptionTreatment(c, index, treatment))
+          }
+        />
+      );
+    }
+    render(<Harness />);
+    const selector = () => screen.getByRole("combobox", { name: "Tratamiento Centro" });
+    const ack = screen.getByRole("checkbox", { name: /He revisado las detecciones/i });
+    expect(
+      within(selector()).getByRole("option", { name: "Generalizar categoría" })
+    ).toBeInTheDocument();
+    fireEvent.click(ack);
+    fireEvent.change(selector(), { target: { value: "generalize-entity" } });
+    expect(selector()).toHaveValue("generalize-entity");
+    expect(ack).not.toBeChecked();
+    expect(
+      within(screen.getByRole("complementary", { name: "Vista previa y comprobación" })).getByText(
+        "Generalizar categoría",
+        { exact: true }
+      )
+    ).toBeInTheDocument();
+    fireEvent.change(selector(), { target: { value: "pseudonymize" } });
+    expect(selector()).toHaveValue("pseudonymize");
+  });
+
   it("applies a canonical choice, updates the preview and invalidates acknowledgement", () => {
     function Harness() {
       const [configuration, setConfiguration] = useState(() =>

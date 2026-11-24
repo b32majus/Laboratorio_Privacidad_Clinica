@@ -94,6 +94,7 @@ export type PrivacyGateStructuredColumn = {
     | "date-age"
     | "age-band"
     | "pseudonymize"
+    | "generalize-entity"
     | "keep"
     | "remove"
     | "study-id"

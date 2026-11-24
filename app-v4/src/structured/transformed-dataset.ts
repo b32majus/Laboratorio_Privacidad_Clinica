@@ -52,6 +52,7 @@ import { deriveExceptionInventory } from "./exception-inventory.d026";
 import type { StructuredTransformPlan, StructuredTransformPlanColumn } from "./transform-plan";
 import { canFinalize, getFinalText } from "../review/review-domain";
 import { generalizeCompletedYears } from "./age-band.d026";
+import { generalizedLocationLabel } from "../engine/location-generalization";
 
 /**
  * One canonical Safe cell (REC-04 WU-B, D-022 "Structured Safe data"):
@@ -79,7 +80,8 @@ export type StructuredCorrespondenceEntry = {
 export type StructuredCorrespondenceColumn = {
   readonly columnIndex: number;
   readonly header: string;
-  readonly disposition: "date-age" | "pseudonymize" | "remove" | "study-id" | "free-text";
+  readonly disposition:
+    "date-age" | "pseudonymize" | "generalize-entity" | "remove" | "study-id" | "free-text";
   readonly entries: readonly StructuredCorrespondenceEntry[];
 };
 
@@ -87,6 +89,7 @@ export type StructuredCorrespondenceColumn = {
 export type StructuredCorrespondenceTotals = {
   readonly dateAge: number;
   readonly pseudonymize: number;
+  readonly generalizeEntity?: number;
   readonly remove: number;
   readonly studyId: number;
   readonly freeText: number;
@@ -281,6 +284,7 @@ export function structuredBlockReasons(
         column.header === STUDY_ID_HEADER &&
         (column.disposition.kind === "keep" ||
           column.disposition.kind === "pseudonymize" ||
+          column.disposition.kind === "generalize-entity" ||
           column.disposition.kind === "date-age" ||
           column.disposition.kind === "age-band" ||
           column.disposition.kind === "reuse-study-id" ||
@@ -320,6 +324,7 @@ export function structuredBlockReasons(
           column.header === VISIT_NUMBER_HEADER &&
           (column.disposition.kind === "keep" ||
             column.disposition.kind === "pseudonymize" ||
+            column.disposition.kind === "generalize-entity" ||
             column.disposition.kind === "date-age" ||
             column.disposition.kind === "age-band" ||
             column.disposition.kind === "reuse-study-id" ||
@@ -792,6 +797,29 @@ export function computeStructuredOutput(
       continue;
     }
 
+    if (disposition.kind === "generalize-entity") {
+      correspondenceColumns.push(
+        Object.freeze({
+          columnIndex: column.columnIndex,
+          header: column.header,
+          disposition: "generalize-entity" as const,
+          entries: Object.freeze(
+            grid.rows.flatMap((row) =>
+              isBlankCell(row[column.columnIndex])
+                ? []
+                : [
+                    Object.freeze({
+                      original: formatCell(row[column.columnIndex]),
+                      transformed: generalizedLocationLabel(disposition.category),
+                    }),
+                  ]
+            )
+          ),
+        })
+      );
+      continue;
+    }
+
     if (disposition.kind === "free-text") {
       // REC-03 WU-C: Confidential-only original<->final-reviewed correspondence.
       // Blanks stay blank and never enter the mapping; originals never enter
@@ -858,6 +886,15 @@ export function computeStructuredOutput(
       safeCellsByColumnIndex.set(
         column.columnIndex,
         Object.freeze(tokens.map((token) => (token === "" ? null : token)))
+      );
+    } else if (disposition.kind === "generalize-entity") {
+      safeCellsByColumnIndex.set(
+        column.columnIndex,
+        Object.freeze(
+          valuesFor(column.columnIndex).map((cell) =>
+            isBlankCell(cell) ? null : generalizedLocationLabel(disposition.category)
+          )
+        )
       );
     } else if (disposition.kind === "free-text") {
       // REC-03 WU-C: Safe cells are the canonical reviewed final texts.
@@ -941,6 +978,13 @@ export function computeStructuredOutput(
     dateAge: correspondenceColumns.filter((column) => column.disposition === "date-age").length,
     pseudonymize: correspondenceColumns.filter((column) => column.disposition === "pseudonymize")
       .length,
+    ...(correspondenceColumns.some((column) => column.disposition === "generalize-entity")
+      ? {
+          generalizeEntity: correspondenceColumns.filter(
+            (column) => column.disposition === "generalize-entity"
+          ).length,
+        }
+      : {}),
     remove: correspondenceColumns.filter((column) => column.disposition === "remove").length,
     studyId: correspondenceColumns.filter((column) => column.disposition === "study-id").length,
     freeText: correspondenceColumns.filter((column) => column.disposition === "free-text").length,

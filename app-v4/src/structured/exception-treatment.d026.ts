@@ -16,6 +16,7 @@ export type ExceptionTreatment =
   | "remove"
   | "reuse-study-id"
   | "pseudonymize"
+  | "generalize-entity"
   | "date-policy"
   | "process-as-text"
   | "age-band-5"
@@ -63,9 +64,10 @@ function treatmentOptions(
     case "direct-contact":
       return ["remove"];
     case "professional":
+      return ["pseudonymize", "remove"];
     case "center":
     case "locality":
-      return ["pseudonymize", "remove"];
+      return ["pseudonymize", "generalize-entity", "remove"];
     case "age":
       return ["age-band-5", "age-band-10", "age-band-15", "age-band-20", "remove"];
     case "free-text":
@@ -167,6 +169,12 @@ export function applyExceptionTreatment(
             "pseudonymize-entity"
           )
         : overrideColumnAction(configuration, index, "pseudonymize");
+    case "generalize-entity":
+      return overrideColumnAction(
+        overrideColumnClass(configuration, index, "quasi-identifier"),
+        index,
+        "generalize-entity"
+      );
     case "reuse-study-id":
       return overrideColumnAction(
         overrideColumnClass(configuration, index, "identifier"),

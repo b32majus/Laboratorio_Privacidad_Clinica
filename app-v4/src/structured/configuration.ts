@@ -101,6 +101,7 @@ export type StructuredAction =
   | "keep"
   | "pseudonymize"
   | "pseudonymize-entity"
+  | "generalize-entity"
   | "process-as-text"
   | "reuse-study-id"
   | "age-band-5"
@@ -117,6 +118,7 @@ export const STRUCTURED_ACTIONS: readonly StructuredAction[] = Object.freeze([
   "keep",
   "pseudonymize",
   "pseudonymize-entity",
+  "generalize-entity",
   "process-as-text",
   "reuse-study-id",
   "age-band-5",
@@ -314,6 +316,7 @@ export function allowedActionsForColumn(facts: {
   readonly inferredType: ColumnSampleType;
   readonly ageEligible?: boolean;
   readonly aliasEligible?: boolean;
+  readonly generalizeEntityEligible?: boolean;
 }): readonly StructuredAction[] {
   if (facts.isPatientIdColumn) return Object.freeze(["study-id"] as const);
   if (facts.dateRole === "visit" || facts.dateRole === "birth") {
@@ -348,7 +351,7 @@ export function allowedActionsForColumn(facts: {
           "age-band-20",
           "remove",
         ] as const);
-      return textLike
+      const base = textLike
         ? Object.freeze([
             "review-required",
             "pseudonymize",
@@ -357,6 +360,9 @@ export function allowedActionsForColumn(facts: {
             "process-as-text",
           ] as const)
         : Object.freeze(["review-required", "pseudonymize", "remove", "keep"] as const);
+      return facts.generalizeEntityEligible
+        ? Object.freeze([...base, "generalize-entity"] as StructuredAction[])
+        : base;
   }
 }
 
@@ -399,7 +405,8 @@ function resolveColumnState(
   explicitAction: StructuredAction | undefined,
   isPatientIdColumn: boolean,
   ageEligible = false,
-  aliasEligible = false
+  aliasEligible = false,
+  generalizeEntityEligible = false
 ): StructuredColumnState {
   const detectedClass = classification.columnClass;
   const effectiveClass = override ?? detectedClass;
@@ -420,6 +427,7 @@ function resolveColumnState(
     inferredType: classification.column.inferredType,
     ageEligible,
     aliasEligible,
+    generalizeEntityEligible,
   });
   return Object.freeze({
     columnIndex: classification.column.columnIndex,
@@ -510,6 +518,7 @@ function normalizeActionOverride(facts: {
   readonly inferredType: ColumnSampleType;
   readonly ageEligible?: boolean;
   readonly aliasEligible?: boolean;
+  readonly generalizeEntityEligible?: boolean;
   readonly action: StructuredAction;
 }): StructuredAction | undefined {
   const allowed = allowedActionsForColumn(facts);
@@ -650,11 +659,13 @@ function buildConfiguration(
     }
     assertAction(action);
     const classification = classifications[columnIndex];
-    if (action === "pseudonymize-entity") {
+    if (action === "pseudonymize-entity" || action === "generalize-entity") {
       const record = ageInventory.columns[columnIndex];
       if (
         !ageInventory.coverage.complete ||
-        !["professional", "center", "locality"].includes(record?.category ?? "") ||
+        !(action === "generalize-entity"
+          ? ["center", "locality"].includes(record?.category ?? "")
+          : ["professional", "center", "locality"].includes(record?.category ?? "")) ||
         (normalizedOverrides[columnIndex] ?? classification.columnClass) !== "quasi-identifier" ||
         normalizedGroupIndices.includes(columnIndex) ||
         (normalizedDateRoles[columnIndex] ?? "none") !== "none" ||
@@ -662,7 +673,7 @@ function buildConfiguration(
       ) {
         throw new StructuredConfigurationError(
           "invalid-action",
-          "La seudonimización por categoría requiere una columna confirmada como profesional, centro o localidad."
+          "La acción requiere una columna quasi-identificadora confirmada y compatible."
         );
       }
       normalizedActionOverrides[columnIndex] = action;
@@ -703,6 +714,10 @@ function buildConfiguration(
       isPatientIdColumn: false,
       inferredType: classification.column.inferredType,
       ageEligible: ageEligible.has(columnIndex),
+      generalizeEntityEligible:
+        ageInventory.coverage.complete &&
+        ["center", "locality"].includes(ageInventory.columns[columnIndex]?.category ?? "") &&
+        !normalizedGroupIndices.includes(columnIndex),
       action,
     });
     if (entry !== undefined) normalizedActionOverrides[columnIndex] = entry;
@@ -720,6 +735,11 @@ function buildConfiguration(
         classification.column.columnIndex !== patientColumnIndex &&
         ageInventory.coverage.complete &&
         ageInventory.columns[classification.column.columnIndex]?.category === "patient-id" &&
+        !normalizedGroupIndices.includes(classification.column.columnIndex),
+      ageInventory.coverage.complete &&
+        ["center", "locality"].includes(
+          ageInventory.columns[classification.column.columnIndex]?.category ?? ""
+        ) &&
         !normalizedGroupIndices.includes(classification.column.columnIndex)
     )
   );
@@ -829,6 +849,13 @@ export function overrideColumnClass(
         ageEligible:
           deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ===
           "age",
+        generalizeEntityEligible:
+          deriveExceptionInventory({ grid: configuration.grid }).coverage.complete &&
+          ["center", "locality"].includes(
+            deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ??
+              ""
+          ) &&
+          !configuration.groupClassifiedIndices.includes(columnIndex),
       });
       if (
         candidateAllowed.includes(pendingExplicit) ||
@@ -932,6 +959,12 @@ function pruneActionOverrideForUnlock(
     ageEligible:
       deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ===
       "age",
+    generalizeEntityEligible:
+      deriveExceptionInventory({ grid: configuration.grid }).coverage.complete &&
+      ["center", "locality"].includes(
+        deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ?? ""
+      ) &&
+      !configuration.groupClassifiedIndices.includes(columnIndex),
   });
   if (allowed.includes(pending)) return configuration.actionOverrides;
   const pruned: Record<number, StructuredAction> = { ...configuration.actionOverrides };
@@ -1012,18 +1045,20 @@ export function overrideColumnAction(
       `La columna "${groupedLabel}" se clasificó como parte de un grupo; primero deshaz la clasificación del grupo y luego edita la columna.`
     );
   }
-  if (action === "pseudonymize-entity") {
+  if (action === "pseudonymize-entity" || action === "generalize-entity") {
     const inventory = deriveExceptionInventory(configuration);
     const category = inventory.columns[columnIndex]?.category;
     if (
       !inventory.coverage.complete ||
-      !["professional", "center", "locality"].includes(category ?? "") ||
+      !(action === "generalize-entity"
+        ? ["center", "locality"].includes(category ?? "")
+        : ["professional", "center", "locality"].includes(category ?? "")) ||
       column.effectiveClass !== "quasi-identifier" ||
       column.actionLocked
     ) {
       throw new StructuredConfigurationError(
         "invalid-action",
-        "La seudonimización por categoría requiere una columna confirmada como profesional, centro o localidad."
+        "La acción requiere una columna quasi-identificadora confirmada y compatible."
       );
     }
     return buildConfiguration(

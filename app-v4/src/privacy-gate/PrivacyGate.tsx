@@ -67,6 +67,7 @@ const STRUCTURED_DISPOSITION_LABELS: Record<PrivacyGateStructuredColumn["disposi
   "date-age": "Generalizar fecha/edad",
   "age-band": "Intervalo de edad",
   pseudonymize: "Seudonimizar",
+  "generalize-entity": "Generalizar entidad",
   keep: "Conservar",
   remove: "Eliminar",
   "study-id": "ID de estudio",

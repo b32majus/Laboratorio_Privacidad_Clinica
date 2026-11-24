@@ -63,7 +63,14 @@ export class XlsxExportError extends Error {
   }
 }
 
-const VALID_DISPOSITIONS = ["date-age", "pseudonymize", "remove", "study-id", "free-text"] as const;
+const VALID_DISPOSITIONS = [
+  "date-age",
+  "pseudonymize",
+  "generalize-entity",
+  "remove",
+  "study-id",
+  "free-text",
+] as const;
 
 function isCorrespondence(value: unknown): value is StructuredConfidentialCorrespondence {
   if (typeof value !== "object" || value === null) return false;
@@ -272,6 +279,9 @@ export function buildConfidentialXlsxBytes(lib: XlsxLib, confidential: unknown):
     ["correspondence_columns", String(confidential.columns.length)],
     ["date_age_columns", String(totals.dateAge)],
     ["pseudonymize_columns", String(totals.pseudonymize)],
+    ...(totals.generalizeEntity && totals.generalizeEntity > 0
+      ? [["generalize_entity_columns", String(totals.generalizeEntity)]]
+      : []),
     ["remove_columns", String(totals.remove)],
     ["study_id_columns", String(totals.studyId)],
     ["free_text_columns", String(totals.freeText)],

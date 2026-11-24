@@ -15,6 +15,7 @@ const TREATMENT_LABELS: Readonly<Record<ExceptionTreatment, string>> = {
   remove: "Eliminar",
   "reuse-study-id": "Usar el mismo ID de estudio",
   pseudonymize: "Seudonimizar",
+  "generalize-entity": "Generalizar categoría",
   "date-policy": "Aplicar política de fechas",
   "process-as-text": "Revisar texto libre",
   "age-band-5": "Intervalo de edad de 5 años",
@@ -147,6 +148,7 @@ export function StructuredClinicalExceptions({
         treatments[index]?.includes("pseudonymize")
       )
         return "pseudonymize";
+      if (current.effectiveAction === "generalize-entity") return "generalize-entity";
       return treatments[index]?.includes(current.effectiveAction as ExceptionTreatment)
         ? (current.effectiveAction as ExceptionTreatment)
         : null;
