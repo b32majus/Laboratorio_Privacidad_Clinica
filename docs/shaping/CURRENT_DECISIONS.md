@@ -430,3 +430,7 @@ DOCX/PDF generation or lazy load is asynchronous. Capture the requested Job id, 
 - No new policy/operator/recognizer/review authority, remote generation, persistence, source-layout redaction, new app/route/mode or product concept is authorized.
 
 A material conflict with D-023/HPD authority, a representation narrowing, or a materially affected supported sibling outside this envelope is a **HUMAN STOP**.
+
+## D-026 — Privacidad clínica por excepciones (HUMAN-RATIFIED 2026-11-24)
+
+Sil acepta C2.3 React y aprueba la nueva dirección funcional tras conversación con profesionales: conservar información clínica cuando sea compatible con finalidad y riesgo, detectar y tratar identidad, revisar por excepciones y personalizar edad, fechas y pseudónimos. Referencia vinculante para el nuevo diseño: [SPEC_PRIVACIDAD_CLINICA_POR_EXCEPCIONES_D026_20261124](../specs/SPEC_PRIVACIDAD_CLINICA_POR_EXCEPCIONES_D026_20261124.md). D-025 sigue rigiendo diseño visual; C1/C2.2/C2.3 se preservan como herramientas avanzadas. Las restricciones actuales D-009/D-012/D-021 y Privacy Gate no se relajan hasta un contrato de seguridad explícito, probado y aprobado. La aprobación funcional no autoriza publicación, exportación nueva ni despliegue.
