@@ -145,33 +145,57 @@ const CLASS_HEADER_PATTERNS: readonly {
   },
 ];
 
+/**
+ * Stable code of one accepted content detector. Consumers (e.g. the D-026
+ * advisory inventory) reuse the exact same rules without copying any regex.
+ */
+export type ColumnContentSignal = "dni-nie-like" | "phone-like" | "email-like" | "numeric-id-like";
+
 /** Content detectors over sampled values (legacy-aligned; values never retained). */
 const CLASS_CONTENT_PATTERNS: readonly {
   readonly columnClass: Exclude<ColumnClass, "unknown" | "insensitive">;
   readonly label: string;
+  readonly code: ColumnContentSignal;
   readonly test: (value: string) => boolean;
 }[] = [
   {
     columnClass: "identifier",
     label: "DNI/NIE-like content",
+    code: "dni-nie-like",
     test: (v) => /^\d{8}[A-Z]$/i.test(v) || /^[XYZ]\d{7}[A-Z]$/i.test(v),
   },
   {
     columnClass: "identifier",
     label: "Spanish phone-like content",
+    code: "phone-like",
     test: (v) => /^(\+34)?[67]\d{8}$/.test(v.replace(/[\s\-.]/g, "")),
   },
   {
     columnClass: "identifier",
     label: "email-like content",
+    code: "email-like",
     test: (v) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v),
   },
   {
     columnClass: "identifier",
     label: "numeric record-ID-like content",
+    code: "numeric-id-like",
     test: (v) => /^\d{5,12}$/.test(v),
   },
 ];
+
+/**
+ * Pure, value-free signal detection for ONE value using the accepted content
+ * detectors above. Returns stable codes only (never the value) so callers can
+ * build review evidence without duplicating or drifting from these rules.
+ */
+export function detectColumnContentSignals(value: string): readonly ColumnContentSignal[] {
+  const signals: ColumnContentSignal[] = [];
+  for (const entry of CLASS_CONTENT_PATTERNS) {
+    if (entry.test(value)) signals.push(entry.code);
+  }
+  return signals;
+}
 
 /**
  * Action proposal per accepted class (D-012/D-021). The unknown class is
