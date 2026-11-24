@@ -37,6 +37,7 @@ import {
 import type { ColumnSampleType } from "./column-profile";
 import { isBlankCell, type StructuredGrid } from "./grid";
 import { resolvePatientIdColumn, type PatientIdResolution } from "./patient-id";
+import { deriveExceptionInventory } from "./exception-inventory.d026";
 
 /** Machine-readable codes carried by {@link StructuredConfigurationError}. */
 export type StructuredConfigurationErrorCode =
@@ -100,6 +101,10 @@ export type StructuredAction =
   | "keep"
   | "pseudonymize"
   | "process-as-text"
+  | "age-band-5"
+  | "age-band-10"
+  | "age-band-15"
+  | "age-band-20"
   | "review-required";
 
 /** The accepted Action vocabulary, in display order. */
@@ -110,6 +115,10 @@ export const STRUCTURED_ACTIONS: readonly StructuredAction[] = Object.freeze([
   "keep",
   "pseudonymize",
   "process-as-text",
+  "age-band-5",
+  "age-band-10",
+  "age-band-15",
+  "age-band-20",
   "review-required",
 ]);
 
@@ -299,6 +308,7 @@ export function allowedActionsForColumn(facts: {
   readonly dateRole: StructuredDateRole;
   readonly isPatientIdColumn: boolean;
   readonly inferredType: ColumnSampleType;
+  readonly ageEligible?: boolean;
 }): readonly StructuredAction[] {
   if (facts.isPatientIdColumn) return Object.freeze(["study-id"] as const);
   if (facts.dateRole === "visit" || facts.dateRole === "birth") {
@@ -322,6 +332,15 @@ export function allowedActionsForColumn(facts: {
         ? Object.freeze(["review-required", "process-as-text"] as const)
         : Object.freeze(["review-required"] as const);
     case "quasi-identifier":
+      if (facts.ageEligible)
+        return Object.freeze([
+          "review-required",
+          "age-band-5",
+          "age-band-10",
+          "age-band-15",
+          "age-band-20",
+          "remove",
+        ] as const);
       return textLike
         ? Object.freeze([
             "review-required",
@@ -371,7 +390,8 @@ function resolveColumnState(
   override: ColumnClass | undefined,
   dateRole: StructuredDateRole | undefined,
   explicitAction: StructuredAction | undefined,
-  isPatientIdColumn: boolean
+  isPatientIdColumn: boolean,
+  ageEligible = false
 ): StructuredColumnState {
   const detectedClass = classification.columnClass;
   const effectiveClass = override ?? detectedClass;
@@ -390,6 +410,7 @@ function resolveColumnState(
     dateRole: resolvedDateRole,
     isPatientIdColumn,
     inferredType: classification.column.inferredType,
+    ageEligible,
   });
   return Object.freeze({
     columnIndex: classification.column.columnIndex,
@@ -478,6 +499,7 @@ function normalizeActionOverride(facts: {
   readonly dateRole: StructuredDateRole;
   readonly isPatientIdColumn: boolean;
   readonly inferredType: ColumnSampleType;
+  readonly ageEligible?: boolean;
   readonly action: StructuredAction;
 }): StructuredAction | undefined {
   const allowed = allowedActionsForColumn(facts);
@@ -516,6 +538,12 @@ function normalizeActionOverride(facts: {
   if (facts.effectiveClass === "quasi-identifier" && facts.action === "review-required") {
     return undefined;
   }
+  if (facts.action.startsWith("age-band-") && !facts.ageEligible) {
+    throw new StructuredConfigurationError(
+      "invalid-action",
+      `Action "${facts.action}" requires a fully confirmed age column.`
+    );
+  }
   // Choices identical to the class/header default carry no explicit delta.
   if (facts.action === proposedActionForColumn(facts.effectiveClass, facts.header)) {
     return undefined;
@@ -534,6 +562,14 @@ function buildConfiguration(
 ): StructuredConfiguration {
   assertGrid(grid);
   const classifications = classifyGridColumns(grid);
+  const ageInventory = deriveExceptionInventory({ grid });
+  const ageEligible = new Set(
+    ageInventory.coverage.complete
+      ? ageInventory.columns
+          .filter((record) => record.category === "age")
+          .map((record) => record.columnIndex)
+      : []
+  );
 
   const normalizedGroupIndices: number[] = [];
   const seenGroupIndices = new Set<number>();
@@ -619,6 +655,7 @@ function buildConfiguration(
       dateRole: normalizedDateRoles[columnIndex] ?? "none",
       isPatientIdColumn: false,
       inferredType: classification.column.inferredType,
+      ageEligible: ageEligible.has(columnIndex),
       action,
     });
     if (entry !== undefined) normalizedActionOverrides[columnIndex] = entry;
@@ -630,7 +667,8 @@ function buildConfiguration(
       normalizedOverrides[classification.column.columnIndex],
       normalizedDateRoles[classification.column.columnIndex],
       normalizedActionOverrides[classification.column.columnIndex],
-      classification.column.columnIndex === patientColumnIndex
+      classification.column.columnIndex === patientColumnIndex,
+      ageEligible.has(classification.column.columnIndex)
     )
   );
   const columnsRequiringReview = columns
@@ -736,6 +774,9 @@ export function overrideColumnClass(
         dateRole: column.dateRole,
         isPatientIdColumn: false,
         inferredType: column.inferredType,
+        ageEligible:
+          deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ===
+          "age",
       });
       if (candidateAllowed.includes(pendingExplicit)) {
         nextActionOverrides[columnIndex] = pendingExplicit;
@@ -831,6 +872,9 @@ function pruneActionOverrideForUnlock(
     dateRole: "none",
     isPatientIdColumn: false,
     inferredType: column.inferredType,
+    ageEligible:
+      deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ===
+      "age",
   });
   if (allowed.includes(pending)) return configuration.actionOverrides;
   const pruned: Record<number, StructuredAction> = { ...configuration.actionOverrides };
@@ -917,6 +961,9 @@ export function overrideColumnAction(
     dateRole: column.dateRole,
     isPatientIdColumn,
     inferredType: column.inferredType,
+    ageEligible:
+      deriveExceptionInventory({ grid: configuration.grid }).columns[columnIndex]?.category ===
+      "age",
     action,
   });
   const nextActionOverrides: Record<number, StructuredAction> = {

@@ -90,6 +90,10 @@ const CLASS_LABELS: Record<ColumnClass, string> = {
 
 /** Visible action labels for the effective productive Action (D-021, REC-03 WU-B). */
 const ACTION_LABELS: Record<StructuredAction, string> = {
+  "age-band-5": "Intervalo de 5 años",
+  "age-band-10": "Intervalo de 10 años",
+  "age-band-15": "Intervalo de 15 años",
+  "age-band-20": "Intervalo de 20 años",
   "study-id": "ID de estudio",
   "date-policy": "Política de fechas",
   remove: "Eliminar",

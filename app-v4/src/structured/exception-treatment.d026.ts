@@ -12,7 +12,15 @@ import {
 } from "./configuration";
 import { deriveExceptionInventory, type ExceptionCategory } from "./exception-inventory.d026";
 
-export type ExceptionTreatment = "remove" | "pseudonymize" | "date-policy" | "process-as-text";
+export type ExceptionTreatment =
+  | "remove"
+  | "pseudonymize"
+  | "date-policy"
+  | "process-as-text"
+  | "age-band-5"
+  | "age-band-10"
+  | "age-band-15"
+  | "age-band-20";
 
 function assertIndex(configuration: StructuredConfiguration, index: number): void {
   if (!Number.isInteger(index) || index < 0 || index >= configuration.columns.length) {
@@ -47,6 +55,8 @@ function treatmentOptions(
         )
         ? ["date-policy"]
         : [];
+    case "age":
+      return ["age-band-5", "age-band-10", "age-band-15", "age-band-20", "remove"];
     case "free-text":
       return column.inferredType === "text" && column.allowedActions.includes("process-as-text")
         ? ["process-as-text"]
@@ -116,7 +126,10 @@ export function applyExceptionTreatment(
   const category = deriveExceptionInventory(configuration).columns[index].category;
   switch (treatment) {
     case "remove":
-      return category === "professional" || category === "center" || category === "locality"
+      return category === "age" ||
+        category === "professional" ||
+        category === "center" ||
+        category === "locality"
         ? overrideColumnAction(
             overrideColumnClass(configuration, index, "quasi-identifier"),
             index,
@@ -136,6 +149,15 @@ export function applyExceptionTreatment(
         configuration,
         index,
         category === "birth-date" ? "birth" : "visit"
+      );
+    case "age-band-5":
+    case "age-band-10":
+    case "age-band-15":
+    case "age-band-20":
+      return overrideColumnAction(
+        overrideColumnClass(configuration, index, "quasi-identifier"),
+        index,
+        treatment
       );
     case "process-as-text":
       return overrideColumnAction(configuration, index, "process-as-text");

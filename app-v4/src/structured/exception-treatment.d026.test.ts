@@ -65,7 +65,13 @@ describe("D026 B2.2a: canonical productive treatments", () => {
     expect(availableExceptionTreatments(c, 8)).toEqual(["date-policy"]);
     expect(availableExceptionTreatments(c, 9)).toEqual(["process-as-text"]);
     expect(availableExceptionTreatments(c, 10)).toEqual([]);
-    expect(availableExceptionTreatments(c, 7)).toEqual([]);
+    expect(availableExceptionTreatments(c, 7)).toEqual([
+      "age-band-5",
+      "age-band-10",
+      "age-band-15",
+      "age-band-20",
+      "remove",
+    ]);
   });
   it("removes direct identifiers and pseudonymizes entities through the canonical plan, immutably", () => {
     const c = config();

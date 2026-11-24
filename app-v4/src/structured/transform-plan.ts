@@ -43,6 +43,7 @@ import type {
 } from "./configuration";
 import { resolveStructuredDateAgePolicy, type StructuredDateColumnRole } from "./date-age-policy";
 import type { PrivacyPolicyId } from "../domain/job";
+import type { AgeBandWidth } from "./age-band.d026";
 
 /** Why a column cannot be exported safely. */
 export type StructuredUnsupportedReason =
@@ -56,6 +57,7 @@ export type StructuredColumnDisposition =
   | { readonly kind: "free-text" }
   | { readonly kind: "keep" }
   | { readonly kind: "remove" }
+  | { readonly kind: "age-band"; readonly width: AgeBandWidth }
   | { readonly kind: "unsupported"; readonly reason: StructuredUnsupportedReason };
 
 /** One resolved column in the plan. */
@@ -115,6 +117,11 @@ function dispositionFor(
       return { kind: "keep" };
     case "pseudonymize":
       return { kind: "pseudonymize" };
+    case "age-band-5":
+    case "age-band-10":
+    case "age-band-15":
+    case "age-band-20":
+      return { kind: "age-band", width: Number(effectiveAction.slice(9)) as AgeBandWidth };
     case "process-as-text":
       return { kind: "free-text" };
     case "review-required":
@@ -153,7 +160,13 @@ export function buildStructuredTransformPlan(
   }));
 
   const blockingColumns = columns
-    .filter((column) => column.disposition.kind === "unsupported")
+    .filter(
+      (column) =>
+        column.disposition.kind === "unsupported" ||
+        (column.disposition.kind === "age-band" &&
+          column.disposition.width === 5 &&
+          options.policyId !== "standard")
+    )
     .map((column) => column.columnIndex);
 
   const requiresPatientIdForShift = profile.actions["visit-date"].kind === "shift-per-patient";

@@ -41,7 +41,9 @@ describe("D026 productive treatment selector", () => {
         { exact: true }
       )
     ).toBeInTheDocument();
-    expect(region.queryByRole("combobox", { name: "Tratamiento Edad" })).not.toBeInTheDocument();
+    const age = region.getByRole("combobox", { name: "Tratamiento Edad" });
+    fireEvent.change(age, { target: { value: "age-band-10" } });
+    expect(region.getByRole("combobox", { name: "Tratamiento Edad" })).toHaveValue("age-band-10");
     expect(region.queryByText("Profesional A")).not.toBeInTheDocument();
   });
 });

@@ -65,6 +65,7 @@ const BATCH_STATUS_LABELS: Record<BatchItemStatus, string> = {
  */
 const STRUCTURED_DISPOSITION_LABELS: Record<PrivacyGateStructuredColumn["disposition"], string> = {
   "date-age": "Generalizar fecha/edad",
+  "age-band": "Intervalo de edad",
   pseudonymize: "Seudonimizar",
   keep: "Conservar",
   remove: "Eliminar",

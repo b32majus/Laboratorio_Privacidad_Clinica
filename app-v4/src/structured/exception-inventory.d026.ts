@@ -524,7 +524,7 @@ function freezeRecord(result: ColumnResult): ExceptionColumnRecord {
  * an export action.
  */
 export function deriveExceptionInventory(
-  configuration: StructuredConfiguration,
+  configuration: Pick<StructuredConfiguration, "grid">,
   options: ExceptionInventoryOptions = {}
 ): ExceptionInventory {
   const maxCells = options.maxCells ?? DEFAULT_MAX_CELLS;

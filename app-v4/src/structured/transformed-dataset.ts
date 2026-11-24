@@ -49,6 +49,7 @@ import {
 import { buildStudyIdMapping, STUDY_ID_HEADER } from "./study-id";
 import type { StructuredTransformPlan, StructuredTransformPlanColumn } from "./transform-plan";
 import { canFinalize, getFinalText } from "../review/review-domain";
+import { generalizeCompletedYears } from "./age-band.d026";
 
 /**
  * One canonical Safe cell (REC-04 WU-B, D-022 "Structured Safe data"):
@@ -223,6 +224,15 @@ export function structuredBlockReasons(
       );
     }
   }
+  if (plan.policyId !== "standard") {
+    const ageBands = plan.columns.filter(
+      (column) => column.disposition.kind === "age-band" && column.disposition.width === 5
+    );
+    if (ageBands.length > 0)
+      reasons.push(
+        "La política seleccionada no permite intervalos de edad de 5 años; elige un intervalo más amplio."
+      );
+  }
 
   if (plan.missingPatientId) {
     reasons.push(
@@ -246,6 +256,7 @@ export function structuredBlockReasons(
         (column.disposition.kind === "keep" ||
           column.disposition.kind === "pseudonymize" ||
           column.disposition.kind === "date-age" ||
+          column.disposition.kind === "age-band" ||
           column.disposition.kind === "free-text")
     );
     for (const other of colliding) {
@@ -283,6 +294,7 @@ export function structuredBlockReasons(
           (column.disposition.kind === "keep" ||
             column.disposition.kind === "pseudonymize" ||
             column.disposition.kind === "date-age" ||
+            column.disposition.kind === "age-band" ||
             column.disposition.kind === "free-text")
       );
       for (const other of colliding) {
@@ -604,6 +616,35 @@ export function computeStructuredOutput(
       continue;
     }
 
+    if (disposition.kind === "age-band") {
+      const outcomes = valuesFor(column.columnIndex).map((cell) =>
+        generalizeCompletedYears(cell, disposition.width)
+      );
+      outcomes.forEach((outcome, rowIndex) => {
+        if (outcome.kind === "review-required")
+          reviewRequiredCells.push(
+            Object.freeze({ columnIndex: column.columnIndex, rowIndex, reason: outcome.reason })
+          );
+      });
+      correspondenceColumns.push(
+        Object.freeze({
+          columnIndex: column.columnIndex,
+          header: column.header,
+          disposition: "date-age" as const,
+          entries: Object.freeze(
+            valuesFor(column.columnIndex).map((cell, rowIndex) =>
+              Object.freeze({
+                original: isBlankCell(cell) ? "" : String(cell),
+                transformed:
+                  outcomes[rowIndex]?.kind === "transformed" ? outcomes[rowIndex].value : null,
+              })
+            )
+          ),
+        })
+      );
+      continue;
+    }
+
     if (disposition.kind === "pseudonymize") {
       // D-021: deterministic column-local categorical tokenization. Blanks
       // remain blank and never enter the Confidential mapping; repeated
@@ -679,6 +720,16 @@ export function computeStructuredOutput(
           grid.rows.map((_row, rowIndex) => {
             const outcome = outcomes[rowIndex];
             return outcome !== undefined && outcome.kind === "transformed" ? outcome.value : null;
+          })
+        )
+      );
+    } else if (disposition.kind === "age-band") {
+      safeCellsByColumnIndex.set(
+        column.columnIndex,
+        Object.freeze(
+          valuesFor(column.columnIndex).map((cell) => {
+            const outcome = generalizeCompletedYears(cell, disposition.width);
+            return outcome.kind === "transformed" ? outcome.value : null;
           })
         )
       );

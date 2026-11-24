@@ -14,6 +14,10 @@ const TREATMENT_LABELS: Readonly<Record<ExceptionTreatment, string>> = {
   pseudonymize: "Seudonimizar",
   "date-policy": "Aplicar política de fechas",
   "process-as-text": "Revisar texto libre",
+  "age-band-5": "Intervalo de edad de 5 años",
+  "age-band-10": "Intervalo de edad de 10 años",
+  "age-band-15": "Intervalo de edad de 15 años",
+  "age-band-20": "Intervalo de edad de 20 años",
 };
 
 const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
@@ -23,7 +27,7 @@ const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
   professional: "Profesional sanitario",
   center: "Centro sanitario",
   locality: "Localidad",
-  age: "Edad · revisar propuesta",
+  age: "Edad · intervalo o eliminar",
   "birth-date": "Fecha de nacimiento · revisar",
   "care-date": "Fecha asistencial",
   "free-text": "Texto libre · revisar",
