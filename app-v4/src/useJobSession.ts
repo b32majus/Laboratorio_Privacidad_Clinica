@@ -1372,233 +1372,132 @@ export function useJobSession() {
     [installStructured, optionsForJob]
   );
 
-  /** D026: one atomic update, guarded against stale session and policy/job navigation. */
+  /** Shared narrative transaction: exact active session, material, policy and review step.
+   * Batch decisions preserve other documents and the engine's shared context.
+   * Identity groups stay single-material until a batch-wide code allocator exists.
+   */
+  const changeNarrative = useCallback(
+    (
+      expected: ReviewSession,
+      policy: PrivacyPolicyId | undefined,
+      change: (session: ReviewSession) => ReviewSession,
+      singleOnly = false
+    ) => {
+      const current = stateRef.current,
+        job = current.job;
+      if (!job || job.currentStep !== "review" || (policy !== undefined && job.policyId !== policy))
+        return;
+      const index = current.batch?.activeIndex ?? null;
+      const batch = job.kind === "document-batch";
+      if (batch) {
+        if (singleOnly || index === null || current.batch?.sessions[index] !== expected) return;
+      } else if (
+        (job.kind !== "text" && job.kind !== "document") ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const next = change(expected);
+      setState((live) => {
+        if (
+          live.job?.id !== job.id ||
+          live.job.source !== job.source ||
+          live.job.policyId !== job.policyId ||
+          live.job.currentStep !== "review"
+        )
+          return live;
+        if (batch) {
+          if (
+            index === null ||
+            live.job.kind !== "document-batch" ||
+            live.batch?.activeIndex !== index ||
+            live.batch.sessions[index] !== expected
+          )
+            return live;
+          const sessions = Object.freeze({ ...live.batch.sessions, [index]: next });
+          const updated = recordItemReviewCompletion(live.job, index, canFinalize(next));
+          return {
+            job: withDerivedBatchReviewState(updated, sessions),
+            review: null,
+            batch: { ...live.batch, sessions },
+          };
+        }
+        if (live.review !== expected || live.batch) return live;
+        return { job: withDerivedReviewState(live.job, next), review: next, batch: null };
+      });
+    },
+    []
+  );
   const confirmTextDirectDeletions = useCallback(
-    (expected: ReviewSession, ids: readonly string[]) => {
-      const current = stateRef.current;
-      if (
-        !current.job ||
-        (current.job.kind !== "text" && current.job.kind !== "document") ||
-        current.job.currentStep !== "review" ||
-        current.review !== expected ||
-        current.batch
-      )
-        return;
-      const jobId = current.job.id,
-        policyId = current.job.policyId;
-      const next = confirmDirectDeletions(expected, expected, ids);
-      setState((live) =>
-        live.job?.id === jobId &&
-        live.job.policyId === policyId &&
-        (live.job.kind === "text" || live.job.kind === "document") &&
-        live.job.currentStep === "review" &&
-        live.review === expected &&
-        !live.batch
-          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-          : live
-      );
-    },
-    []
+    (expected: ReviewSession, ids: readonly string[]) =>
+      changeNarrative(expected, undefined, (s) => confirmDirectDeletions(s, expected, ids)),
+    [changeNarrative]
   );
-
   const confirmNarrativeAgeBand = useCallback(
-    (expected: ReviewSession, id: string, width: AgeBandWidth, expectedPolicy: PrivacyPolicyId) => {
-      const current = stateRef.current;
-      if (
-        !current.job ||
-        current.job.policyId !== expectedPolicy ||
-        (current.job.kind !== "text" && current.job.kind !== "document") ||
-        current.job.currentStep !== "review" ||
-        current.review !== expected ||
-        current.batch
-      )
-        return;
-      const jobId = current.job.id,
-        policyId = current.job.policyId;
-      const next = confirmTextAgeBand(expected, expected, id, width, expectedPolicy);
-      setState((live) =>
-        live.job?.id === jobId &&
-        live.job.policyId === policyId &&
-        (live.job.kind === "text" || live.job.kind === "document") &&
-        live.job.currentStep === "review" &&
-        live.review === expected &&
-        !live.batch
-          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-          : live
-      );
-    },
-    []
+    (expected: ReviewSession, id: string, width: AgeBandWidth, policy: PrivacyPolicyId) =>
+      changeNarrative(expected, policy, (s) => confirmTextAgeBand(s, expected, id, width, policy)),
+    [changeNarrative]
   );
-
   const confirmTextFalsePositive = useCallback(
-    (expected: ReviewSession, id: string, policy: PrivacyPolicyId, reason: string) => {
-      const current = stateRef.current;
-      if (
-        !current.job ||
-        (current.job.kind !== "text" && current.job.kind !== "document") ||
-        current.job.currentStep !== "review" ||
-        current.job.policyId !== policy ||
-        current.review !== expected ||
-        current.batch
-      )
-        return;
-      const jobId = current.job.id;
-      const next = adjudicateTextFalsePositive(expected, expected, id, policy, reason);
-      setState((live) =>
-        live.job?.id === jobId &&
-        (live.job.kind === "text" || live.job.kind === "document") &&
-        live.job.policyId === policy &&
-        live.job.currentStep === "review" &&
-        live.review === expected &&
-        !live.batch
-          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-          : live
-      );
-    },
-    []
+    (expected: ReviewSession, id: string, policy: PrivacyPolicyId, reason: string) =>
+      changeNarrative(expected, policy, (s) =>
+        adjudicateTextFalsePositive(s, expected, id, policy, reason)
+      ),
+    [changeNarrative]
   );
-
   const confirmNarrativeExactClinical = useCallback(
     (
       expected: ReviewSession,
       id: string,
       treatment: ExactClinicalTreatment,
-      expectedPolicy: PrivacyPolicyId
-    ) => {
-      const current = stateRef.current;
-      if (
-        !current.job ||
-        current.job.policyId !== expectedPolicy ||
-        (current.job.kind !== "text" && current.job.kind !== "document") ||
-        current.job.currentStep !== "review" ||
-        current.review !== expected ||
-        current.batch
-      )
-        return;
-      const jobId = current.job.id,
-        policyId = current.job.policyId;
-      const next = confirmExactTextTreatment(expected, expected, id, treatment, expectedPolicy);
-      setState((live) =>
-        live.job?.id === jobId &&
-        live.job.policyId === policyId &&
-        (live.job.kind === "text" || live.job.kind === "document") &&
-        live.job.currentStep === "review" &&
-        live.review === expected &&
-        !live.batch
-          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-          : live
-      );
-    },
-    []
+      policy: PrivacyPolicyId
+    ) =>
+      changeNarrative(expected, policy, (s) =>
+        confirmExactTextTreatment(s, expected, id, treatment, policy)
+      ),
+    [changeNarrative]
   );
-
   const confirmNarrativeLocationTreatment = useCallback(
-    (
-      expected: ReviewSession,
-      id: string,
-      action: TextLocationTreatment,
-      expectedPolicy: PrivacyPolicyId
-    ) => {
-      const current = stateRef.current;
-      if (
-        !current.job ||
-        current.job.policyId !== expectedPolicy ||
-        (current.job.kind !== "text" && current.job.kind !== "document") ||
-        current.job.currentStep !== "review" ||
-        current.review !== expected ||
-        current.batch
-      )
-        return;
-      const jobId = current.job.id,
-        policyId = current.job.policyId;
-      const next = confirmTextLocationTreatment(expected, expected, id, action, expectedPolicy);
-      setState((live) =>
-        live.job?.id === jobId &&
-        live.job.policyId === policyId &&
-        (live.job.kind === "text" || live.job.kind === "document") &&
-        live.job.currentStep === "review" &&
-        live.review === expected &&
-        !live.batch
-          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-          : live
-      );
-    },
-    []
-  );
-
-  const changeNarrativeIdentity = useCallback(
-    (
-      expected: ReviewSession,
-      policy: PrivacyPolicyId,
-      change: (session: ReviewSession) => ReviewSession
-    ) => {
-      const current = stateRef.current;
-      if (
-        policy !== "standard" ||
-        !current.job ||
-        (current.job.kind !== "text" && current.job.kind !== "document") ||
-        current.job.currentStep !== "review" ||
-        current.job.policyId !== policy ||
-        current.review !== expected ||
-        current.batch
-      )
-        return;
-      const jobId = current.job.id;
-      const next = change(expected);
-      setState((live) =>
-        live.job?.id === jobId &&
-        (live.job.kind === "text" || live.job.kind === "document") &&
-        live.job.currentStep === "review" &&
-        live.job.policyId === policy &&
-        live.review === expected &&
-        !live.batch
-          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-          : live
-      );
-    },
-    []
+    (expected: ReviewSession, id: string, action: TextLocationTreatment, policy: PrivacyPolicyId) =>
+      changeNarrative(expected, policy, (s) =>
+        confirmTextLocationTreatment(s, expected, id, action, policy)
+      ),
+    [changeNarrative]
   );
   const confirmNarrativeIdentity = useCallback(
-    (expected: ReviewSession, input: TextIdentityInput, policy: PrivacyPolicyId, code: string) =>
-      changeNarrativeIdentity(expected, policy, (session) =>
-        confirmTextIdentityGroup(session, expected, input, policy, code)
-      ),
-    [changeNarrativeIdentity]
+    (expected: ReviewSession, input: TextIdentityInput, policy: PrivacyPolicyId, code: string) => {
+      if (policy === "standard")
+        changeNarrative(
+          expected,
+          policy,
+          (s) => confirmTextIdentityGroup(s, expected, input, policy, code),
+          true
+        );
+    },
+    [changeNarrative]
   );
   const undoNarrativeIdentity = useCallback(
-    (expected: ReviewSession, code: string, policy: PrivacyPolicyId) =>
-      changeNarrativeIdentity(expected, policy, (session) =>
-        undoTextIdentityGroup(session, expected, code, policy)
-      ),
-    [changeNarrativeIdentity]
+    (expected: ReviewSession, code: string, policy: PrivacyPolicyId) => {
+      if (policy === "standard")
+        changeNarrative(
+          expected,
+          policy,
+          (s) => undoTextIdentityGroup(s, expected, code, policy),
+          true
+        );
+    },
+    [changeNarrative]
   );
-
-  const resetTextDecision = useCallback((expected: ReviewSession, id: string) => {
-    const current = stateRef.current;
-    if (
-      !current.job ||
-      (current.job.kind !== "text" && current.job.kind !== "document") ||
-      current.job.currentStep !== "review" ||
-      current.review !== expected ||
-      current.batch ||
-      !expected.decisions[id]
-    )
-      return;
-    const jobId = current.job.id,
-      policyId = current.job.policyId;
-    assertTextIdentityDecisionAllowed(expected, id, "pending");
-    const next = applyDecision(expected, id, "pending");
-    setState((live) =>
-      live.job?.id === jobId &&
-      live.job.policyId === policyId &&
-      (live.job.kind === "text" || live.job.kind === "document") &&
-      live.job.currentStep === "review" &&
-      live.review === expected &&
-      !live.batch
-        ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
-        : live
-    );
-  }, []);
+  const resetTextDecision = useCallback(
+    (expected: ReviewSession, id: string) => {
+      if (!expected.decisions[id]) return;
+      changeNarrative(expected, undefined, (s) => {
+        assertTextIdentityDecisionAllowed(s, id, "pending");
+        return applyDecision(s, id, "pending");
+      });
+    },
+    [changeNarrative]
+  );
 
   const addManual = useCallback(
     (detection: ManualDetectionInput) => {

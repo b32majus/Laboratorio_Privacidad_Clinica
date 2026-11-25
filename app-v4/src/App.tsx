@@ -1198,6 +1198,15 @@ export function App() {
               readProgress={batchRead}
               retryContextAvailable={batchRetryContextAvailable}
               onSelectDocument={session.selectDocument}
+              clinicalTreatments={{
+                onConfirmAgeBand: session.confirmNarrativeAgeBand,
+                onConfirmExactClinical: session.confirmNarrativeExactClinical,
+                onConfirmFalsePositive: session.confirmTextFalsePositive,
+                onConfirmLocationTreatment: session.confirmNarrativeLocationTreatment,
+                onConfirmDirectDeletions: session.confirmTextDirectDeletions,
+                onResetDecision: session.resetTextDecision,
+              }}
+
               onDecide={session.decide}
               onAddManual={session.addManual}
               onRetryBatchItem={(index, options) =>

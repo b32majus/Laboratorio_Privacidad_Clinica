@@ -233,7 +233,7 @@ function useReviewStacked(layout: ReviewLayout): boolean {
 export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const { session, onDecide, onAddManual } = props;
   const layout = props.layout ?? "single";
-  const clinical = props.clinicalExceptions === true && layout === "single";
+  const clinical = props.clinicalExceptions === true && layout !== "cells";
   const firstException = () => nextExceptionPending(session, "");
   const stacked = useReviewStacked(layout);
 
@@ -768,7 +768,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         typedChoice={chooseManualType}
         contextualPopover={manualPopover}
         showStatusLegend={layout === "single"}
-        hidePreview={clinical}
+        hidePreview={clinical && layout === "single"}
       />
     ),
     findings: (
@@ -1256,7 +1256,31 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
             </div>
           </>
         ) : (
-          paneOrder.map((pane) => paneElements[pane])
+          <>
+            {paneOrder.map((pane) => paneElements[pane])}
+            {clinical && props.onConfirmDirectDeletions && (
+              <div className="min-w-0" style={{ gridColumn: "1 / -1" }}>
+                <TextExceptionTreatment
+                  {...categoryProps}
+                  blocked={groupBlocked}
+                  onConfirm={(expected, ids) => {
+                    if (
+                      groupBlocked ||
+                      currentContextRef.current.session !== expected ||
+                      disposedRef.current
+                    )
+                      return;
+                    try {
+                      props.onConfirmDirectDeletions?.(expected, ids);
+                      setGroupReceipt({ session: expected, ids });
+                    } catch {
+                      setError("No se pudo confirmar la selección. Revisa los hallazgos actuales.");
+                    }
+                  }}
+                />
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

@@ -1,3 +1,4 @@
+import { currentBatchEvidence } from "../privacy-gate/batch-authorization.d026";
 /**
  * Document-batch review surface (T17 #21 WU-C2; SPEC_V4_BATCH_AND_STRUCTURED
  * §1, SPEC_V4_APP_AND_REVIEW §4/§5/§9; batch failure recovery #78/REC-06).
@@ -67,7 +68,7 @@ import {
   type ManualDetectionInput,
   type ReviewSession,
 } from "./review-domain";
-import { ReviewWorkspace } from "./ReviewWorkspace";
+import { ReviewWorkspace, type ReviewWorkspaceProps } from "./ReviewWorkspace";
 import { localizeDomainErrorMessage } from "../presentation/domain-message-labels";
 
 const focusRing =
@@ -193,6 +194,16 @@ export type BatchReviewViewProps = {
   ) => void;
   /** Add a manual detection to the ACTIVE document through the bridge. */
   readonly onAddManual: (detection: ManualDetectionInput) => void;
+  readonly clinicalTreatments?: Pick<
+    ReviewWorkspaceProps,
+    | "onConfirmAgeBand"
+    | "onConfirmExactClinical"
+    | "onConfirmFalsePositive"
+    | "onConfirmLocationTreatment"
+    | "onConfirmDirectDeletions"
+    | "onResetDecision"
+  >;
+
   /**
    * Retry one retryable failed item through the bridge (#78). Resolves with
    * the discriminated attempt result (#78 correction F2): `{ kind: "settled",
@@ -256,7 +267,10 @@ export function BatchReviewView(props: BatchReviewViewProps): ReactElement {
     jobId: string;
     view: BatchQueueView;
   } | null>(null);
-  const queueCategories = files.map(batchQueueCategory);
+  const residualBlocked = new Set(currentBatchEvidence(job, sessions)?.blockedIndices ?? []);
+  const queueCategories = files.map((file, index) =>
+    residualBlocked.has(index) ? "attention" : batchQueueCategory(file)
+  );
   const queueCounts: Record<BatchQueueView, number> = {
     all: files.length,
     attention: 0,
@@ -280,7 +294,7 @@ export function BatchReviewView(props: BatchReviewViewProps): ReactElement {
   const activeOutsideFilter =
     activeView !== "all" &&
     activeFile !== undefined &&
-    batchQueueCategory(activeFile) !== activeView;
+    queueCategories[activeIndex!] !== activeView;
   const retryingVisible =
     retrying !== null && retrying.jobId === job.id && retrying.policyId === job.policyId;
   const retryingName = retrying === null ? undefined : files[retrying.index]?.name;
@@ -506,6 +520,9 @@ export function BatchReviewView(props: BatchReviewViewProps): ReactElement {
                       <span className="font-semibold">{file.name}</span>
                       {" — "}
                       <span>{BATCH_STATUS_LABELS[status]}</span>
+                      {residualBlocked.has(index) && (
+                        <span> · Requiere comprobación de privacidad</span>
+                      )}
                     </button>
                   ) : (
                     <div>
@@ -626,7 +643,11 @@ export function BatchReviewView(props: BatchReviewViewProps): ReactElement {
 
           {activeSession !== undefined ? (
             <ReviewWorkspace
+              key={activeIndex}
               layout="batch"
+              clinicalExceptions={props.clinicalTreatments !== undefined}
+              policyId={job.policyId}
+              {...props.clinicalTreatments}
               session={activeSession}
               onDecide={props.onDecide}
               onAddManual={props.onAddManual}
