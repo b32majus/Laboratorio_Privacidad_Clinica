@@ -10,16 +10,13 @@ import type { StructuredConfiguration } from "../structured/configuration";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
 import {
   getClinicalCandidateAssessment,
+  assessCanonicalStructuredRisk,
   isActivatedClinicalPreparation,
   isCanonicalStructuredPreparation,
   type StructuredOutputPreparation,
   type ClinicalCandidateAssessment,
 } from "../structured/transformed-dataset";
-import {
-  assessTextResidualRisk,
-  assessStructuredResidualRisk,
-  type ResidualRiskReport,
-} from "./residual-risk.d026";
+import { assessTextResidualRisk, type ResidualRiskReport } from "./residual-risk.d026";
 export type AuthorizationCandidate =
   | { readonly kind: "text"; readonly review: ReviewSession | null }
   | { readonly kind: "document"; readonly review: ReviewSession | null }
@@ -118,10 +115,10 @@ function assessBoundCandidate(
     residualRisk:
       assessment?.report ??
       (candidate.preparation.status === "ready" && hasCanonicalPreparation(candidate)
-        ? assessStructuredResidualRisk(
+        ? assessCanonicalStructuredRisk(
             candidate.configuration,
             candidate.plan,
-            candidate.preparation.output.safe
+            candidate.preparation
           )
         : null),
     candidateAssessment: assessment,

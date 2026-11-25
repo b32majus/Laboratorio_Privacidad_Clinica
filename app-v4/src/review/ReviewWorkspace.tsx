@@ -233,7 +233,7 @@ function useReviewStacked(layout: ReviewLayout): boolean {
 export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const { session, onDecide, onAddManual } = props;
   const layout = props.layout ?? "single";
-  const clinical = props.clinicalExceptions === true && layout !== "cells";
+  const clinical = props.clinicalExceptions === true;
   const firstException = () => nextExceptionPending(session, "");
   const stacked = useReviewStacked(layout);
 

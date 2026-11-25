@@ -1286,6 +1286,17 @@ export function App() {
                 }
                 onRun={runStructuredFreeText}
                 onSelectFreeTextCell={session.selectFreeTextCell}
+                policyId={job.policyId}
+                safeAuthorized={structuredAuthorization?.authorized === true}
+                clinicalTreatments={{
+                  onConfirmAgeBand: session.confirmNarrativeAgeBand,
+                  onConfirmExactClinical: session.confirmNarrativeExactClinical,
+                  onConfirmFalsePositive: session.confirmTextFalsePositive,
+                  onConfirmLocationTreatment: session.confirmNarrativeLocationTreatment,
+                  onConfirmDirectDeletions: session.confirmTextDirectDeletions,
+                  onResetDecision: session.resetTextDecision,
+                }}
+
                 onDecide={session.decide}
                 onAddManual={session.addManual}
                 onGoToStep={handleGoToStep}

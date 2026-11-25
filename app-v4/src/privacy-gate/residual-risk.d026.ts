@@ -1,3 +1,8 @@
+import {
+  isFreeTextCellSetCurrent,
+  enumerateFreeTextCells,
+  type StructuredFreeTextState,
+} from "../structured/free-text";
 import { ageBandWidthAllowed } from "../engine/age-operator";
 import { isAdjudicatedTextFalsePositive } from "../review/text-false-positive.d026";
 import { confirmedExactTextTreatment } from "../review/text-exact-clinical.d026";
@@ -301,7 +306,8 @@ export function assessStructuredResidualRisk(
   candidateEvidence?: {
     readonly confirmedClinical: ReadonlyMap<number, string>;
     readonly confirmedExact: ReadonlyMap<number, "exact-age" | "exact-care-date">;
-  }
+  },
+  freeText?: StructuredFreeTextState | null
 ): ResidualRiskReport {
   const { findings, add } = collector();
   if (
@@ -367,6 +373,58 @@ export function assessStructuredResidualRisk(
         if (raw.trim() !== "") originalValues.add(normal(raw));
       }
     }
+  // F3: include evidence of the exact canonical cell reviews, and extend the
+  // protected-original index to every narrative detection in the table.
+  if (
+    plan.columns.some((c) => c.disposition.kind === "free-text") &&
+    enumerateFreeTextCells(configuration).length > 0
+  ) {
+    if (
+      !freeText ||
+      freeText.jobId !== plan.jobSeed ||
+      !isFreeTextCellSetCurrent(configuration, freeText, plan.policyId)
+    ) {
+      add("invalid-artifact", "blocker");
+      return report("cells", total, 0, false, findings);
+    }
+    let narrativeBudget = 0;
+    for (const cell of freeText.cells) {
+      if (!cell.ok || !canFinalize(cell.session)) {
+        add("review-pending", "blocker");
+        continue;
+      }
+      const session = cell.session;
+      const result = buildSafeOutput(session);
+      narrativeBudget += session.originalText.length + result.text.length;
+      if (narrativeBudget > MAX_COMPARISON) {
+        add("coverage-incomplete", "blocker");
+        return report("cells", total, 0, false, findings);
+      }
+      const risk = assessTextResidualRisk(session, plan.policyId, result);
+      for (const f of risk.findings)
+        if (f.severity !== "limitation") add(f.code, f.severity, f.count);
+      if (!risk.coverage.complete) {
+        add("coverage-incomplete", "blocker");
+        return report("cells", total, 0, false, findings);
+      }
+      for (const d of session.detections) {
+        if (
+          !direct(d.type) ||
+          isAdjudicatedTextFalsePositive(session, d.id, plan.policyId, result.text)
+        )
+          continue;
+        const value = normal(
+          d.subtype === "nhc" ? (identityReferenceValue(d.original) ?? d.original) : d.original
+        );
+        characterBudget += value.length;
+        if (characterBudget > MAX_COMPARISON) {
+          add("coverage-incomplete", "blocker");
+          return report("cells", total, 0, false, findings);
+        }
+        if (value) originalValues.add(value);
+      }
+    }
+  }
   for (const column of plan.columns) {
     const kind = column.disposition.kind;
     if (kind === "preserve-clinical-pending") {

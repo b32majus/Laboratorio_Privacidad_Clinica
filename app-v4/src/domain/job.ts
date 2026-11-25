@@ -1305,6 +1305,26 @@ export function beginProcessing(job: Job): Job {
   return freezeDeep({ ...job, processing: "running" as ProcessingState });
 }
 
+/** Explicit structured cell reprocessing invalidates the old review/output.
+ * Other material kinds keep the original one-attempt contract.
+ */
+export function beginStructuredCellProcessing(job: Job): Job {
+  if (job.kind !== "structured")
+    throw new JobModelError(
+      "invalid-processing-transition",
+      "Solo se pueden reprocesar celdas en un trabajo estructurado."
+    );
+  if (job.processing === "running") return job;
+  return beginProcessing(
+    freezeDeep({
+      ...job,
+      processing: "idle" as const,
+      review: { ...job.review, complete: false },
+      outputs: { safeOutputReady: false, confidentialAuditReady: false },
+    })
+  );
+}
+
 /**
  * Record a processing SUCCESS (T15 #19). Only allowed from `running`: success
  * is never inferred, so it may only be recorded for an attempt that was

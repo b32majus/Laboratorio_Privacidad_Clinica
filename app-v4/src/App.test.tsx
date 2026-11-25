@@ -1718,7 +1718,7 @@ describe("App structured Configure workspace (T20 #24)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sí, conservar original" }));
     expect(
       screen.getByRole("status", { name: "Progreso de la revisión de texto libre" })
-    ).toHaveTextContent("Revisión de texto libre preparada: Sí");
+    ).toHaveTextContent("Revisión de texto libre preparada: No");
     fireEvent.click(
       screen.getByRole("button", { name: "Continuar a la comprobación de privacidad" })
     );

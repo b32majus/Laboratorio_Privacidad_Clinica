@@ -67,6 +67,7 @@ import {
   beginItemProcessing,
   beginItemRead,
   beginProcessing,
+  beginStructuredCellProcessing,
   completeProcessing,
   createJob,
   failProcessing,
@@ -625,6 +626,11 @@ export function useJobSession() {
     readonly state: StructuredFreeTextState;
     readonly activeCell: number | null;
   } | null>(null);
+  const freeTextAttemptRef = useRef<{
+    jobId: string;
+    policy: PrivacyPolicyId;
+    source: Job["source"];
+  } | null>(null);
   const freeTextRef = useRef(freeText);
   freeTextRef.current = freeText;
 
@@ -681,22 +687,66 @@ export function useJobSession() {
     (
       configuration: StructuredConfiguration,
       freeTextState: StructuredFreeTextState | null,
-      outputOptions?: StructuredOutputOptions
+      outputOptions?: StructuredOutputOptions,
+      preserveColumns = false
     ): void => {
       const job = stateRef.current.job;
       if (!job || job.kind !== "structured") return;
       const jobId = job.id;
       const policyId = job.policyId;
       const source = job.source;
-      const plan = buildStructuredTransformPlan(configuration, {
+      let plan = buildStructuredTransformPlan(configuration, {
         policyId: job.policyId,
         jobSeed: job.id,
       });
-      const preparation = prepareStructuredOutput(configuration, plan, {
+      let preparation = prepareStructuredOutput(configuration, plan, {
         freeText: freeTextState,
         ...(outputOptions === undefined ? {} : { outputOptions }),
       });
-      replaceStructured(Object.freeze({ jobId: job.id, configuration, plan, preparation }));
+      const base = Object.freeze({ jobId: job.id, configuration, plan, preparation });
+      const prior = clinicalScopeRef.current,
+        clinical = clinicalDecisionRef.current,
+        exact = exactStructuredRef.current;
+      let carried = false;
+      if (
+        preserveColumns &&
+        prior?.configuration === configuration &&
+        prior.jobId === job.id &&
+        prior.plan.policyId === job.policyId &&
+        (clinical || exact.length)
+      ) {
+        const options = {
+          freeText: freeTextState,
+          ...(outputOptions === undefined ? {} : { outputOptions }),
+        };
+        const pendingPlan = buildStructuredTransformPlan(configuration, {
+          policyId: job.policyId,
+          jobSeed: job.id,
+          ...(clinical ? { clinicalPreservation: { scope: prior, decision: clinical } } : {}),
+          ...(exact.length ? { exactClinical: { scope: prior, decisions: exact } } : {}),
+        });
+        const pending = Object.freeze({
+          jobId: job.id,
+          configuration,
+          plan: pendingPlan,
+          preparation: prepareStructuredOutput(configuration, pendingPlan, options),
+        });
+        if (
+          (!clinical || transferClinicalPreservationDecision(prior, pending, clinical, false)) &&
+          (!exact.length || transferExactStructuredTreatments(prior, pending, exact, false))
+        ) {
+          if (clinical) transferClinicalPreservationDecision(prior, pending, clinical);
+          if (exact.length) transferExactStructuredTreatments(prior, pending, exact);
+          const next = activateClinicalCandidate(pending, clinical, exact, options);
+          clinicalBaseRef.current = base;
+          clinicalScopeRef.current = next;
+          setStructured(next);
+          plan = next.plan;
+          preparation = next.preparation;
+          carried = true;
+        }
+      }
+      if (!carried) replaceStructured(base);
       setState((current) =>
         current.job?.id === jobId &&
         current.job.policyId === policyId &&
@@ -1318,6 +1368,7 @@ export function useJobSession() {
       const structuredState = structuredRef.current;
       if (
         current.job?.kind === "structured" &&
+        current.job.processing !== "running" &&
         held !== null &&
         structuredState !== null &&
         held.jobId === current.job.id
@@ -1332,7 +1383,12 @@ export function useJobSession() {
           session
         );
         setFreeText({ ...held, state: nextState });
-        installStructured(structuredState.configuration, nextState, optionsForJob(current.job.id));
+        installStructured(
+          structuredState.configuration,
+          nextState,
+          optionsForJob(current.job.id),
+          true
+        );
         return;
       }
       if (current.batch) {
@@ -1387,6 +1443,36 @@ export function useJobSession() {
         job = current.job;
       if (!job || job.currentStep !== "review" || (policy !== undefined && job.policyId !== policy))
         return;
+      if (job.kind === "structured") {
+        const held = freeTextRef.current,
+          scope = clinicalScopeRef.current;
+        if (
+          singleOnly ||
+          job.processing === "running" ||
+          !held ||
+          held.jobId !== job.id ||
+          !scope ||
+          scope.jobId !== job.id ||
+          scope.plan.policyId !== job.policyId ||
+          held.state.policyId !== job.policyId ||
+          held.activeCell === null
+        )
+          return;
+        const cell = held.state.cells[held.activeCell];
+        if (!cell?.ok || cell.session !== expected) return;
+        const session = change(expected);
+        const next = replaceFreeTextCellSession(
+          held.state,
+          cell.cell.columnIndex,
+          cell.cell.rowIndex,
+          session
+        );
+        const nextHeld = { ...held, state: next };
+        freeTextRef.current = nextHeld;
+        setFreeText(nextHeld);
+        installStructured(scope.configuration, next, optionsForJob(job.id), true);
+        return;
+      }
       const index = current.batch?.activeIndex ?? null;
       const batch = job.kind === "document-batch";
       if (batch) {
@@ -1426,7 +1512,7 @@ export function useJobSession() {
         return { job: withDerivedReviewState(live.job, next), review: next, batch: null };
       });
     },
-    []
+    [installStructured, optionsForJob]
   );
   const confirmTextDirectDeletions = useCallback(
     (expected: ReviewSession, ids: readonly string[]) =>
@@ -1508,6 +1594,7 @@ export function useJobSession() {
       const structuredState = structuredRef.current;
       if (
         current.job?.kind === "structured" &&
+        current.job.processing !== "running" &&
         held !== null &&
         structuredState !== null &&
         held.jobId === current.job.id
@@ -1522,7 +1609,12 @@ export function useJobSession() {
           session
         );
         setFreeText({ ...held, state: nextState });
-        installStructured(structuredState.configuration, nextState, optionsForJob(current.job.id));
+        installStructured(
+          structuredState.configuration,
+          nextState,
+          optionsForJob(current.job.id),
+          true
+        );
         return;
       }
       if (current.batch) {
@@ -1801,6 +1893,14 @@ export function useJobSession() {
         return null;
       }
       const job = current.job;
+      const inFlight = freeTextAttemptRef.current;
+      if (
+        job.processing === "running" ||
+        (inFlight?.jobId === job.id &&
+          inFlight.policy === job.policyId &&
+          inFlight.source === job.source)
+      )
+        return null;
       const configuration = structuredState.configuration;
       if (enumerateFreeTextCells(configuration).length === 0) {
         // SPEC-2: a routed `process-as-text` column whose current cells are
@@ -1815,15 +1915,47 @@ export function useJobSession() {
         setFreeText(
           emptyState === null ? null : { jobId: job.id, state: emptyState, activeCell: null }
         );
-        installStructured(configuration, emptyState, optionsForJob(job.id));
+        installStructured(configuration, emptyState, optionsForJob(job.id), true);
         return null;
       }
+      const attempt = { jobId: job.id, policy: job.policyId, source: job.source };
+      freeTextAttemptRef.current = attempt;
       const jobStillCurrent = (): boolean => {
         const latest = stateRef.current.job;
-        if (latest === null) return false;
-        return latest.id === job.id && latest.policyId === job.policyId;
+        if (latest === null || freeTextAttemptRef.current !== attempt) return false;
+        return (
+          latest.id === job.id &&
+          latest.policyId === job.policyId &&
+          latest.source === job.source &&
+          clinicalScopeRef.current?.configuration === configuration
+        );
       };
-      setState((state) => (state.job ? { ...state, job: beginProcessing(state.job) } : state));
+      const discardStale = () => {
+        const failure: ProcessingFailure = {
+          code: "processing-failed",
+          message:
+            "La configuración cambió durante el procesamiento. Vuelve a procesar las celdas vigentes.",
+        };
+        setState((state) =>
+          state.job?.id === job.id &&
+          state.job.policyId === job.policyId &&
+          state.job.source === job.source &&
+          state.job.processing === "running"
+            ? { ...state, job: failProcessing(state.job, failure) }
+            : state
+        );
+      };
+      freeTextRef.current = null;
+      setFreeText(null);
+      installStructured(configuration, null, optionsForJob(job.id), true);
+      setState((state) =>
+        state.job?.id === job.id &&
+        state.job.policyId === job.policyId &&
+        state.job.source === job.source
+          ? { ...state, job: beginStructuredCellProcessing(state.job) }
+          : state
+      );
+
       try {
         const engine = await (options.engineLoader ?? DEFAULT_ENGINE_LOADER)();
         const produced = await processStructuredFreeTextCells({
@@ -1833,25 +1965,44 @@ export function useJobSession() {
           configuration,
           engine,
         });
-        if (!jobStillCurrent()) return null;
+        if (!jobStillCurrent()) {
+          if (freeTextAttemptRef.current === attempt) discardStale();
+          return null;
+        }
         setFreeText({
           jobId: job.id,
           state: produced,
           activeCell: produced.cells.length > 0 ? 0 : null,
         });
-        installStructured(configuration, produced, optionsForJob(job.id));
+        installStructured(configuration, produced, optionsForJob(job.id), true);
         setState((state) =>
-          state.job && jobStillCurrent() ? { ...state, job: completeProcessing(state.job) } : state
+          state.job?.id === job.id &&
+          state.job.policyId === job.policyId &&
+          state.job.source === job.source &&
+          state.job.processing === "running"
+            ? { ...state, job: completeProcessing(state.job) }
+            : state
         );
         return null;
       } catch (error) {
-        if (!jobStillCurrent()) return null;
+        if (!jobStillCurrent()) {
+          if (freeTextAttemptRef.current === attempt) discardStale();
+          return null;
+        }
         const failure = classifyProcessingFailure(error);
         setState((state) => {
-          if (state.job === null || !jobStillCurrent()) return state;
+          if (
+            state.job?.id !== job.id ||
+            state.job.policyId !== job.policyId ||
+            state.job.source !== job.source ||
+            state.job.processing !== "running"
+          )
+            return state;
           return { ...state, job: failProcessing(state.job, failure) };
         });
         return failure;
+      } finally {
+        if (freeTextAttemptRef.current === attempt) freeTextAttemptRef.current = null;
       }
     },
     [installStructured, optionsForJob]

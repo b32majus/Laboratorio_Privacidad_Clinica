@@ -457,6 +457,8 @@ function freeTextBlockReasons(
       `Structured export is blocked: free-text column(s) ${labels} have not been processed through the text engine yet; Safe output cannot be produced from unreviewed cells.`,
     ]);
   }
+  if (freeText.jobId !== plan.jobSeed)
+    return Object.freeze(["La revisión de celdas no corresponde al trabajo vigente."]);
   if (freeText.policyId !== plan.policyId) {
     return Object.freeze([
       `Structured export is blocked: the free-text review was processed under policy "${freeText.policyId}" but the current policy is "${plan.policyId}"; reprocess the free-text cells under the current policy.`,
@@ -673,6 +675,7 @@ function computeInternal(
         );
       }
       if (
+        freeText.jobId !== plan.jobSeed ||
         freeText.policyId !== plan.policyId ||
         !isFreeTextCellSetCurrent(configuration, freeText, plan.policyId)
       ) {
@@ -1260,10 +1263,16 @@ export function assessPendingClinicalCandidate(
     );
     if (output.reviewRequiredCells.length)
       return blocked("Hay celdas que requieren tratamiento o referencia clínica.");
-    const risk = assessStructuredResidualRisk(configuration, candidatePlan, output.safe, {
-      confirmedClinical: members ?? new Map(),
-      confirmedExact: new Map(exact.map((r) => [r.columnIndex, r.treatment])),
-    });
+    const risk = assessStructuredResidualRisk(
+      configuration,
+      candidatePlan,
+      output.safe,
+      {
+        confirmedClinical: members ?? new Map(),
+        confirmedExact: new Map(exact.map((r) => [r.columnIndex, r.treatment])),
+      },
+      options.freeText
+    );
     const assessment = Object.freeze({
       status: "evaluated" as const,
       report: risk,
@@ -1353,6 +1362,26 @@ export function isCanonicalStructuredPreparation(
           c.disposition.kind === "preserve-exact-pending"
       ) ||
       isActivatedClinicalPreparation(configuration, plan, preparation))
+  );
+}
+
+/** Evaluate only the preparation's own recorded cell-session snapshot. */
+export function assessCanonicalStructuredRisk(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  preparation: StructuredOutputPreparation
+): ResidualRiskReport | null {
+  if (
+    preparation.status !== "ready" ||
+    !isCanonicalStructuredPreparation(configuration, plan, preparation)
+  )
+    return null;
+  return assessStructuredResidualRisk(
+    configuration,
+    plan,
+    preparation.output.safe,
+    undefined,
+    preparedSources.get(preparation)?.freeText
   );
 }
 

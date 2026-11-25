@@ -1,3 +1,4 @@
+import { assessTextResidualRisk } from "../privacy-gate/residual-risk.d026";
 /**
  * Structured free-text Review (REC-03 WU-C, D-021 free-text columns).
  *
@@ -13,9 +14,9 @@
  * (`useJobSession` free-text state); decisions and navigation go out through
  * callbacks. Transient run-pending state is the only local state.
  */
-import { useState, type ReactElement } from "react";
+import { useState, useMemo, type ReactElement } from "react";
 
-import type { FlowStep } from "../domain/job";
+import type { FlowStep, PrivacyPolicyId } from "../domain/job";
 import type { ProcessingFailure } from "../domain/job";
 import {
   canFinalize,
@@ -24,7 +25,7 @@ import {
   type ExplicitDecisionStatus,
   type ManualDetectionInput,
 } from "../review/review-domain";
-import { ReviewWorkspace } from "../review/ReviewWorkspace";
+import { ReviewWorkspace, type ReviewWorkspaceProps } from "../review/ReviewWorkspace";
 import type { StructuredConfiguration } from "./configuration";
 import type { StructuredFreeTextState } from "./free-text";
 import { localizeStructuredBlockReason } from "./reason-labels";
@@ -58,6 +59,17 @@ export type StructuredFreeTextReviewProps = {
   /** Manual detection on the active cell's session. */
   readonly onAddManual: (detection: ManualDetectionInput) => void;
   readonly onGoToStep: (step: FlowStep) => void;
+  readonly policyId?: PrivacyPolicyId;
+  readonly clinicalTreatments?: Pick<
+    ReviewWorkspaceProps,
+    | "onConfirmAgeBand"
+    | "onConfirmExactClinical"
+    | "onConfirmFalsePositive"
+    | "onConfirmLocationTreatment"
+    | "onConfirmDirectDeletions"
+    | "onResetDecision"
+  >;
+  readonly safeAuthorized?: boolean;
 };
 
 function cellLabel(header: string, rowIndex: number): string {
@@ -78,12 +90,26 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
           0
         );
   const failedTotal = freeText === null ? 0 : freeText.cells.filter((cell) => !cell.ok).length;
-  const ready =
+  const residualBlocked = useMemo(
+    () =>
+      new Set(
+        (freeText?.cells ?? []).flatMap((c, i) =>
+          c.ok &&
+          canFinalize(c.session) &&
+          !assessTextResidualRisk(c.session, freeText!.policyId).checksPassed
+            ? [i]
+            : []
+        )
+      ),
+    [freeText]
+  );
+  const reviewPrepared =
     preparation !== null &&
     preparation.status === "ready" &&
     freeText !== null &&
     failedTotal === 0 &&
     pendingTotal === 0;
+  const ready = reviewPrepared && props.safeAuthorized !== false;
   const blockedReasons =
     preparation !== null && preparation.status === "blocked" ? preparation.reasons : [];
   const active = activeCell === null || freeText === null ? null : freeText.cells[activeCell];
@@ -193,7 +219,11 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
                         const pending = getPendingDetections(cell.session).length;
                         if (pending === 1) return "1 decisión pendiente";
                         if (pending > 1) return `${pending} decisiones pendientes`;
-                        return canFinalize(cell.session) ? "Preparada" : "Pendiente de revisión";
+                        return residualBlocked.has(position)
+                          ? "Requiere comprobación de privacidad"
+                          : canFinalize(cell.session)
+                            ? "Preparada"
+                            : "Pendiente de revisión";
                       })();
                   return (
                     <li key={`${cell.cell.columnIndex}:${cell.cell.rowIndex}`}>
@@ -224,7 +254,11 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
                   </h3>
                   <div className="mt-2">
                     <ReviewWorkspace
+                      key={activeCell}
                       layout="cells"
+                      policyId={props.policyId}
+                      clinicalExceptions={props.clinicalTreatments !== undefined}
+                      {...props.clinicalTreatments}
                       session={active.session}
                       onDecide={props.onDecide}
                       onAddManual={props.onAddManual}
@@ -261,6 +295,12 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
         </>
       )}
 
+      {preparation?.status === "ready" && props.safeAuthorized === false && (
+        <p role="alert" className="mt-3 text-sm font-semibold text-primary-dark">
+          La comprobación de privacidad del resultado requiere resolver hallazgos. Revisa las celdas
+          y las columnas antes de exportar.
+        </p>
+      )}
       {blockedReasons.length > 0 && (
         <ul
           role="alert"
@@ -281,7 +321,7 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
         >
           Volver a preparar datos
         </button>
-        {ready && (
+        {reviewPrepared && (
           <button
             type="button"
             onClick={() => props.onGoToStep("privacy-gate")}
