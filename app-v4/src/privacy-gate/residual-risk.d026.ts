@@ -59,7 +59,10 @@ function wholeOccurrence(text: string, value: string): boolean {
 // exhaustive detection. Reuse V4 scalar detectors for bounded text tokens.
 function hasDirectSignal(s: string): boolean {
   const tokens = s.match(/[\p{L}\p{N}.+_%@-]+/gu) ?? [];
+  const separatedPhones =
+    s.match(/(?:^|[^\p{L}\p{N}])(?:\+34[ .-]?)?[6789](?:[ .-]?\d){8}(?=$|[^\p{L}\p{N}])/gu) ?? [];
   return (
+    separatedPhones.length > 0 ||
     tokens.some((t) =>
       detectColumnContentSignals(t.replace(/[.]+$/u, "")).some(
         (k) => k === "dni-nie-like" || k === "email-like" || k === "phone-like"
@@ -161,7 +164,11 @@ export function assessTextResidualRisk(
 export function assessStructuredResidualRisk(
   configuration: StructuredConfiguration,
   plan: StructuredTransformPlan,
-  artifact: StructuredSafeDataset
+  artifact: StructuredSafeDataset,
+  candidateEvidence?: {
+    readonly confirmedClinical: ReadonlyMap<number, string>;
+    readonly confirmedExact: ReadonlyMap<number, "exact-age" | "exact-care-date">;
+  }
 ): ResidualRiskReport {
   const { findings, add } = collector();
   if (
@@ -229,12 +236,20 @@ export function assessStructuredResidualRisk(
     }
   for (const column of plan.columns) {
     const kind = column.disposition.kind;
-    if (
-      kind === "unsupported" ||
-      kind === "preserve-clinical-pending" ||
-      kind === "preserve-exact-pending"
-    )
-      add("review-pending", "blocker");
+    if (kind === "preserve-clinical-pending") {
+      if (
+        candidateEvidence?.confirmedClinical.get(column.columnIndex) === column.disposition.schemaId
+      )
+        add("clinical-values-retained", "warning");
+      else add("review-pending", "blocker");
+    } else if (kind === "preserve-exact-pending") {
+      if (
+        plan.policyId === "standard" &&
+        candidateEvidence?.confirmedExact.get(column.columnIndex) === column.disposition.treatment
+      )
+        add("quasi-values-retained", "warning");
+      else add("review-pending", "blocker");
+    } else if (kind === "unsupported") add("review-pending", "blocker");
     if (kind === "keep") {
       if (protectedIndices.includes(column.columnIndex)) add("direct-original-retained", "blocker");
       if (column.effectiveClass === "sensitive") add("clinical-values-retained", "warning");
@@ -252,6 +267,8 @@ export function assessStructuredResidualRisk(
         );
     }
   }
+  const embeddedOriginals = [...originalValues].filter((v) => v.length >= 4);
+  let comparisonBudget = 0;
   let inspected = 0;
   for (const row of [artifact.headers, ...artifact.rows])
     for (const value of row) {
@@ -270,7 +287,18 @@ export function assessStructuredResidualRisk(
         add("coverage-incomplete", "blocker");
         return report("cells", total, inspected - 1, false, findings);
       }
-      if (originalValues.has(normal(raw))) add("direct-original-retained", "blocker");
+      const normalized = normal(raw);
+      // Match embedded known originals too, within an explicit comparison budget.
+      comparisonBudget += normalized.length * embeddedOriginals.length;
+      if (comparisonBudget > MAX_COMPARISON) {
+        add("coverage-incomplete", "blocker");
+        return report("cells", total, inspected - 1, false, findings);
+      }
+      if (
+        originalValues.has(normalized) ||
+        embeddedOriginals.some((v) => wholeOccurrence(normalized, v))
+      )
+        add("direct-original-retained", "blocker");
       if (hasDirectSignal(raw)) add("direct-signal", "blocker");
       if (typeof value === "string" && (/^[\s\uFEFF]*[=+@-]/u.test(raw) || /^[\t\r\n]/.test(raw)))
         add("formula-like-cell", "blocker");

@@ -204,6 +204,8 @@ export type StructuredDateAgeApplication = {
 export type StructuredDateAgePolicyOptions = {
   readonly grid: StructuredGrid;
   readonly policyId: PrivacyPolicyId;
+  /** D026 isolated candidate only: evaluate the target external-ai profile. */
+  readonly targetExternalAiMonth?: boolean;
   /** Job-context seed for per-patient shift derivation (deterministic). */
   readonly jobSeed: string;
   /** Explicit visit/event-date column selection (header verbatim). */
@@ -310,7 +312,10 @@ export function applyStructuredDateAgePolicy(
   const birthIndex = resolveColumnIndex(grid, options.birthDateColumn);
   const patientIndex = resolveColumnIndex(grid, options.patientIdColumn);
 
-  const visitAction = profile.actions["visit-date"];
+  const visitAction =
+    policyId === "external-ai" && options.targetExternalAiMonth === true
+      ? GENERALIZE_MONTH
+      : profile.actions["visit-date"];
   if (visitAction.kind === "shift-per-patient" && patientIndex === null) {
     throw new StructuredDateAgePolicyError(
       "missing-patient-id-column",

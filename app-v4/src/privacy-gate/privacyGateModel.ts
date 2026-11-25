@@ -1,3 +1,5 @@
+import type { ResidualRiskReport } from "./residual-risk.d026";
+import type { ClinicalCandidateAssessment } from "../structured/transformed-dataset";
 /**
  * Pure model for the Privacy Gate step (Work Order T08 U3; SPEC §6).
  *
@@ -160,6 +162,8 @@ export type PrivacyGateView = {
   /** Output availability facts as written by the state bridge (D-005). */
   readonly safeOutputReady: boolean;
   readonly exactClinicalPending?: boolean;
+  readonly residualRisk?: ResidualRiskReport;
+  readonly candidateAssessment?: ClinicalCandidateAssessment;
   readonly confidentialAuditReady: boolean;
   /**
    * Batch item facts; `null` for single-document and text jobs, whose
@@ -439,6 +443,11 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
     warnings: Object.freeze([]),
     errors: job.errors,
     safeOutputReady: authorization.authorized,
+    ...(authorization.residualRisk ? { residualRisk: authorization.residualRisk } : {}),
+    ...(authorization.candidateAssessment
+      ? { candidateAssessment: authorization.candidateAssessment }
+      : {}),
+
     confidentialAuditReady: isConfidentialOutputAvailable(job, {
       kind: "structured",
       configuration,
@@ -489,6 +498,7 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
     warnings,
     errors: job.errors,
     safeOutputReady: authorization?.authorized ?? job.outputs.safeOutputReady,
+    ...(authorization?.residualRisk ? { residualRisk: authorization.residualRisk } : {}),
     ...(authorization?.blockers.includes("clinical-treatment-pending-validation")
       ? { exactClinicalPending: true }
       : {}),

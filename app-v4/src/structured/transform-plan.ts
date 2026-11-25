@@ -168,6 +168,14 @@ function dispositionFor(
  * Fails closed with the typed T19 `StructuredDateAgePolicyError` for an unknown
  * policy id; the plan itself never guesses a policy.
  */
+const planSources = new WeakMap<StructuredTransformPlan, StructuredConfiguration>();
+export function isCanonicalStructuredPlan(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan
+): boolean {
+  return planSources.get(plan) === configuration;
+}
+
 export function buildStructuredTransformPlan(
   configuration: StructuredConfiguration,
   options: StructuredTransformPlanOptions
@@ -279,7 +287,7 @@ export function buildStructuredTransformPlan(
     configuration.patientId.status === "resolved" ? configuration.patientId.column : null;
   const missingPatientId = requiresPatientIdForShift && patientIdColumn === null;
 
-  return Object.freeze({
+  const result = Object.freeze({
     policyId: profile.policyId,
     jobSeed: options.jobSeed,
     patientIdColumn,
@@ -294,4 +302,6 @@ export function buildStructuredTransformPlan(
       !missingPatientId &&
       configuration.patientId.status !== "selection-error",
   });
+  planSources.set(result, configuration);
+  return result;
 }

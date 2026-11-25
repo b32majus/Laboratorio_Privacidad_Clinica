@@ -1,3 +1,4 @@
+import type { RiskCode } from "./residual-risk.d026";
 /**
  * Privacy Gate step (Work Order T08 U3; SPEC_V4_APP_AND_REVIEW.md §6).
  *
@@ -196,6 +197,7 @@ export function PrivacyGate(props: PrivacyGateProps): ReactElement {
       {view.batch !== null && <BatchItems view={view} />}
 
       <AvailabilityFacts view={view} />
+      {(view.residualRisk || view.candidateAssessment) && <ResidualEvidence view={view} />}
 
       {view.structured !== null && <StructuredSummary facts={view.structured} />}
 
@@ -221,6 +223,87 @@ export function PrivacyGate(props: PrivacyGateProps): ReactElement {
           {view.errors.length > 0 && <JobErrors view={view} />}
           {view.warnings.length > 0 && <KeptOriginalWarnings view={view} />}
         </section>
+      )}
+    </section>
+  );
+}
+
+const RISK_LABELS: Readonly<Record<RiskCode, string>> = {
+  "review-pending": "Tratamientos o decisiones pendientes",
+  "invalid-artifact": "Estructura o correspondencia de resultado no válida",
+  "coverage-incomplete": "Cobertura de comprobación incompleta",
+  "direct-original-retained": "Posible identificador original conservado",
+  "direct-signal": "Señal de posible identificador directo",
+  "exact-age-date-unconfirmed": "Edad o fecha exacta sin confirmación específica",
+  "exact-age-date-incompatible": "Edad o fecha exacta incompatible con la finalidad",
+  "formula-like-cell": "Contenido con apariencia de fórmula",
+  "clinical-values-retained": "Variables clínicas conservadas",
+  "quasi-values-retained": "Cuasiidentificadores conservados",
+  "unresolved-false-positive": "Detección de baja confianza sin adjudicación específica",
+  "population-context-unassessed": "Contexto de población y destinatario no evaluado",
+  "detector-limits": "La detección no es exhaustiva",
+};
+function ResidualEvidence({ view }: { view: PrivacyGateView }): ReactElement {
+  const report = view.residualRisk;
+  return (
+    <section
+      className="mt-4 rounded-xl border border-primary/40 bg-white p-4"
+      aria-label="Evaluación del resultado y riesgo residual"
+    >
+      <h3 className="font-display text-base font-bold text-neutral-800">
+        Evaluación del resultado y riesgo residual
+      </h3>
+      <p className="mt-2 text-sm text-neutral-700">
+        Comprobaciones locales del contenido resultante. Esta evaluación todavía está en validación;
+        no demuestra que el contenido esté libre de datos personales ni autoriza nuevas salidas.
+      </p>
+      {view.candidateAssessment?.reasons.map((reason, i) => (
+        <p key={i} className="mt-2 text-sm font-semibold">
+          {reason}
+        </p>
+      ))}
+      {report && (
+        <>
+          <p className="mt-2 text-sm" role="status">
+            {report.checksPassed
+              ? "Comprobaciones del candidato superadas"
+              : "El candidato requiere revisión adicional"}{" "}
+            · {report.coverage.inspected.toLocaleString("es-ES")} de{" "}
+            {report.coverage.total.toLocaleString("es-ES")}{" "}
+            {report.coverage.unit === "cells" ? "celdas y cabeceras" : "caracteres"} inspeccionados.
+          </p>
+          {(["blocker", "warning", "limitation"] as const).map((severity) => {
+            const findings = report.findings.filter((f) => f.severity === severity);
+            return findings.length ? (
+              <div key={severity} className="mt-3">
+                <h4 className="text-sm font-semibold">
+                  {severity === "blocker"
+                    ? "Hallazgos que requieren resolución"
+                    : severity === "warning"
+                      ? "Avisos residuales"
+                      : "Límites de la comprobación"}
+                </h4>
+                <ul className="mt-1 list-disc space-y-1 pl-5 text-sm">
+                  {findings.map((f) => (
+                    <li key={f.code}>
+                      {RISK_LABELS[f.code]}
+                      {severity !== "limitation" ? ` · ${f.count}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null;
+          })}
+          {!report.checksPassed && (
+            <p className="mt-3 text-sm font-semibold">
+              Vuelve a{" "}
+              {view.structured
+                ? "la configuración y revisión de columnas"
+                : "la revisión de hallazgos"}{" "}
+              para resolver las señales o completar la cobertura.
+            </p>
+          )}
+        </>
       )}
     </section>
   );

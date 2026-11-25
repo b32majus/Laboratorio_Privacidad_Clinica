@@ -126,6 +126,7 @@ import {
 } from "./structured/transform-plan";
 import {
   prepareStructuredOutput,
+  assessPendingClinicalCandidate,
   type StructuredOutputPreparation,
 } from "./structured/transformed-dataset";
 import {
@@ -774,6 +775,10 @@ export function useJobSession() {
             return false;
           if (decision) transferClinicalPreservationDecision(expected, next, decision);
           if (exact.length) transferExactStructuredTreatments(expected, next, exact);
+          assessPendingClinicalCandidate(next, decision, exact, {
+            freeText: held?.jobId === job.id ? held.state : null,
+            ...(outputOptions === undefined ? {} : { outputOptions }),
+          });
         }
         if (priorClinical && priorClinical !== decision)
           revokeClinicalPreservationDecision(priorClinical);
@@ -1944,7 +1949,11 @@ export function useJobSession() {
     (grid: StructuredGrid) => {
       const current = stateRef.current;
       if (!current.job || current.job.kind !== "structured") return;
-      const configuration = createStructuredConfiguration(grid);
+      const snapshot = Object.freeze({
+        headers: Object.freeze([...grid.headers]),
+        rows: Object.freeze(grid.rows.map((row) => Object.freeze([...row]))),
+      });
+      const configuration = createStructuredConfiguration(snapshot);
       const options = createDefaultStructuredOutputOptions(
         configuration.patientId.status === "resolved"
       );

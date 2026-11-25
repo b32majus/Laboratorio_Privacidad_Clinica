@@ -1,3 +1,22 @@
+import {
+  buildStructuredTransformPlan,
+  isCanonicalStructuredPlan,
+  type StructuredTransformPlanOptions,
+} from "./transform-plan";
+import {
+  validatedClinicalPreservationMembers,
+  type ClinicalPreservationScope,
+  type ClinicalPreservationDecision,
+} from "./clinical-preservation-decision.d026";
+import {
+  validateExactStructuredTreatment,
+  type ExactStructuredDecision,
+} from "./exact-clinical.d026";
+import {
+  assessStructuredResidualRisk,
+  type ResidualRiskReport,
+} from "../privacy-gate/residual-risk.d026";
+import { purposeTreatmentAllowed } from "../privacy-gate/purpose-policy.d026";
 /**
  * Structured transformed dataset + export readiness (HARDEN-01 WU-A, #47 §A;
  * REC-03 WU-B D-021 Class→Action authority).
@@ -172,7 +191,12 @@ function dateRoleHeader(
   role: "visit-date" | "birth-date"
 ): string | null {
   const column = plan.columns.find(
-    (candidate) => candidate.disposition.kind === "date-age" && candidate.disposition.role === role
+    (candidate) =>
+      (candidate.disposition.kind === "date-age" && candidate.disposition.role === role) ||
+      (role === "visit-date" &&
+        candidate.disposition.kind === "preserve-exact-pending" &&
+        candidate.disposition.treatment === "exact-care-date" &&
+        candidate.dateRole === "visit")
   );
   return column ? column.header : null;
 }
@@ -198,12 +222,13 @@ function dateRoleHeader(
  * silent fallback), and a conflicting Safe header `Visita_Num` blocks while
  * visit numbering would emit the derived column.
  */
-export function structuredBlockReasons(
+function blockReasonsInternal(
   plan: StructuredTransformPlan,
   reviewRequiredCells: readonly StructuredReviewRequiredCell[] = [],
   configuration?: StructuredConfiguration,
   freeText?: StructuredFreeTextState | null,
-  outputOptions?: StructuredOutputOptions
+  outputOptions?: StructuredOutputOptions,
+  candidateOnly = false
 ): readonly string[] {
   const reasons: string[] = [];
   if (configuration?.patientId.status === "selection-error") {
@@ -228,12 +253,12 @@ export function structuredBlockReasons(
   const pendingClinical = plan.columns.filter(
     (column) => column.disposition.kind === "preserve-clinical-pending"
   );
-  if (pendingClinical.length > 0)
+  if (!candidateOnly && pendingClinical.length > 0)
     reasons.push(
       `Conservación clínica confirmada de ${pendingClinical.length} variables, pendiente de comprobación de finalidad y riesgo residual.`
     );
   const exactClinical = plan.columns.filter((c) => c.disposition.kind === "preserve-exact-pending");
-  if (exactClinical.length)
+  if (!candidateOnly && exactClinical.length)
     reasons.push(
       `Conservación exacta confirmada de ${exactClinical.length} columnas, pendiente de comprobación de finalidad y riesgo residual.`
     );
@@ -303,7 +328,9 @@ export function structuredBlockReasons(
       (column) =>
         column.columnIndex !== studyColumn.columnIndex &&
         column.header === STUDY_ID_HEADER &&
-        (column.disposition.kind === "keep" ||
+        (column.disposition.kind === "preserve-clinical-pending" ||
+          column.disposition.kind === "preserve-exact-pending" ||
+          column.disposition.kind === "keep" ||
           column.disposition.kind === "pseudonymize" ||
           column.disposition.kind === "generalize-entity" ||
           column.disposition.kind === "date-age" ||
@@ -343,7 +370,9 @@ export function structuredBlockReasons(
         (column) =>
           column.columnIndex !== studyColumn.columnIndex &&
           column.header === VISIT_NUMBER_HEADER &&
-          (column.disposition.kind === "keep" ||
+          (column.disposition.kind === "preserve-clinical-pending" ||
+            column.disposition.kind === "preserve-exact-pending" ||
+            column.disposition.kind === "keep" ||
             column.disposition.kind === "pseudonymize" ||
             column.disposition.kind === "generalize-entity" ||
             column.disposition.kind === "date-age" ||
@@ -395,6 +424,16 @@ export function structuredBlockReasons(
  * (REC-03 WU-C). Empty when the plan routes no `free-text` column. Reasons
  * name the column header and 1-based row only — never raw cell text.
  */
+export function structuredBlockReasons(
+  plan: StructuredTransformPlan,
+  reviewRequiredCells: readonly StructuredReviewRequiredCell[] = [],
+  configuration?: StructuredConfiguration,
+  freeText?: StructuredFreeTextState | null,
+  outputOptions?: StructuredOutputOptions
+): readonly string[] {
+  return blockReasonsInternal(plan, reviewRequiredCells, configuration, freeText, outputOptions);
+}
+
 function freeTextBlockReasons(
   plan: StructuredTransformPlan,
   configuration: StructuredConfiguration | undefined,
@@ -468,19 +507,21 @@ function freeTextBlockReasons(
  * invalid prefix throws here (preparation blocks first); without a
  * patient-ID authority the prefix and the visit flag configure nothing.
  */
-export function computeStructuredOutput(
+function computeInternal(
   configuration: StructuredConfiguration,
   plan: StructuredTransformPlan,
   freeText?: StructuredFreeTextState | null,
-  outputOptions?: StructuredOutputOptions
+  outputOptions?: StructuredOutputOptions,
+  candidateOnly = false
 ): StructuredOutput {
   if (
     !plan.dispositionsReady ||
-    plan.columns.some(
-      (c) =>
-        c.disposition.kind === "preserve-clinical-pending" ||
-        c.disposition.kind === "preserve-exact-pending"
-    )
+    (!candidateOnly &&
+      plan.columns.some(
+        (c) =>
+          c.disposition.kind === "preserve-clinical-pending" ||
+          c.disposition.kind === "preserve-exact-pending"
+      ))
   ) {
     throw new Error(
       "computeStructuredOutput requires a structurally-ready plan; failing closed instead of producing a partial Safe dataset."
@@ -552,6 +593,7 @@ export function computeStructuredOutput(
       grid,
       policyId: plan.policyId,
       jobSeed: plan.jobSeed,
+      ...(candidateOnly ? { targetExternalAiMonth: true } : {}),
       visitDateColumn: dateRoleHeader(plan, "visit-date"),
       birthDateColumn: dateRoleHeader(plan, "birth-date"),
       patientIdColumn: plan.patientIdColumn,
@@ -731,8 +773,9 @@ export function computeStructuredOutput(
 
     if (
       disposition.kind === "unsupported" ||
-      disposition.kind === "preserve-clinical-pending" ||
-      disposition.kind === "preserve-exact-pending"
+      (!candidateOnly &&
+        (disposition.kind === "preserve-clinical-pending" ||
+          disposition.kind === "preserve-exact-pending"))
     ) {
       // Unreachable for a ready plan; keep the guard explicit and fail closed.
       throw new Error(
@@ -1064,6 +1107,163 @@ export function computeStructuredOutput(
  * optional row-order `Visita_Num`. Absent options preserve legacy output
  * exactly (`PAC`, no visit column); an invalid prefix blocks explicitly.
  */
+export function computeStructuredOutput(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  freeText?: StructuredFreeTextState | null,
+  outputOptions?: StructuredOutputOptions
+): StructuredOutput {
+  return computeInternal(configuration, plan, freeText, outputOptions);
+}
+
+/** Value-free result of an isolated candidate. Never a ready preparation. */
+export type ClinicalCandidateAssessment = {
+  readonly status: "evaluated" | "blocked";
+  readonly report: ResidualRiskReport | null;
+  readonly reasons: readonly string[];
+};
+const candidateReports = new WeakMap<
+  StructuredOutputPreparation,
+  {
+    readonly configuration: StructuredConfiguration;
+    readonly plan: StructuredTransformPlan;
+    readonly assessment: ClinicalCandidateAssessment;
+  }
+>();
+export function getClinicalCandidateAssessment(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  preparation: StructuredOutputPreparation
+): ClinicalCandidateAssessment | null {
+  const entry = candidateReports.get(preparation);
+  return entry?.configuration === configuration && entry.plan === plan ? entry.assessment : null;
+}
+/** Same canonical transformation, but the staged exact/preservation
+ * dispositions are accepted ONLY inside this private assessment call.
+ * No Safe or Confidential bytes escape; no candidate plan is returned. */
+export function assessPendingClinicalCandidate(
+  scope: ClinicalPreservationScope,
+  clinical: ClinicalPreservationDecision | null,
+  exact: readonly ExactStructuredDecision[],
+  options: {
+    readonly freeText?: StructuredFreeTextState | null;
+    readonly outputOptions?: StructuredOutputOptions;
+  } = {}
+): ClinicalCandidateAssessment {
+  const publish = (assessment: ClinicalCandidateAssessment): ClinicalCandidateAssessment => {
+    candidateReports.set(scope.preparation, {
+      configuration: scope.configuration,
+      plan: scope.plan,
+      assessment,
+    });
+    return assessment;
+  };
+  const blocked = (reason: string): ClinicalCandidateAssessment =>
+    publish(Object.freeze({ status: "blocked", report: null, reasons: Object.freeze([reason]) }));
+  try {
+    const { configuration, plan, preparation } = scope;
+    if (
+      plan.jobSeed !== scope.jobId ||
+      preparation.status !== "blocked" ||
+      !isCanonicalStructuredPreparation(configuration, plan, preparation) ||
+      preparedSources.get(preparation)?.freeText !== (options.freeText ?? null) ||
+      preparedSources.get(preparation)?.outputOptions !== options.outputOptions
+    )
+      return blocked("La preparación candidata no corresponde al trabajo vigente.");
+    const members = clinical ? validatedClinicalPreservationMembers(scope, clinical) : null;
+    if (clinical && (!members || !purposeTreatmentAllowed(plan.policyId, "preserve-clinical")))
+      return blocked("La conservación clínica requiere una confirmación vigente.");
+    if (
+      exact.some((r) => !validateExactStructuredTreatment(scope, r)) ||
+      new Set(exact.map((r) => r.columnIndex)).size !== exact.length
+    )
+      return blocked("La conservación exacta requiere una confirmación vigente.");
+    const opts: StructuredTransformPlanOptions = {
+      policyId: plan.policyId,
+      jobSeed: scope.jobId,
+      ...(clinical ? { clinicalPreservation: { scope, decision: clinical } } : {}),
+      ...(exact.length ? { exactClinical: { scope, decisions: exact } } : {}),
+    };
+    const canonical = buildStructuredTransformPlan(configuration, opts);
+    if (JSON.stringify(canonical) !== JSON.stringify(plan))
+      return blocked("El plan candidato no coincide con las decisiones vigentes.");
+    const candidatePlan: StructuredTransformPlan = Object.freeze({
+      ...canonical,
+      blockingColumns: Object.freeze(
+        canonical.blockingColumns.filter(
+          (i) =>
+            !["preserve-clinical-pending", "preserve-exact-pending"].includes(
+              canonical.columns[i].disposition.kind
+            )
+        )
+      ),
+      requiresPatientIdForShift: canonical.policyId === "longitudinal-research",
+      missingPatientId:
+        canonical.policyId === "longitudinal-research" && canonical.patientIdColumn === null,
+      dispositionsReady:
+        canonical.blockingColumns.every((i) =>
+          ["preserve-clinical-pending", "preserve-exact-pending"].includes(
+            canonical.columns[i].disposition.kind
+          )
+        ) &&
+        configuration.patientId.status !== "selection-error" &&
+        !(canonical.policyId === "longitudinal-research" && canonical.patientIdColumn === null),
+    });
+    const structural = blockReasonsInternal(
+      candidatePlan,
+      [],
+      configuration,
+      options.freeText,
+      options.outputOptions,
+      true
+    );
+    if (structural.length || !candidatePlan.dispositionsReady)
+      return blocked(
+        "Completa las columnas, referencias y revisiones pendientes antes de evaluar el resultado."
+      );
+    const output = computeInternal(
+      configuration,
+      candidatePlan,
+      options.freeText,
+      options.outputOptions,
+      true
+    );
+    if (output.reviewRequiredCells.length)
+      return blocked("Hay celdas que requieren tratamiento o referencia clínica.");
+    const risk = assessStructuredResidualRisk(configuration, candidatePlan, output.safe, {
+      confirmedClinical: members ?? new Map(),
+      confirmedExact: new Map(exact.map((r) => [r.columnIndex, r.treatment])),
+    });
+    const assessment = Object.freeze({
+      status: "evaluated" as const,
+      report: risk,
+      reasons: Object.freeze([]),
+    });
+    return publish(assessment);
+  } catch {
+    return blocked("No se pudo completar la transformación candidata. Revisa la configuración.");
+  }
+}
+
+// Provenance for the exact canonical ready preparation; no serialization.
+const preparedSources = new WeakMap<
+  StructuredOutputPreparation,
+  {
+    readonly configuration: StructuredConfiguration;
+    readonly plan: StructuredTransformPlan;
+    readonly freeText: StructuredFreeTextState | null;
+    readonly outputOptions: StructuredOutputOptions | undefined;
+  }
+>();
+export function isCanonicalStructuredPreparation(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  preparation: StructuredOutputPreparation
+): boolean {
+  const held = preparedSources.get(preparation);
+  return held?.configuration === configuration && held.plan === plan;
+}
+
 export function prepareStructuredOutput(
   configuration: StructuredConfiguration,
   plan: StructuredTransformPlan,
@@ -1072,6 +1272,22 @@ export function prepareStructuredOutput(
     readonly outputOptions?: StructuredOutputOptions;
   } = {}
 ): StructuredOutputPreparation {
+  const record = (prepared: StructuredOutputPreparation): StructuredOutputPreparation => {
+    if (isCanonicalStructuredPlan(configuration, plan))
+      preparedSources.set(prepared, {
+        configuration,
+        plan,
+        freeText: options.freeText ?? null,
+        outputOptions: options.outputOptions,
+      });
+    return prepared;
+  };
+  if (!isCanonicalStructuredPlan(configuration, plan))
+    return Object.freeze({
+      status: "blocked" as const,
+      output: null,
+      reasons: Object.freeze(["El plan no corresponde a la configuración vigente."]),
+    });
   const structuralReasons = structuredBlockReasons(
     plan,
     [],
@@ -1080,7 +1296,9 @@ export function prepareStructuredOutput(
     options.outputOptions
   );
   if (structuralReasons.length > 0) {
-    return Object.freeze({ status: "blocked" as const, output: null, reasons: structuralReasons });
+    return record(
+      Object.freeze({ status: "blocked" as const, output: null, reasons: structuralReasons })
+    );
   }
   const output = computeStructuredOutput(
     configuration,
@@ -1089,19 +1307,22 @@ export function prepareStructuredOutput(
     options.outputOptions
   );
   if (output.reviewRequiredCells.length > 0) {
-    return Object.freeze({
-      status: "blocked" as const,
-      output: null,
-      reasons: structuredBlockReasons(
-        plan,
-        output.reviewRequiredCells,
-        configuration,
-        options.freeText ?? null,
-        options.outputOptions
-      ),
-    });
+    return record(
+      Object.freeze({
+        status: "blocked" as const,
+        output: null,
+        reasons: structuredBlockReasons(
+          plan,
+          output.reviewRequiredCells,
+          configuration,
+          options.freeText ?? null,
+          options.outputOptions
+        ),
+      })
+    );
   }
-  return Object.freeze({ status: "ready" as const, output, reasons: Object.freeze([]) });
+  const ready = Object.freeze({ status: "ready" as const, output, reasons: Object.freeze([]) });
+  return record(ready);
 }
 
 /** Convenience predicate over {@link prepareStructuredOutput}. */

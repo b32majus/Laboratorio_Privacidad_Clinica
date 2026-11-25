@@ -9,7 +9,17 @@ import type { Job, OutputAvailability } from "../domain/job";
 import { canFinalize, type ReviewSession } from "../review/review-domain";
 import type { StructuredConfiguration } from "../structured/configuration";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
-import type { StructuredOutputPreparation } from "../structured/transformed-dataset";
+import {
+  getClinicalCandidateAssessment,
+  isCanonicalStructuredPreparation,
+  type StructuredOutputPreparation,
+  type ClinicalCandidateAssessment,
+} from "../structured/transformed-dataset";
+import {
+  assessTextResidualRisk,
+  assessStructuredResidualRisk,
+  type ResidualRiskReport,
+} from "./residual-risk.d026";
 export type AuthorizationCandidate =
   | { readonly kind: "text"; readonly review: ReviewSession | null }
   | {
@@ -23,6 +33,8 @@ type Binding = {
   readonly policyId: Job["policyId"];
   readonly source: Job["source"];
   readonly candidate: AuthorizationCandidate;
+  readonly residualRisk: ResidualRiskReport | null;
+  readonly candidateAssessment: ClinicalCandidateAssessment | null;
 };
 const BINDING: unique symbol = Symbol("d026-output-binding");
 type BoundAvailability = OutputAvailability & { readonly [BINDING]?: Binding };
@@ -33,11 +45,14 @@ export type OutputBlocker =
   | "readiness-mismatch"
   | "processing-incomplete"
   | "unsupported-kind"
-  | "clinical-treatment-pending-validation";
+  | "clinical-treatment-pending-validation"
+  | "noncanonical-preparation";
 export type OutputAuthorization = {
   readonly reviewComplete: boolean;
   readonly authorized: boolean;
   readonly blockers: readonly OutputBlocker[];
+  readonly residualRisk: ResidualRiskReport | null;
+  readonly candidateAssessment: ClinicalCandidateAssessment | null;
 };
 function sameCandidate(a: AuthorizationCandidate, b: AuthorizationCandidate): boolean {
   if (a.kind === "text" && b.kind === "text") return a.review === b.review;
@@ -69,6 +84,46 @@ function reviewComplete(candidate: AuthorizationCandidate): boolean {
             c.disposition.kind === "preserve-exact-pending"
         );
 }
+function hasCanonicalPreparation(candidate: AuthorizationCandidate): boolean {
+  return (
+    candidate.kind === "text" ||
+    candidate.preparation.status !== "ready" ||
+    isCanonicalStructuredPreparation(candidate.configuration, candidate.plan, candidate.preparation)
+  );
+}
+function assessBoundCandidate(
+  job: Job,
+  candidate: AuthorizationCandidate
+): {
+  residualRisk: ResidualRiskReport | null;
+  candidateAssessment: ClinicalCandidateAssessment | null;
+} {
+  if (candidate.kind === "text")
+    return {
+      residualRisk:
+        candidate.review && canFinalize(candidate.review)
+          ? assessTextResidualRisk(candidate.review, job.policyId)
+          : null,
+      candidateAssessment: null,
+    };
+  const assessment = getClinicalCandidateAssessment(
+    candidate.configuration,
+    candidate.plan,
+    candidate.preparation
+  );
+  return {
+    residualRisk:
+      assessment?.report ??
+      (candidate.preparation.status === "ready" && hasCanonicalPreparation(candidate)
+        ? assessStructuredResidualRisk(
+            candidate.configuration,
+            candidate.plan,
+            candidate.preparation.output.safe
+          )
+        : null),
+    candidateAssessment: assessment,
+  };
+}
 function bind(
   job: Job,
   candidate: AuthorizationCandidate,
@@ -76,6 +131,7 @@ function bind(
 ): OutputAvailability {
   const available =
     belongsToJob(job, candidate) &&
+    hasCanonicalPreparation(candidate) &&
     reviewComplete(candidate) &&
     !(
       candidate.kind === "text" &&
@@ -90,6 +146,7 @@ function bind(
         policyId: job.policyId,
         source: job.source,
         candidate: Object.freeze({ ...candidate }),
+        ...assessBoundCandidate(job, candidate),
       }),
       enumerable: false,
       writable: false,
@@ -109,7 +166,10 @@ export function bindStructuredOutputAvailability(
   return bind(
     job,
     candidate,
-    confidentialEnabled && belongsToJob(job, candidate) && reviewComplete(candidate)
+    confidentialEnabled &&
+      belongsToJob(job, candidate) &&
+      hasCanonicalPreparation(candidate) &&
+      reviewComplete(candidate)
   );
 }
 /** The exact current binding, shared by both independent output checks. */
@@ -146,6 +206,7 @@ export function deriveOutputAuthorization(
   const complete = reviewComplete(candidate),
     blockers: OutputBlocker[] = [];
   if (job.kind !== candidate.kind) blockers.push("unsupported-kind");
+  if (!hasCanonicalPreparation(candidate)) blockers.push("noncanonical-preparation");
   if (
     candidate.kind === "text" &&
     candidate.review !== null &&
@@ -153,7 +214,12 @@ export function deriveOutputAuthorization(
   )
     blockers.push("clinical-treatment-pending-validation");
   if (!complete) blockers.push("review-incomplete");
-  if (job.review?.complete !== complete || job.outputs.safeOutputReady !== complete)
+  const stagedText =
+    candidate.kind === "text" &&
+    candidate.review !== null &&
+    hasStagedExactTextTreatment(candidate.review);
+  const expectedReady = complete && !stagedText && hasCanonicalPreparation(candidate);
+  if (job.review?.complete !== complete || job.outputs.safeOutputReady !== expectedReady)
     blockers.push("readiness-mismatch");
   const binding = (job.outputs as BoundAvailability)[BINDING];
   if (!binding) blockers.push("unbound-output");
@@ -164,7 +230,10 @@ export function deriveOutputAuthorization(
       : ["running", "failed", "unknown"].includes(job.processing)
   )
     blockers.push("processing-incomplete");
+  const currentBinding = isOutputBindingCurrent(job, candidate) ? binding : null;
   return Object.freeze({
+    residualRisk: currentBinding?.residualRisk ?? null,
+    candidateAssessment: currentBinding?.candidateAssessment ?? null,
     reviewComplete: complete,
     authorized: blockers.length === 0,
     blockers: Object.freeze(blockers),
