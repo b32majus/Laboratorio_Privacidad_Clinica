@@ -106,6 +106,22 @@ export function detectIdentificadores(text) {
         }
     }
 
+    // Passport: explicit documentary label and one bounded alphanumeric
+    // code, never the subsequent clinical clause. No country inference.
+    const passportRegex = /\b(?:pasaporte|passport)[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)([A-Z0-9]+(?:[-/][A-Z0-9]+)*)(?![\p{L}\p{N}/-])/giu;
+    while ((match = passportRegex.exec(text)) !== null) {
+        const code = match[1];
+        const start = match.index + match[0].lastIndexOf(code);
+        addEntity({
+            type: 'IDENTIFICADOR',
+            subtype: 'pasaporte',
+            text: code,
+            original: code,
+            position: { start, end: start + code.length },
+            confidence: 0.98
+        });
+    }
+
     // NHC (Historia Clínica). Separadores admitidos entre etiqueta y valor
     // (dos puntos, guion, espacios) y dentro del código; se captura solo el
     // código alfanumérico acotado, no texto clínico posterior.

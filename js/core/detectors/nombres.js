@@ -166,19 +166,43 @@ export function detectPacientes(text, dictionaries, normalizeText) {
         });
     }
 
-    // Nombre: etiqueta
-    const nombreLabelRegex = /Nombre\s*:\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:(?:\s+(?:de|del|de la|de los|de las|y|i))?\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,4})(?=\s*$|\s*\n|\r)/gmi;
+    // Explicit identity field: preserve the original UTF-16 offsets. Matching
+    // Unicode letters/marks directly avoids dropping a combining accent or
+    // reconstructing a span from normalized text. Restrict to a delimited field
+    // and validate capitalized name tokens (including all caps).
+    const nombreLabelRegex = /(?<![\p{L}\p{N}])(?:Nombre(?:[ \t]+y[ \t]+apellidos)?|Paciente)[ \t]*:[ \t]*([^\r\n.;,:]{1,160})(?=[ \t]*(?:[\r\n.;,:]|$))/giu;
     while ((match = nombreLabelRegex.exec(text)) !== null) {
-        const nombre = limpiarNombrePaciente(match[1]);
-        if (!nombre) continue;
-        const startPos = match.index + match[0].indexOf(match[1]);
+        const nombre = match[1].trim();
+        const tokens = nombre.split(/[ \t]+/);
+        if (tokens.length < 2 || tokens.length > 6) continue;
+        let count = 0;
+        let valid = true;
+        for (const token of tokens) {
+            const nfc = token.normalize('NFC');
+            const lower = nfc.toLowerCase();
+            if (esParticulaNombre(lower) && count > 0) continue;
+            if (!/^\p{Lu}[\p{L}\p{M}]+(?:[-'’]\p{Lu}[\p{L}\p{M}]+)*$/u.test(nfc) ||
+                CONFIG.palabrasExcluidasPaciente.includes(lower) ||
+                CONFIG.noApellidos.includes(lower)) {
+                valid = false;
+                break;
+            }
+            count++;
+        }
+        if (!valid || count < 2 || esParticulaNombre(tokens.at(-1).toLowerCase())) continue;
+        // "Paciente:" can introduce a clinical heading rather than a name.
+        // Require dictionary evidence there; the separate residual gate can
+        // still stop an unresolved ambiguous field without deleting its text.
+        if (/^Paciente[ \t]*:/i.test(match[0]) &&
+            !verificarNombreEnDiccionarios(tokens, dictionaries, normalizeText)) continue;
+        const startPos = match.index + match[0].lastIndexOf(nombre);
         addEntity({
             type: 'NOMBRE',
             subtype: 'paciente',
             text: nombre,
             original: nombre,
             position: { start: startPos, end: startPos + nombre.length },
-            confidence: 0.95
+            confidence: 0.99
         });
     }
 

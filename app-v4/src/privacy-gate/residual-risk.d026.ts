@@ -122,7 +122,26 @@ function hasDirectSignal(s: string): boolean {
     /(?:^|[^\p{L}\p{N}])(?:nhc|n\.?h\.?c\.?|n[º°]?\s*historia(?:\s+cl[ií]nica)?|historia\s+cl[ií]nica|h\.?c\.?)\s*[:.\-]?\s*[a-z]{0,4}\d(?:[\s.\-]?\d){2,}[a-z0-9/.\-]*/iu;
   const labelledCard =
     /(?:^|[^\p{L}\p{N}])(?:cip|sip|tis|tsi|ts|tarjeta\s+sanitaria)\s*[:.\-]?\s*[a-z]{0,4}[\s.\-]?\d(?:[\s.\-]?\d){5,15}[a-z0-9/.\-]*/iu;
+  // Independent high-signal check on the actual output, not the detector's
+  // inventory. A labelled multiword capitalized identity must not survive.
+  // Numeric canonical patient pseudonyms do not match the letter-only field.
+  const labelledName =
+    /(?:^|[^\p{L}\p{N}])(?:nombre(?:[ \t]+y[ \t]+apellidos)?|paciente)[ \t]*:[ \t]*([^\r\n.;,:]{1,160})(?=[ \t]*(?:[\r\n.;,:]|$))/giu;
+  const survivingName = Array.from(s.normalize("NFC").matchAll(labelledName)).some((m) => {
+    const words = m[1].trim().split(/[ \t]+/);
+    if (words.length < 2 || words.length > 6) return false;
+    const names = words.filter((word) => !/^(?:de|del|la|las|los|y|i)$/iu.test(word));
+    if (/^(?:no|sin|ninguno|ninguna|desconocido|desconocida)$/iu.test(names[0] ?? "")) return false;
+    return (
+      names.length >= 2 &&
+      names.every((word) => /^\p{Lu}[\p{L}\p{M}]+(?:[-'’]\p{Lu}[\p{L}\p{M}]+)*$/u.test(word))
+    );
+  });
+  const labelledPassport =
+    /(?:^|[^\p{L}\p{N}])(?:pasaporte|passport)[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)[A-Z0-9]+(?:[-/][A-Z0-9]+)*(?![\p{L}\p{N}/-])/iu;
   return (
+    survivingName ||
+    labelledPassport.test(s) ||
     separatedPhones.length > 0 ||
     tokens.some((t) =>
       detectColumnContentSignals(t.replace(/[.]+$/u, "")).some(

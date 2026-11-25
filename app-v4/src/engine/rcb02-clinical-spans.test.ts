@@ -71,3 +71,57 @@ describe.each(policies)("RC-B F-020 %s", (policyId) => {
     });
   }
 });
+
+describe.each(policies)("RC-B F-033/F-034 %s", (policyId) => {
+  it.each(["LUCÍA ZAFIRO", "Lucía Zafiro".normalize("NFD"), "ÁLVARO MUÑOZ".normalize("NFD")])(
+    "protects complete explicit name %s with original offsets",
+    (name) => {
+      const clinical = "Control estable. No suspender 2,5 mg.";
+      const text = "Nombre: " + name + ". " + clinical;
+      const { result, safe, risk } = reviewed(text, policyId);
+      expect(
+        result.entities.some(
+          (e) => e.type === "NOMBRE" && text.slice(e.position.start, e.position.end) === name
+        )
+      ).toBe(true);
+      expect(safe.text).toContain(clinical);
+      for (const part of name.normalize("NFC").split(" ")) {
+        expect(safe.text.normalize("NFC").toLowerCase()).not.toContain(part.toLowerCase());
+      }
+      expect(safe.text).not.toMatch(/\p{M}/u);
+      expect(risk.checksPassed).toBe(true);
+    }
+  );
+  it.each(["PAS-ZZ-0009876", "ZZ1239876"])("protects labelled passport %s", (marker) => {
+    const clinical = "No presenta alergias. Dosis: 0,5 mg.";
+    const { safe, risk } = reviewed("Pasaporte: " + marker + "; " + clinical, policyId);
+    expect(safe.text).not.toContain(marker);
+    expect(safe.text).toContain(clinical);
+    expect(risk.checksPassed).toBe(true);
+  });
+  it.each([
+    "Nombre: LUCÍA ZAFIRO",
+    "Nombre: Lucía Zafiro".normalize("NFD"),
+    "Pasaporte: PAS-ZZ-0009876",
+  ])("independent residual gate blocks missed explicit identifier %s", (originalText) => {
+    const session = createReviewSession({ originalText, detections: [] });
+    expect(assessTextResidualRisk(session, policyId, buildSafeOutput(session)).checksPassed).toBe(
+      false
+    );
+  });
+});
+
+describe.each(policies)("RC-B explicit-name negative control %s", (policyId) => {
+  it("does not delete an ambiguous clinical heading following Paciente:", () => {
+    const clinical = "Paciente: ESTADO GENERAL. No suspender 2,5 mg.";
+    const { safe } = reviewed(clinical, policyId);
+    expect(safe.text).toContain("ESTADO GENERAL");
+    expect(safe.text).toContain("No suspender 2,5 mg.");
+  });
+  it("preserves a medication name label", () => {
+    const clinical = "Nombre del fármaco: PREDNISONA. Dosis 2,5 mg.";
+    const { safe, risk } = reviewed(clinical, policyId);
+    expect(safe.text).toContain(clinical);
+    expect(risk.checksPassed).toBe(true);
+  });
+});
