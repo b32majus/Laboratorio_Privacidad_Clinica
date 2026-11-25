@@ -1,8 +1,13 @@
+import { getTextIdentityGroups, type TextIdentityInput } from "./text-identity.d026";
 import { availableTextLocationTreatments, type TextLocationTreatment } from "./text-location.d026";
 import type { PrivacyPolicyId } from "../domain/job";
 import type { AgeBandWidth } from "../engine/age-operator";
 import { availableTextAgeBands } from "./text-age.d026";
-import { TextExceptionCategories, TextExceptionTreatment } from "./TextExceptionPanels.d026";
+import {
+  TextExceptionCategories,
+  TextExceptionTreatment,
+  TextIdentityPanel,
+} from "./TextExceptionPanels.d026";
 import {
   nextExceptionPending,
   textExceptionCategory,
@@ -149,6 +154,17 @@ export type ReviewWorkspaceProps = {
     policy: PrivacyPolicyId
   ) => void;
   readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
+  readonly onConfirmIdentity?: (
+    expected: ReviewSession,
+    input: TextIdentityInput,
+    policy: PrivacyPolicyId,
+    code: string
+  ) => void;
+  readonly onUndoIdentity?: (
+    expected: ReviewSession,
+    code: string,
+    policy: PrivacyPolicyId
+  ) => void;
   readonly onResetDecision?: (expected: ReviewSession, id: string) => void;
   /** Apply an explicit decision through the domain state bridge. */
   readonly onDecide: (
@@ -263,6 +279,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const [groupReceipt, setGroupReceipt] = useState<{
     session: ReviewSession;
     ids: readonly string[];
+    code?: string;
+    undo?: boolean;
   } | null>(null);
   const [keepOriginalIntent, setKeepOriginalIntent] = useState<KeepOriginalIntent | null>(null);
   // Canonical decisions retain detection identity; manual appends retain the
@@ -483,9 +501,23 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     if (
       sameContext &&
       session !== groupReceipt.session &&
-      groupReceipt.ids.every((id) => session.decisions[id]?.status === "accepted")
+      (groupReceipt.code
+        ? groupReceipt.undo
+          ? !getTextIdentityGroups(session).some((g) => g.code === groupReceipt.code) &&
+            groupReceipt.ids.every((id) => !session.decisions[id])
+          : getTextIdentityGroups(session).some(
+              (g) =>
+                g.code === groupReceipt.code &&
+                g.memberIds.length === groupReceipt.ids.length &&
+                g.memberIds.every((id, i) => id === groupReceipt.ids[i])
+            )
+        : groupReceipt.ids.every((id) => session.decisions[id]?.status === "accepted"))
     ) {
-      setSelectedId(nextExceptionPending(session, groupReceipt.ids[groupReceipt.ids.length - 1]));
+      setSelectedId(
+        groupReceipt.undo
+          ? groupReceipt.ids[0]
+          : nextExceptionPending(session, groupReceipt.ids[groupReceipt.ids.length - 1])
+      );
       setError(null);
     } else {
       setError("No se pudo confirmar la selección. Revisa los hallazgos actuales.");
@@ -663,6 +695,12 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       if (target) selectDetection(target.id);
       return;
     }
+    if (
+      clinical &&
+      selected &&
+      getTextIdentityGroups(session).some((g) => g.memberIds.includes(selected.id))
+    )
+      return;
     switch (event.key.toLowerCase()) {
       case "a":
         if (!selected || selected.proposed === undefined) return;
@@ -1072,6 +1110,56 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                     }}
                   />
                 )}
+                {clinical &&
+                  category === "patient" &&
+                  props.policyId === "standard" &&
+                  props.onConfirmIdentity &&
+                  props.onUndoIdentity && (
+                    <TextIdentityPanel
+                      session={session}
+                      selectedId={selectedId}
+                      blocked={groupBlocked}
+                      onConfirm={(expected, input, code) => {
+                        if (
+                          groupBlocked ||
+                          currentContextRef.current.session !== expected ||
+                          currentContextRef.current.policyId !== "standard" ||
+                          disposedRef.current
+                        )
+                          return;
+                        try {
+                          props.onConfirmIdentity?.(expected, input, "standard", code);
+                          setGroupReceipt({ session: expected, ids: input.memberIds, code });
+                        } catch {
+                          setError(
+                            "No se pudo confirmar la vinculación. Revisa los fragmentos seleccionados."
+                          );
+                        }
+                      }}
+                      onUndo={(expected, code) => {
+                        if (
+                          groupBlocked ||
+                          currentContextRef.current.session !== expected ||
+                          currentContextRef.current.policyId !== "standard" ||
+                          disposedRef.current
+                        )
+                          return;
+                        try {
+                          const g = getTextIdentityGroups(expected).find((x) => x.code === code);
+                          if (!g) return;
+                          props.onUndoIdentity?.(expected, code, "standard");
+                          setGroupReceipt({
+                            session: expected,
+                            ids: g.memberIds,
+                            code,
+                            undo: true,
+                          });
+                        } catch {
+                          setError("No se pudo deshacer el grupo.");
+                        }
+                      }}
+                    />
+                  )}
                 {paneElements.inspector}
                 {clinical && <PreviewPane session={session} clinical />}
               </div>
@@ -1769,6 +1857,10 @@ function InspectorPane(props: {
   onRemove?: (id: string) => void;
 }): ReactElement {
   const { session, selected } = props;
+  const linkedGroup =
+    props.clinicalExceptions && selected
+      ? getTextIdentityGroups(session).find((g) => g.memberIds.includes(selected.id))
+      : undefined;
   // Replaces ONLY the Accept control; modification, restore, notes, manual
   // append and navigation keep their behaviour (finished never means locked).
   const finishedNotice = (
@@ -1959,7 +2051,17 @@ function InspectorPane(props: {
         </>
       )}
 
-      {selected && (
+      {linkedGroup && (
+        <div className="mt-3 rounded border border-primary bg-white p-3 text-sm">
+          <strong>Vinculado a {linkedGroup.code}</strong>
+          <p>
+            Para modificar este hallazgo, deshaz primero el grupo completo desde Identidad de
+            paciente.
+          </p>
+          {props.reviewComplete && finishedNotice}
+        </div>
+      )}
+      {selected && !linkedGroup && (
         <div className="mt-3 space-y-3 border-t border-primary pt-3">
           {selected.proposed !== undefined && (
             <p className="text-sm">

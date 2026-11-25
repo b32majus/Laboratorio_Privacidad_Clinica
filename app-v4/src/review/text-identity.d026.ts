@@ -121,6 +121,13 @@ export function getTextIdentityGroups(session: ReviewSession): readonly TextIden
   }
   return groups;
 }
+export function eligibleTextIdentityMembers(session: ReviewSession): readonly ReviewDetection[] {
+  return session.detections.filter(
+    (d) =>
+      eligibleNarrativeTreatmentDetection(session, d.id) !== undefined &&
+      (isName(d) || referenceValue(session, d) !== undefined)
+  );
+}
 export function previewTextIdentityGroup(
   session: ReviewSession,
   input: TextIdentityInput,

@@ -1,3 +1,9 @@
+import {
+  eligibleTextIdentityMembers,
+  getTextIdentityGroups,
+  previewTextIdentityGroup,
+  type TextIdentityInput,
+} from "./text-identity.d026";
 import { useRef, useState, type ReactElement, type ReactNode } from "react";
 import type { ReviewSession } from "./review-domain";
 import { decisionStatusOf, statusLabel } from "./reviewWorkspaceModel";
@@ -78,8 +84,9 @@ export function TextExceptionCategories({
         ))}
       </ul>
       <p className="mt-3 rounded border border-primary bg-white p-2 text-xs">
-        Identidad: no se han verificado vínculos entre pacientes o identificadores. Los nombres y
-        las fechas necesitan contexto.
+        {getTextIdentityGroups(session).length
+          ? `${getTextIdentityGroups(session).length} grupos de identidad confirmados expresamente. Los demás hallazgos necesitan contexto.`
+          : "Identidad: no se han verificado vínculos entre pacientes o identificadores. Los nombres y las fechas necesitan contexto."}
       </p>
       <details className="mt-3">
         <summary className="cursor-pointer text-sm font-semibold text-primary-dark">
@@ -255,6 +262,234 @@ export function TextExceptionTreatment({
           )}
         </div>
       )}
+    </section>
+  );
+}
+
+/** Optional, explicit identity review. The draft never owns review decisions. */
+export function TextIdentityPanel({
+  session,
+  selectedId,
+  blocked,
+  onConfirm,
+  onUndo,
+}: {
+  session: ReviewSession;
+  selectedId: string | null;
+  blocked: boolean;
+  onConfirm: (expected: ReviewSession, input: TextIdentityInput, code: string) => void;
+  onUndo: (expected: ReviewSession, code: string) => void;
+}): ReactElement {
+  type Draft = {
+    session: ReviewSession;
+    selectedId: string | null;
+    open: boolean;
+    referenceId: string;
+    ids: readonly string[];
+    code: string | null;
+  };
+  const empty = (): Draft => ({
+    session,
+    selectedId,
+    open: false,
+    referenceId: "",
+    ids: [],
+    code: null,
+  });
+  const [draft, setDraft] = useState<Draft>(empty);
+  const current =
+    draft.session === session && draft.selectedId === selectedId && !blocked ? draft : empty();
+  if (
+    current !== draft &&
+    (draft.open || draft.session !== session || draft.selectedId !== selectedId)
+  )
+    setDraft(current);
+  const intent = useRef<Draft | null>(null);
+  intent.current = current.code ? current : null;
+  const candidates = eligibleTextIdentityMembers(session),
+    groups = getTextIdentityGroups(session);
+  const refs = candidates.filter((d) => d.type === "IDENTIFICADOR"),
+    names = candidates.filter((d) => d.type === "NOMBRE");
+  const input: TextIdentityInput = {
+    referenceId: current.referenceId,
+    memberIds: [current.referenceId, ...current.ids],
+  };
+  let preview: string | null = null;
+  if (current.referenceId && current.ids.length) {
+    try {
+      preview = previewTextIdentityGroup(session, input, "standard").code;
+    } catch {
+      /* invalid selection is not confirmable */
+    }
+  }
+  const update = (change: Partial<Draft>) => {
+    intent.current = null;
+    setDraft({ ...current, ...change, code: null });
+  };
+  return (
+    <section aria-label="Vinculación de identidad" className={card}>
+      <h3 className={heading}>Vincular hallazgos de un paciente</h3>
+      <p className="mt-1 text-xs">
+        Opcional. Confirma solo fragmentos que sabes que pertenecen a la misma persona. No se
+        deducen vínculos por nombres ni cercanía.
+      </p>
+      {groups.map((g) => (
+        <div key={g.code} className="mt-3 rounded border border-primary bg-white p-3 min-w-0">
+          <strong>{g.code} · Vinculación confirmada</strong>
+          <ul className="mt-1 text-sm break-words">
+            {g.memberIds.map((id) => {
+              const d = session.detections.find((x) => x.id === id);
+              return (
+                <li key={id}>
+                  {d?.original} → {d?.type === "IDENTIFICADOR" ? "eliminado" : g.code}
+                </li>
+              );
+            })}
+          </ul>
+          <button
+            type="button"
+            className={`${button} mt-2`}
+            disabled={blocked || current.open}
+            onClick={() => onUndo(session, g.code)}
+          >
+            Deshacer grupo {g.code}
+          </button>
+        </div>
+      ))}
+      {!current.open ? (
+        <button
+          type="button"
+          className={`${button} mt-3`}
+          disabled={blocked || !refs.length || !names.length}
+          onClick={() => update({ open: true })}
+        >
+          Vincular hallazgos
+        </button>
+      ) : (
+        <div className="mt-3 space-y-3 rounded border border-primary bg-white p-3">
+          <label className="block text-sm font-semibold">
+            NHC de referencia
+            <select
+              className="mt-1 block w-full min-w-0 rounded border border-primary p-2 text-sm"
+              value={current.referenceId}
+              onChange={(e) => update({ referenceId: e.target.value, ids: [] })}
+            >
+              <option value="">Seleccionar NHC</option>
+              {refs.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.original} · posición {d.start}
+                </option>
+              ))}
+            </select>
+          </label>
+          <fieldset>
+            <legend className="text-sm font-semibold">Fragmentos de la misma persona</legend>
+            {candidates
+              .filter((d) => d.id !== current.referenceId)
+              .map((d) => (
+                <label key={d.id} className="mt-2 flex gap-2 items-start text-sm break-words">
+                  <input
+                    type="checkbox"
+                    aria-label={`Seleccionar ${d.original} · posición ${d.start}`}
+                    checked={current.ids.includes(d.id)}
+                    disabled={!current.referenceId}
+                    onChange={(e) =>
+                      update({
+                        ids: e.target.checked
+                          ? [...current.ids, d.id]
+                          : current.ids.filter((id) => id !== d.id),
+                      })
+                    }
+                  />
+                  <span className="min-w-0">
+                    <strong>{d.original}</strong>
+                    <small className="block text-neutral-700">
+                      {session.originalText.slice(Math.max(0, d.start - 24), d.start)}[{d.original}]
+                      {session.originalText.slice(d.end, d.end + 24)}
+                    </small>
+                  </span>
+                </label>
+              ))}
+          </fieldset>
+          {!preview && current.ids.length > 0 && (
+            <p role="status" className="text-xs">
+              Selección incompatible: comprueba la referencia y los fragmentos. Debe incluir al
+              menos un nombre y ningún NHC distinto.
+            </p>
+          )}
+          {current.code && preview === current.code ? (
+            <div
+              role="group"
+              aria-label="Confirmar vinculación"
+              className="border-t border-primary pt-3"
+            >
+              <strong>
+                {current.code} · {input.memberIds.length} fragmentos
+              </strong>
+              <ul className="mt-2 text-sm break-words">
+                {input.memberIds.map((id) => {
+                  const d = session.detections.find((x) => x.id === id);
+                  return (
+                    <li key={id}>
+                      {d?.original} → {d?.type === "IDENTIFICADOR" ? "eliminado" : current.code}
+                    </li>
+                  );
+                })}
+              </ul>
+              <p className="mt-2 text-xs">
+                Confirma que todos corresponden a la misma persona. La relación con el NHC queda
+                exclusivamente en la traza confidencial.
+              </p>
+              <button
+                type="button"
+                className={`${primary} mt-2`}
+                onClick={(e) => {
+                  if (
+                    e.detail >= 2 ||
+                    intent.current !== current ||
+                    blocked ||
+                    preview !== current.code ||
+                    !current.code
+                  )
+                    return;
+                  intent.current = null;
+                  onConfirm(session, input, current.code);
+                  setDraft(empty());
+                }}
+              >
+                Confirmar vinculación
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              className={primary}
+              disabled={!preview || blocked}
+              onClick={() => {
+                if (preview) setDraft({ ...current, code: preview });
+              }}
+            >
+              Revisar vinculación
+            </button>
+          )}
+          <button
+            type="button"
+            className={button}
+            onClick={() => {
+              intent.current = null;
+              setDraft(empty());
+            }}
+          >
+            Cancelar vinculación
+          </button>
+        </div>
+      )}
+      {!refs.length || !names.length ? (
+        <p className="mt-2 text-xs">
+          Para vincular, necesitas un NHC y un nombre de paciente pendientes y elegibles. Puedes
+          revisar los demás hallazgos individualmente.
+        </p>
+      ) : null}
     </section>
   );
 }

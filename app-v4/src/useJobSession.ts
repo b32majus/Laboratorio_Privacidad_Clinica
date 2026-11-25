@@ -1,3 +1,10 @@
+import {
+  confirmTextIdentityGroup,
+  undoTextIdentityGroup,
+  assertTextIdentityDecisionAllowed,
+  assertTextIdentityManualAllowed,
+  type TextIdentityInput,
+} from "./review/text-identity.d026";
 import { confirmDirectDeletions } from "./review/text-exceptions.d026";
 import { confirmTextAgeBand } from "./review/text-age.d026";
 import {
@@ -1095,6 +1102,7 @@ export function useJobSession() {
         return;
       }
       if (!current.review) return;
+      assertTextIdentityDecisionAllowed(current.review, id, decision, extras);
       const review = applyDecision(current.review, id, decision, extras);
       setState({
         job: current.job ? withDerivedReviewState(current.job, review) : null,
@@ -1197,6 +1205,53 @@ export function useJobSession() {
     []
   );
 
+  const changeNarrativeIdentity = useCallback(
+    (
+      expected: ReviewSession,
+      policy: PrivacyPolicyId,
+      change: (session: ReviewSession) => ReviewSession
+    ) => {
+      const current = stateRef.current;
+      if (
+        policy !== "standard" ||
+        !current.job ||
+        current.job.kind !== "text" ||
+        current.job.currentStep !== "review" ||
+        current.job.policyId !== policy ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const jobId = current.job.id;
+      const next = change(expected);
+      setState((live) =>
+        live.job?.id === jobId &&
+        live.job.kind === "text" &&
+        live.job.currentStep === "review" &&
+        live.job.policyId === policy &&
+        live.review === expected &&
+        !live.batch
+          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
+          : live
+      );
+    },
+    []
+  );
+  const confirmNarrativeIdentity = useCallback(
+    (expected: ReviewSession, input: TextIdentityInput, policy: PrivacyPolicyId, code: string) =>
+      changeNarrativeIdentity(expected, policy, (session) =>
+        confirmTextIdentityGroup(session, expected, input, policy, code)
+      ),
+    [changeNarrativeIdentity]
+  );
+  const undoNarrativeIdentity = useCallback(
+    (expected: ReviewSession, code: string, policy: PrivacyPolicyId) =>
+      changeNarrativeIdentity(expected, policy, (session) =>
+        undoTextIdentityGroup(session, expected, code, policy)
+      ),
+    [changeNarrativeIdentity]
+  );
+
   const resetTextDecision = useCallback((expected: ReviewSession, id: string) => {
     const current = stateRef.current;
     if (
@@ -1210,6 +1265,7 @@ export function useJobSession() {
       return;
     const jobId = current.job.id,
       policyId = current.job.policyId;
+    assertTextIdentityDecisionAllowed(expected, id, "pending");
     const next = applyDecision(expected, id, "pending");
     setState((live) =>
       live.job?.id === jobId &&
@@ -1272,6 +1328,7 @@ export function useJobSession() {
         return;
       }
       if (!current.review) return;
+      assertTextIdentityManualAllowed(current.review, detection);
       const review = addManualDetection(current.review, detection);
       setState({
         job: current.job ? withDerivedReviewState(current.job, review) : null,
@@ -1889,6 +1946,8 @@ export function useJobSession() {
     confirmTextDirectDeletions,
     confirmNarrativeAgeBand,
     confirmNarrativeLocationTreatment,
+    confirmNarrativeIdentity,
+    undoNarrativeIdentity,
     resetTextDecision,
     addManual,
     selectDocument,

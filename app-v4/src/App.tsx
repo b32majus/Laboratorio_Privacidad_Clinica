@@ -1187,6 +1187,10 @@ export function App() {
               onConfirmDirectDeletions={
                 job?.kind === "text" ? session.confirmTextDirectDeletions : undefined
               }
+              onConfirmIdentity={
+                job?.kind === "text" ? session.confirmNarrativeIdentity : undefined
+              }
+              onUndoIdentity={job?.kind === "text" ? session.undoNarrativeIdentity : undefined}
               onResetDecision={job?.kind === "text" ? session.resetTextDecision : undefined}
               onDecide={session.decide}
               onAddManual={session.addManual}

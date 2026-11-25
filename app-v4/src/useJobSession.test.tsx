@@ -1799,3 +1799,47 @@ describe("D026 D2 narrative location authority", () => {
     expect(result.current.job?.outputs.safeOutputReady).toBe(false);
   });
 });
+
+describe("D026 D4b narrative identity live bridge", () => {
+  it("commits, blocks individual changes, rejects stale requests and undoes atomically", async () => {
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({
+        type: "pasted-text",
+        text: "Nombre: Carmen Sanchez. NHC: 00012345. Control clínico estable.",
+      })
+    );
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const s = result.current.review!,
+      ref = s.detections.find((d) => d.type === "IDENTIFICADOR" && d.subtype === "nhc")!,
+      name = s.detections.find((d) => d.type === "NOMBRE" && d.subtype === "paciente")!;
+    expect(ref).toBeDefined();
+    expect(name).toBeDefined();
+    const input = { referenceId: ref.id, memberIds: [ref.id, name.id] };
+    act(() => result.current.confirmNarrativeIdentity(s, input, "strict", "PAC_001"));
+    expect(result.current.review).toBe(s);
+    act(() => result.current.confirmNarrativeIdentity(s, input, "standard", "PAC_001"));
+    const a = result.current.review!;
+    expect(a.identityGroups).toHaveLength(1);
+    expect(a.decisions[name.id]).toMatchObject({ replacement: "PAC_001" });
+    expect(a.decisions[ref.id]).toMatchObject({ replacement: "" });
+    expect(() =>
+      act(() => result.current.decide(name.id, "modified", { replacement: "otro" }))
+    ).toThrow();
+    expect(() => act(() => result.current.resetTextDecision(a, ref.id))).toThrow();
+    expect(() =>
+      act(() => result.current.addManual({ start: name.start, end: name.end, type: "NOMBRE" }))
+    ).toThrow();
+    expect(result.current.review).toBe(a);
+    act(() => result.current.undoNarrativeIdentity(s, "PAC_001", "standard"));
+    expect(result.current.review).toBe(a);
+    act(() => result.current.undoNarrativeIdentity(a, "PAC_001", "standard"));
+    expect(result.current.review?.identityGroups).toBeUndefined();
+    expect(result.current.review?.decisions).toEqual({});
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
+  });
+});
