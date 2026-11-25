@@ -56,7 +56,7 @@ import {
   POLICY_AVAILABILITY_LABELS,
   POLICY_IDS,
 } from "./policy-guidance";
-import { localizeDomainErrorMessage } from "./presentation/domain-message-labels";
+import { ENCODING_REFUSAL_ES, localizeDomainErrorMessage } from "./presentation/domain-message-labels";
 import { useJobSession } from "./useJobSession";
 
 const STEP_LABELS: Record<FlowStep, string> = {
@@ -112,6 +112,12 @@ const focusRing =
 type StartSurfaceRefusal = {
   readonly code: JobModelErrorCode | ExtractionErrorCode;
   readonly fileName?: string;
+  /**
+   * RC-B 01 (F-001): 1-based page numbers the adapter could verify as
+   * unverifiable visual content. Structural information only — never any page
+   * content — so the Spanish copy can say WHERE the gap is.
+   */
+  readonly pages?: readonly number[];
 };
 
 /**
@@ -157,14 +163,36 @@ function presentStartSurfaceRefusal(refusal: StartSurfaceRefusal): string {
     }
     case "pdf-no-text-layer":
       return quoted === null
-        ? "El PDF no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR o usa un PDF con capa de texto e inténtalo de nuevo."
-        : `El PDF ${quoted} no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR o usa un PDF con capa de texto e inténtalo de nuevo.`;
+        ? "El PDF no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR en tu equipo (localmente) o usa un PDF con capa de texto e inténtalo de nuevo."
+        : `El PDF ${quoted} no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR en tu equipo (localmente) o usa un PDF con capa de texto e inténtalo de nuevo.`;
+    case "pdf-partial-text-coverage": {
+      // RC-B 01 (F-001): the document is refused because part of it cannot be
+      // verified, not because it is empty. The copy names the pages (when the
+      // adapter verified them), offers the two local remedies and never invites
+      // sending the document to a remote OCR service.
+      const pages = refusal.pages ?? [];
+      const where =
+        pages.length === 0
+          ? ""
+          : pages.length === 1
+            ? ` en la página ${pages[0]}`
+            : ` en las páginas ${pages.join(", ")}`;
+      const subject = quoted === null ? "El PDF" : `El PDF ${quoted}`;
+      return `${subject} combina texto extraíble con contenido visual que no se puede verificar${where}: puede haber información clínica fuera de la capa de texto. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
+    }
     case "extraction-failed":
       return quoted === null
         ? "No se pudo leer el documento; puede estar dañado o no ser un archivo válido. Comprueba el archivo o conviértelo e inténtalo de nuevo."
         : `No se pudo leer el documento ${quoted}; puede estar dañado o no ser un archivo válido. Comprueba el archivo o conviértelo e inténtalo de nuevo.`;
     case "input-too-large":
       return "La entrada supera el tamaño admitido para procesarla en este dispositivo. Divídela en partes más pequeñas y crea un trabajo por cada parte.";
+    case "unsupported-encoding":
+      // RC-B 01 (F-002): the remedy is local, concrete and never a guess about
+      // which legacy encoding the file used. The same sentence is reused for
+      // CSV through `localizeDomainErrorMessage`.
+      return quoted === null
+        ? ENCODING_REFUSAL_ES
+        : `El archivo ${quoted} no usa una codificación de texto admitida. ${ENCODING_REFUSAL_ES}`;
     default:
       return "La entrada no se pudo usar para crear un trabajo. Revisa el texto o los archivos e inténtalo de nuevo.";
   }
@@ -290,7 +318,10 @@ export function App() {
    * carries the already-visible source name of a refused file (captured by the
    * intake caller); no classification or refusal decision happens here.
    */
-  const handleCreateJob = (input: JobInput, refusalContext?: { readonly fileName?: string }) => {
+  const handleCreateJob = (
+    input: JobInput,
+    refusalContext?: { readonly fileName?: string; readonly pages?: readonly number[] }
+  ) => {
     try {
       // D-025: the draft policy is applied to the new Job inside the SAME
       // creation write, before any processing attempt exists.
@@ -298,7 +329,14 @@ export function App() {
     } catch (error) {
       setInputError(
         error instanceof JobModelError
-          ? { kind: "refusal", refusal: { code: error.code, fileName: refusalContext?.fileName } }
+          ? {
+              kind: "refusal",
+              refusal: {
+                code: error.code,
+                fileName: refusalContext?.fileName,
+                pages: refusalContext?.pages,
+              },
+            }
           : { kind: "text", message: "La entrada no se pudo usar para crear un trabajo." }
       );
       return false;
@@ -355,13 +393,14 @@ export function App() {
                 error: { code: result.error.code, message: result.error.message },
               },
       }));
-      // REC-08 F1: carry the first refused file's already-visible name so the
-      // Spanish presentation can name it; the domain still owns the refusal.
+      // REC-08 F1: carry the first refused file's already-visible name (and,
+      // for a PDF coverage refusal, the pages the adapter verified) so the
+      // Spanish presentation can name them; the domain still owns the refusal.
       const firstFailure = results.find((result) => result.status === "failed");
       handleCreateJob(
         { type: "files", files: jobFiles },
         firstFailure !== undefined && firstFailure.status === "failed"
-          ? { fileName: firstFailure.sourceName }
+          ? { fileName: firstFailure.sourceName, pages: firstFailure.error.pages }
           : undefined
       );
     } finally {

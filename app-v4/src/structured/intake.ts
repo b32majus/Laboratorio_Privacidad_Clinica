@@ -7,7 +7,10 @@
  * `excel.ts` (governed same-origin SheetJS) for workbooks. This module never
  * re-implements a parser and never guesses a sheet:
  *
- *  - a CSV file is parsed through the consolidated `parseCsv` authority;
+ *  - a CSV file is parsed through the consolidated `parseCsv` authority, and
+ *    its bytes are decoded by the ONE shared byte-first decoder
+ *    (`input/text-decoder.ts`, RC-B 01 / F-002): an unauthorized encoding is a
+ *    typed refusal instead of text with substituted characters;
  *  - the common supported-size authority (`engine/input-limits.ts`, T15 #19;
  *    STRUCT-012 / issue #43 A1) is applied before any grid is returned: an
  *    oversize CSV is refused with the shared typed `input-too-large` failure
@@ -31,6 +34,7 @@
  * URL. This module contains no console.* calls.
  */
 import { extensionOf, type SourceFileLike } from "../input/extracted-source";
+import { decodeTextBytes } from "../input/text-decoder";
 import { oversizeInputFor, oversizeInputForLength } from "../engine/input-limits";
 import { CsvParseError, parseCsv } from "./csv";
 import { listSheetNames, parseStructuredWorkbook, type ParsedWorkbookResult } from "./excel";
@@ -64,14 +68,6 @@ async function readBytes(file: SourceFileLike): Promise<ArrayBuffer> {
     reader.onerror = () => reject(reader.error ?? new Error("Blob read failed."));
     reader.readAsArrayBuffer(file as unknown as Blob);
   });
-}
-
-/** Read the file's bytes as UTF-8 text. */
-async function readText(file: SourceFileLike): Promise<string> {
-  if (typeof file.text === "function") {
-    return file.text();
-  }
-  return new TextDecoder("utf-8").decode(await readBytes(file));
 }
 
 function readFailure(fileName: string): StructuredReadOutcome {
@@ -155,12 +151,19 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
   const extension = extensionOf(file.name);
 
   if (extension === "csv") {
-    let text: string;
+    let bytes: ArrayBuffer;
     try {
-      text = await readText(file);
+      bytes = await readBytes(file);
     } catch {
       return readFailure(file.name);
     }
+    // ONE shared byte-first decoding authority (RC-B 01 / F-002) for CSV and
+    // TXT: an unauthorized encoding is a typed refusal, never substituted text.
+    const decoded = decodeTextBytes(bytes);
+    if (decoded.status === "failed") {
+      return { status: "failed", code: decoded.code, message: decoded.message };
+    }
+    const text = decoded.text;
     // Supported-size authority (STRUCT-012): an oversize CSV is refused with
     // the shared typed failure BEFORE the full parse, exactly like every
     // other input path (T15 #19). Nothing is truncated.

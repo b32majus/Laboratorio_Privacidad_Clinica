@@ -28,6 +28,7 @@
  * `headerRowIndex` is bounded to the inspected rows and validated.
  */
 import { isBlankCell, type StructuredCell, type StructuredGrid } from "./grid";
+import { cellsFailureFor } from "../engine/input-limits";
 import { excelSerialToIsoDate } from "./excel-serial";
 import { resolveHeaderRow, validateHeaderRowSelection, type HeaderRowMatrix } from "./header-row";
 import { loadXlsx, type XlsxCell, type XlsxLib, type XlsxWorksheet } from "./xlsx-loader";
@@ -39,7 +40,9 @@ export type StructuredWorkbookFailureCode =
   | "empty-sheet"
   | "excel-cell-error"
   | "excel-date-out-of-range"
-  | "invalid-header-row";
+  | "invalid-header-row"
+  | "invalid-cell-range"
+  | "input-too-large";
 
 export type ParsedWorkbookResult =
   | { readonly status: "success"; readonly grid: StructuredGrid }
@@ -207,6 +210,83 @@ type WorksheetMatrixResult =
       readonly message: string;
     };
 
+/** Excel's own worksheet limits (1 048 576 rows × 16 384 columns). */
+const EXCEL_MAX_ROWS = 1_048_576;
+const EXCEL_MAX_COLUMNS = 16_384;
+
+/** One validated used range: the counts every later step relies on. */
+export type WorksheetRangeCheck =
+  | {
+      readonly status: "ok";
+      readonly startRow: number;
+      readonly endRow: number;
+      readonly startColumn: number;
+      readonly endColumn: number;
+      readonly rowCount: number;
+      readonly columnCount: number;
+    }
+  | {
+      readonly status: "failed";
+      readonly code: "invalid-cell-range" | "input-too-large";
+      readonly message: string;
+    };
+
+const INVALID_RANGE_MESSAGE =
+  "The selected Excel sheet declares an invalid used range: its coordinates must be " +
+  "whole, non-negative and ordered inside the Excel limits of " +
+  `${EXCEL_MAX_ROWS} rows × ${EXCEL_MAX_COLUMNS} columns. The sheet is refused ` +
+  "instead of being read partially. Re-export the sheet or correct its used range.";
+
+function isWholeCoordinate(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Validate the declared used range of a worksheet BEFORE any cell is
+ * materialized (RC-B 01, F-003). The order matters: coordinates are checked
+ * for shape first (a broken range cannot be measured), then the cell product is
+ * applied against the shared `engine/input-limits` budget. Nothing is ever
+ * truncated, and a refusal never touches `encode_cell`.
+ */
+export function validateWorksheetRange(range: {
+  readonly s?: { readonly r?: unknown; readonly c?: unknown };
+  readonly e?: { readonly r?: unknown; readonly c?: unknown };
+}): WorksheetRangeCheck {
+  const startRow = range?.s?.r;
+  const startColumn = range?.s?.c;
+  const endRow = range?.e?.r;
+  const endColumn = range?.e?.c;
+  if (
+    !isWholeCoordinate(startRow) ||
+    !isWholeCoordinate(startColumn) ||
+    !isWholeCoordinate(endRow) ||
+    !isWholeCoordinate(endColumn)
+  ) {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
+  }
+  if (endRow < startRow || endColumn < startColumn) {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
+  }
+  if (endRow >= EXCEL_MAX_ROWS || endColumn >= EXCEL_MAX_COLUMNS) {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
+  }
+  const rowCount = endRow - startRow + 1;
+  const columnCount = endColumn - startColumn + 1;
+  const oversize = cellsFailureFor(rowCount, columnCount);
+  if (oversize) {
+    return { status: "failed", code: oversize.code, message: oversize.message };
+  }
+  return {
+    status: "ok",
+    startRow,
+    endRow,
+    startColumn,
+    endColumn,
+    rowCount,
+    columnCount,
+  };
+}
+
 function worksheetToMatrix(sheet: XlsxWorksheet, xlsx: XlsxLib): WorksheetMatrixResult {
   const ref = sheet["!ref"];
   if (typeof ref !== "string" || ref.length === 0) {
@@ -217,23 +297,25 @@ function worksheetToMatrix(sheet: XlsxWorksheet, xlsx: XlsxLib): WorksheetMatrix
     };
   }
 
-  const range = xlsx.utils.decode_range(ref);
-  const rowCount = range.e.r - range.s.r + 1;
-  if (rowCount <= 0) {
-    return {
-      status: "failed",
-      code: "empty-sheet",
-      message: "The selected Excel sheet is empty.",
-    };
+  let decoded: ReturnType<XlsxLib["utils"]["decode_range"]>;
+  try {
+    decoded = xlsx.utils.decode_range(ref);
+  } catch {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
   }
+
+  // RC-B 01 (F-003): the range is validated and budgeted HERE, before the
+  // row/column loops below can materialize anything.
+  const check = validateWorksheetRange(decoded);
+  if (check.status === "failed") return check;
 
   const ssfIsDate =
     typeof xlsx.SSF?.is_date === "function" ? (fmt: unknown) => xlsx.SSF.is_date(fmt) : null;
 
   const matrix: StructuredCell[][] = [];
-  for (let r = range.s.r; r <= range.e.r; r += 1) {
+  for (let r = check.startRow; r <= check.endRow; r += 1) {
     const row: StructuredCell[] = [];
-    for (let c = range.s.c; c <= range.e.c; c += 1) {
+    for (let c = check.startColumn; c <= check.endColumn; c += 1) {
       const address = xlsx.utils.encode_cell({ r, c });
       const cell = sheet[address] as XlsxCell | undefined;
       const cellResult = normalizeCell(cell, address, ssfIsDate);

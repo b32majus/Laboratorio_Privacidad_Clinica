@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { excelSerialToIsoDate } from "./excel-serial";
 import { isDateFormatted, listSheetNames, parseStructuredWorkbook, worksheetToGrid } from "./excel";
+import { cellsFailureFor } from "../engine/input-limits";
 import {
   resetXlsxLoaderForTests,
   type XlsxCell,
@@ -276,5 +277,121 @@ describe("excel-serial round trip against the governed bundle", () => {
     const cell = readBack.Sheets["Fechas"]["A1"] as XlsxCell | undefined;
     expect(cell?.t).toBe("n");
     expect(excelSerialToIsoDate(cell?.v as number)).toBe("2025-01-01");
+  });
+});
+
+/**
+ * RC-B 01 (F-003): the used range is validated BEFORE any cell is
+ * materialized. A worksheet can declare a used range of 16 384 × 1 048 576
+ * cells; iterating it would allocate gigabytes and block the browser, and the
+ * adapter used to walk it first and only then notice the size. The sentinel
+ * here is `encode_cell`: it is called once per materialized cell, so zero calls
+ * proves nothing was materialized.
+ */
+describe("worksheet range budget before materialization (RC-B 01, F-003)", () => {
+  type Range = { s: { r: number; c: number }; e: { r: number; c: number } };
+
+  /**
+   * A governed-SheetJS double whose decoded range is fixed by the test and
+   * whose `encode_cell` counts every materialized cell.
+   */
+  function fakeLib(range: Range): { lib: XlsxLib; encoded: () => number } {
+    let calls = 0;
+    const lib = {
+      version: "test-double",
+      SSF: { is_date: () => false },
+      utils: {
+        decode_range: () => range,
+        encode_cell: () => {
+          calls += 1;
+          return "A1";
+        },
+      },
+    } as unknown as XlsxLib;
+    return { lib, encoded: () => calls };
+  }
+
+  function sheetWithRef(ref: string): XlsxWorksheet {
+    return { "!ref": ref } as unknown as XlsxWorksheet;
+  }
+
+  it("refuses a whole-sheet range without materializing a single cell", () => {
+    const { lib, encoded } = fakeLib({ s: { r: 0, c: 0 }, e: { r: 1_048_575, c: 16_383 } });
+    const result = worksheetToGrid(sheetWithRef("A1:XFD1048576"), lib);
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.code).toBe("input-too-large");
+    expect(encoded()).toBe(0);
+  });
+
+  it("refuses one cell above the supported budget without materializing anything", () => {
+    // 1 001 × 1 000 = 1 001 000 cells > 1 000 000.
+    const { lib, encoded } = fakeLib({ s: { r: 0, c: 0 }, e: { r: 1_000, c: 999 } });
+    const result = worksheetToGrid(sheetWithRef("A1:ALL1001"), lib);
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.code).toBe("input-too-large");
+    expect(encoded()).toBe(0);
+  });
+
+  it("refuses coordinates that are not whole, non-negative and ordered", () => {
+    const invalidRanges: Range[] = [
+      // fractional row
+      { s: { r: 0.5, c: 0 }, e: { r: 3, c: 3 } },
+      // negative column
+      { s: { r: 0, c: -1 }, e: { r: 3, c: 3 } },
+      // end before start (row order)
+      { s: { r: 3, c: 0 }, e: { r: 1, c: 3 } },
+      // end before start (column order)
+      { s: { r: 0, c: 3 }, e: { r: 1, c: 1 } },
+      // beyond the Excel row limit (1 048 576 rows, 0-based)
+      { s: { r: 0, c: 0 }, e: { r: 1_048_576, c: 1 } },
+      // beyond the Excel column limit (16 384 columns, 0-based)
+      { s: { r: 0, c: 0 }, e: { r: 1, c: 16_384 } },
+    ];
+    for (const range of invalidRanges) {
+      const { lib, encoded } = fakeLib(range);
+      const result = worksheetToGrid(sheetWithRef("A1:B2"), lib);
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") {
+        expect(result.code).toBe("invalid-cell-range");
+        expect(result.message.length).toBeGreaterThan(0);
+      }
+      expect(encoded()).toBe(0);
+    }
+  });
+
+  it("refuses non-finite and unsafe coordinates", () => {
+    const invalidRanges: Range[] = [
+      { s: { r: Number.NaN, c: 0 }, e: { r: 3, c: 3 } },
+      { s: { r: 0, c: 0 }, e: { r: Number.POSITIVE_INFINITY, c: 3 } },
+      { s: { r: 0, c: 0 }, e: { r: Number.MAX_SAFE_INTEGER + 1, c: 1 } },
+    ];
+    for (const range of invalidRanges) {
+      const { lib, encoded } = fakeLib(range);
+      const result = worksheetToGrid(sheetWithRef("A1:B2"), lib);
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") expect(result.code).toBe("invalid-cell-range");
+      expect(encoded()).toBe(0);
+    }
+  });
+
+  it("still materializes a valid wide sheet (497 columns) exactly once per cell", () => {
+    const { lib, encoded } = fakeLib({ s: { r: 0, c: 0 }, e: { r: 1, c: 496 } });
+    const result = worksheetToGrid(sheetWithRef("A1:SR2"), lib);
+    expect(result.status).toBe("success");
+    if (result.status === "success") {
+      expect(result.grid.headers).toHaveLength(497);
+      expect(result.grid.rows).toHaveLength(1);
+    }
+    // Two rows × 497 columns, each materialized exactly once.
+    expect(encoded()).toBe(994);
+  });
+
+  it("shares ONE cell budget authority with the supported-size module", () => {
+    // Pure predicate: the limit itself is allowed, one more cell is refused.
+    expect(cellsFailureFor(1_000, 1_000)).toBeNull();
+    const refused = cellsFailureFor(1_000, 1_001);
+    expect(refused?.code).toBe("input-too-large");
+    expect(refused?.message).toContain("1000000");
+    expect(refused?.message).not.toContain("1.000.000");
   });
 });

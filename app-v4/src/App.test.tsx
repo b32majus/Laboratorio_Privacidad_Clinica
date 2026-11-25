@@ -1127,6 +1127,21 @@ describe("App document intake (T06)", () => {
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
   });
 
+  it("refuses a partially covered PDF in Spanish, names the page and creates no job (RC-B 01)", async () => {
+    await seedRealPdfJs();
+    render(<App />);
+    selectFiles([fixtureFile("sample-mixed-text-image.pdf")]);
+    fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
+    const alert = await screen.findByRole("alert", {}, { timeout: 10_000 });
+    // The refusal is presented as a Spanish failure + remedy, names the page
+    // the adapter verified, and never invites a remote OCR service.
+    expect(alert).toHaveTextContent(/contenido visual que no se puede verificar/i);
+    expect(alert).toHaveTextContent(/en la página 2/i);
+    expect(alert).toHaveTextContent(/capa de texto completa/i);
+    expect(alert).not.toHaveTextContent(/servicio|remoto|en línea/i);
+    expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
+  });
+
   it("creates a document job from the text-bearing PDF fixture", async () => {
     await seedRealPdfJs();
     render(<App />);
@@ -1511,8 +1526,12 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     const deferred = new Promise<string>((resolve) => {
       resolveText = resolve;
     });
-    // A File-like whose read only resolves when the oracle says so.
-    const slowFile = { name: "doc-a.txt", text: () => deferred } as unknown as File;
+    // A File-like whose BYTE read only resolves when the oracle says so
+    // (RC-B 01: the adapters decode bytes, never `Blob.text()`).
+    const slowFile = {
+      name: "doc-a.txt",
+      arrayBuffer: () => deferred.then((text) => new TextEncoder().encode(text).buffer),
+    } as unknown as File;
 
     selectFiles([slowFile, new File([BATCH_NOTE_B], "doc-b.txt")]);
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
@@ -1550,7 +1569,10 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     const deferred = new Promise<string>((resolve) => {
       resolveText = resolve;
     });
-    const slowFile = { name: "doc-a.txt", text: () => deferred } as unknown as File;
+    const slowFile = {
+      name: "doc-a.txt",
+      arrayBuffer: () => deferred.then((text) => new TextEncoder().encode(text).buffer),
+    } as unknown as File;
     selectFiles([slowFile, new File([BATCH_NOTE_B], "doc-b.txt")]);
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
     await waitFor(() => expect(documentSelector()).toHaveTextContent(/doc-b\.txt/));

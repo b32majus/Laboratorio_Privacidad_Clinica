@@ -55,8 +55,43 @@ afterEach(() => {
 });
 
 function textFile(name: string, text: string): SourceFileLike {
-  return { name, text: async () => text };
+  // Byte-first double (RC-B 01, F-002): the adapters decode BYTES, so a
+  // text-only double would bypass the shared encoding authority entirely.
+  const bytes = new TextEncoder().encode(text);
+  return { name, arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer };
 }
+
+function byteFile(name: string, bytes: Uint8Array): SourceFileLike {
+  return { name, arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer };
+}
+
+it("RC-B 01 F-002: the CSV intake refuses a CP1252 file instead of substituting characters", async () => {
+  // "id,nombre\n1,José" with 0xE9 for the accented vowel: valid CP1252, invalid
+  // UTF-8. Some other byte of the file is fine, so a non-fatal decode would
+  // succeed and hand over "Jos�" as if it were complete clinical content.
+  const bytes = new Uint8Array([
+    0x69, 0x64, 0x2c, 0x6e, 0x6f, 0x6d, 0x62, 0x72, 0x65, 0x0a, 0x31, 0x2c, 0x4a, 0x6f, 0x73,
+    0xe9,
+  ]);
+  const outcome = await readStructuredFile(byteFile("legacy-cp1252.csv", bytes));
+  expect(outcome.status).toBe("failed");
+  if (outcome.status === "failed") {
+    expect(outcome.code).toBe("unsupported-encoding");
+    expect(outcome.message).toMatch(/UTF-8/);
+  }
+  expect(JSON.stringify(outcome)).not.toContain("\uFFFD");
+});
+
+it("RC-B 01 F-002: the CSV intake decodes UTF-8 with accents and clinical codes exactly", async () => {
+  const note = "Diagnóstico: hipertensión arterial; TA 140/90, HbA1c 7,2 %";
+  const outcome = await readStructuredFile(
+    textFile("utf8.csv", `id,nota\nSYN-001,"${note}"`)
+  );
+  expect(outcome).toEqual({
+    status: "parsed",
+    grid: { headers: ["id", "nota"], rows: [["SYN-001", note]] },
+  });
+});
 
 it("REC-12 STRUCT-003: the public CSV intake selects the header separator, not note punctuation", async () => {
   const comma = await readStructuredFile(

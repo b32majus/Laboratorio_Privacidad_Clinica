@@ -15,8 +15,36 @@
  * returned unchanged, so a future or technical domain message can never be
  * silently swallowed by this mapping.
  */
-export function localizeDomainErrorMessage(message: string): string {
-  // ── Pasted text (input/extract) ────────────────────────────────────────
+/**
+ * RC-B 01 (F-002): the one Spanish remedy for an unauthorized text encoding.
+ * Shared by the TXT start surface (`App.tsx`) and the CSV/structured surface.
+ */
+export const ENCODING_REFUSAL_ES =
+  "Para poder leerlo, guarda el archivo como «UTF-8» en tu equipo (o como «UTF-16» con marca de orden de bytes) y vuelve a cargarlo. No se ha convertido ni sustituido ningún carácter.";
+
+/**
+ * Exact English sentences of the shared decoder (`input/text-decoder.ts`). They
+ * are matched verbatim: the decoder owns the facts (which encoding failed and
+ * why), this module owns only the Spanish wording.
+ */
+const UTF32_REFUSAL_EN =
+  "The text file is encoded as UTF-32, which this build does not support. Save it as UTF-8 (or as UTF-16 with a byte-order mark) and try again.";
+const INVALID_ENCODING_REFUSAL_EN =
+  "The text file is not valid UTF-8 or valid UTF-16 with a byte-order mark; it may have been saved in a legacy encoding such as CP1252. Save it as UTF-8 and try again.";
+const NUL_REFUSAL_EN =
+  "The text file contains NUL bytes without a byte-order mark, so its encoding is ambiguous (probably UTF-16). Save it as UTF-8 or as UTF-16 with a byte-order mark and try again.";
+const REPLACEMENT_CHAR_REFUSAL_EN =
+  "The text file contains the Unicode replacement character (U+FFFD), so its decoding is uncertain and characters may have been lost. Save it as UTF-8 and try again.";
+
+/**
+ * Exact English sentence of an invalid worksheet range
+ * (`structured/excel.ts`, RC-B 01 F-003). Matched verbatim; the adapter owns
+ * the facts.
+ */
+const INVALID_WORKSHEET_RANGE_EN =
+  "The selected Excel sheet declares an invalid used range: its coordinates must be whole, non-negative and ordered inside the Excel limits of 1048576 rows × 16384 columns. The sheet is refused instead of being read partially. Re-export the sheet or correct its used range.";
+
+export function localizeDomainErrorMessage(message: string): string {  // ── Pasted text (input/extract) ────────────────────────────────────────
   if (message === "Pasted text is empty; provide text before creating a job.") {
     return "El texto pegado está vacío; escribe o pega texto antes de crear el trabajo.";
   }
@@ -54,6 +82,34 @@ export function localizeDomainErrorMessage(message: string): string {
     );
   if (match) {
     return `No se pudo interpretar el archivo PDF "${match[1]}"; puede estar dañado o no ser un documento PDF válido.`;
+  }
+  // RC-B 01 (F-001): a partially covered PDF is refused, never a partial
+  // success. The page numbers are structural facts and are preserved.
+  match =
+    /^The PDF has extractable text, but (page(?:s)? [\d, ]+) (contains|contain) visual content that cannot be verified \(an image or image mask\)\. Part of the document may hold clinical content outside the text layer\. Use the original document with a complete text layer, or convert it to text locally before creating a job\.$/.exec(
+      message
+    );
+  if (match) {
+    return `El PDF combina texto extraíble con contenido visual que no se puede verificar en ${match[1].replace(/^pages/, "las páginas").replace(/^page/, "la página")}: puede haber información clínica fuera de la capa de texto. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
+  }
+
+  // ── Shared text-decoding authority (input/text-decoder, RC-B 01 F-002) ──
+  // The remedy is always local and states the exact supported encodings; the
+  // decoder never guessed an encoding, so the copy never claims one was found.
+  if (message === UTF32_REFUSAL_EN) {
+    return (
+      "El archivo está codificado en UTF-32, que esta versión no admite. " +
+      ENCODING_REFUSAL_ES
+    );
+  }
+  if (message === INVALID_ENCODING_REFUSAL_EN) {
+    return `El archivo no usa una codificación de texto admitida. ${ENCODING_REFUSAL_ES}`;
+  }
+  if (message === NUL_REFUSAL_EN) {
+    return `El archivo parece estar en UTF-16 sin marca de orden de bytes, así que su codificación es ambigua. ${ENCODING_REFUSAL_ES}`;
+  }
+  if (message === REPLACEMENT_CHAR_REFUSAL_EN) {
+    return `El archivo contiene caracteres de sustitución (U+FFFD), así que la lectura es dudosa y puede haber caracteres perdidos. ${ENCODING_REFUSAL_ES}`;
   }
 
   // ── Unsupported formats (input/extract) ────────────────────────────────
@@ -149,6 +205,20 @@ export function localizeDomainErrorMessage(message: string): string {
     );
   if (match) {
     return `La fila de encabezado seleccionada no es válida: elige una de las filas inspeccionadas de la 1 a la ${match[1]}.`;
+  }
+
+  // ── Worksheet range budget (engine/input-limits, structured/excel) ────
+  // RC-B 01 (F-003): the refusal states the measured and supported amounts in
+  // plain digits and never claims a partial table was produced.
+  match =
+    /^The selected worksheet declares (\d+) cells \((\d+) rows × (\d+) columns\); this build supports at most (\d+) cells per sheet\. Select a smaller range or split the table into parts\.$/.exec(
+      message
+    );
+  if (match) {
+    return `La hoja seleccionada declara ${match[1]} celdas (${match[2]} filas × ${match[3]} columnas); esta versión admite como máximo ${match[4]} celdas por hoja. Selecciona un rango más pequeño o divide la tabla en partes.`;
+  }
+  if (message === INVALID_WORKSHEET_RANGE_EN) {
+    return "La hoja de Excel declara un rango usado no válido: las coordenadas deben ser números enteros, no negativos y estar ordenadas dentro de los límites de Excel. Se rechaza la hoja en lugar de leerla parcialmente. Vuelve a exportar la hoja o corrige su rango usado.";
   }
 
   // ── Governed SheetJS loader (structured/xlsx-loader) ───────────────────

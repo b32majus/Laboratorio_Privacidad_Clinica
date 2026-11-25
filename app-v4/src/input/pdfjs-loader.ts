@@ -19,8 +19,20 @@ export type PdfJsTextItem = { readonly str?: unknown };
 
 export type PdfJsTextContent = { readonly items: readonly PdfJsTextItem[] };
 
+/**
+ * Subset of one page's operator list used by the adapter (RC-B 01, F-001):
+ * only the numeric operator codes are read, never their arguments.
+ */
+export type PdfJsOperatorList = { readonly fnArray: readonly number[] };
+
 export type PdfJsPage = {
   getTextContent(): Promise<PdfJsTextContent>;
+  /**
+   * Present on every real pdf.js page. Declared optional so a partial double
+   * cannot silently look like a verified page: the adapter treats a missing
+   * or failing operator list as unverifiable content and refuses.
+   */
+  getOperatorList?(): Promise<PdfJsOperatorList>;
 };
 
 export type PdfJsDocument = {
@@ -30,6 +42,11 @@ export type PdfJsDocument = {
 
 export type PdfJsLib = {
   GlobalWorkerOptions: { workerSrc: string };
+  /**
+   * The operator-code vocabulary of pdf.js. Optional for the same reason as
+   * {@link PdfJsPage.getOperatorList}: without it no page can be verified.
+   */
+  OPS?: Readonly<Record<string, number>>;
   getDocument(options: { data: ArrayBuffer | Uint8Array; isEvalSupported: false }): {
     promise: Promise<PdfJsDocument>;
   };

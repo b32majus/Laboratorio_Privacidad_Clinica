@@ -973,6 +973,26 @@ describe("batch item-state contract (T17 #21 WU-A)", () => {
       expect(itemsOf(job)[0].itemError?.message).toBe("Boom.");
     });
 
+    it("keeps the PDF partial-coverage refusal as its own typed job error (RC-B 01)", () => {
+      // A partially covered PDF is a DISTINCT refusal from a pure scan: the
+      // batch item must not be flattened into the generic extraction failure,
+      // and it must carry no extraction at all (so it can never be exported).
+      const message =
+        "The PDF has extractable text, but page 2 contains visual content that cannot be verified.";
+      const job = readFailure(
+        batchJob(["mixed.pdf", "ok.txt"]),
+        0,
+        "pdf-partial-text-coverage",
+        message
+      );
+      expect(batchItemStatus(job, 0)).toBe("error");
+      expect(itemsOf(job)[0].itemError).toEqual({
+        code: "pdf-partial-text-coverage",
+        message,
+      });
+      expect(itemsOf(job)[0].extraction).toBeUndefined();
+    });
+
     it("turns an oversize read into an input-too-large error with the shared message verbatim and no text", () => {
       const text = "z".repeat(MAX_SUPPORTED_TEXT_LENGTH + 1);
       const job = readText(batchJob(["big.txt", "b.txt"]), 0, text);

@@ -196,6 +196,8 @@ export type JobModelErrorCode =
   | "unsupported-file-type"
   | "extraction-failed"
   | "pdf-no-text-layer"
+  | "pdf-partial-text-coverage"
+  | "unsupported-encoding"
   | "input-too-large"
   | "invalid-policy"
   | "invalid-step"
@@ -375,6 +377,10 @@ function jobErrorCodeFor(extractionCode: string): JobModelErrorCode {
       return "unsupported-file-type";
     case "pdf-no-text-layer":
       return "pdf-no-text-layer";
+    case "pdf-partial-text-coverage":
+      return "pdf-partial-text-coverage";
+    case "unsupported-encoding":
+      return "unsupported-encoding";
     case "input-too-large":
       return "input-too-large";
     default:

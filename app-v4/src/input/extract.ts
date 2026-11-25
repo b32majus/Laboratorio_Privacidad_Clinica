@@ -4,8 +4,9 @@
  * `ExtractedSource` contract consumable by Job state.
  *
  * Failure semantics are fail-closed (D-009): empty input, unsupported formats,
- * parser failures and PDFs without a text layer are explicit typed non-success
- * results — never an apparently successful empty document.
+ * parser failures, unauthorized text encodings and PDFs whose text layer does
+ * not cover the document are explicit typed non-success results — never an
+ * apparently successful empty or partial document.
  *
  * Heavy parsers load lazily (SPEC_V4_QUALITY_SECURITY_DEPLOY §7): mammoth is
  * dynamically imported only for DOCX, vendored pdf.js only for PDF. Extracted
@@ -21,7 +22,8 @@ import {
   type SourceFileLike,
   type SourceFormat,
 } from "./extracted-source";
-import { loadPdfJs, PDFJS_WORKER_SRC } from "./pdfjs-loader";
+import { decodeTextBytes } from "./text-decoder";
+import { loadPdfJs, PDFJS_WORKER_SRC, type PdfJsPage } from "./pdfjs-loader";
 import {
   OVERSIZE_INPUT_CODE,
   isTextWithinSupportedSize,
@@ -30,6 +32,72 @@ import {
 
 export const PDF_NO_TEXT_LAYER_MESSAGE =
   "The PDF contains no extractable text; it is likely a scan or has no text layer.";
+
+/**
+ * Operator families that PAINT an image onto a page (RC-B 01, F-001): regular
+ * and repeated image XObjects, inline images (single and grouped), image masks
+ * (single, repeated and grouped), solid-color image masks and JPEG XObjects.
+ *
+ * A page carrying any of them holds visual content the text layer cannot
+ * describe, so extractable text is not evidence of complete coverage. The
+ * policy is deliberately conservative: letterhead logos, stamps and decorative
+ * images are refused exactly like a scanned signature page, because the
+ * adapter cannot tell them apart without inspecting the pixels, and a false
+ * "complete" result would hide clinical content.
+ *
+ * Deliberate non-goal (documented, not inferred): vector path painting,
+ * embedded font programs and form-XObject structure are NOT classified here.
+ * The guarantee this enables is "no unverified image content", never universal
+ * semantic integrity of the document.
+ */
+const IMAGE_PAINT_OPERATOR_NAMES: readonly string[] = [
+  "paintImageXObject",
+  "paintImageXObjectRepeat",
+  "paintInlineImageXObject",
+  "paintInlineImageXObjectGroup",
+  "paintImageMaskXObject",
+  "paintImageMaskXObjectRepeat",
+  "paintImageMaskXObjectGroup",
+  "paintSolidColorImageMask",
+  "paintJpegXObject",
+];
+
+/**
+ * Whether one page's operator list paints an image, or cannot be verified.
+ *
+ * Returns `true` (unverifiable) when the operator vocabulary is absent, or
+ * when none of {@link IMAGE_PAINT_OPERATOR_NAMES} resolves to a code in it:
+ * an unknown vocabulary is indistinguishable from an image, and a doubt must
+ * never be read as coverage.
+ */
+export function hasImagePaintOperator(
+  fnArray: readonly number[],
+  ops: Readonly<Record<string, number>> | undefined
+): boolean {
+  if (!ops) return true;
+  const codes = new Set<number>();
+  for (const name of IMAGE_PAINT_OPERATOR_NAMES) {
+    const code = ops[name];
+    if (typeof code === "number") codes.add(code);
+  }
+  if (codes.size === 0) return true;
+  return fnArray.some((code) => codes.has(code));
+}
+
+/**
+ * English typed message for a PDF whose text does not cover the whole
+ * document. It names page numbers only — never any page content (D-013).
+ */
+function partialCoverageMessage(pages: readonly number[]): string {
+  const list = `page${pages.length === 1 ? "" : "s"} ${pages.join(", ")}`;
+  return (
+    `The PDF has extractable text, but ${list} ` +
+    `${pages.length === 1 ? "contains" : "contain"} visual content that cannot be verified ` +
+    `(an image or image mask). Part of the document may hold clinical content ` +
+    `outside the text layer. Use the original document with a complete text layer, ` +
+    `or convert it to text locally before creating a job.`
+  );
+}
 
 /**
  * Read the file's bytes. Uses the native `Blob.arrayBuffer()` when present;
@@ -47,17 +115,6 @@ async function readFileBytes(file: SourceFileLike): Promise<ArrayBuffer> {
     reader.onerror = () => reject(reader.error ?? new Error("Blob read failed."));
     reader.readAsArrayBuffer(file as unknown as Blob);
   });
-}
-
-/**
- * Read the file's bytes as UTF-8 text. Uses the native `Blob.text()` when
- * present; otherwise decodes the bytes read via {@link readFileBytes}.
- */
-async function readFileText(file: SourceFileLike): Promise<string> {
-  if (typeof file.text === "function") {
-    return file.text();
-  }
-  return new TextDecoder("utf-8").decode(await readFileBytes(file));
 }
 
 /**
@@ -110,11 +167,17 @@ export function extractFromPastedText(text: string): ExtractedSource {
   return success("pasted-text", "pasted text", text);
 }
 
-/** TXT adapter: empty/whitespace-only files are an explicit empty-input failure. */
+/**
+ * TXT adapter: bytes are decoded by the ONE shared byte-first authority
+ * (`input/text-decoder.ts`, RC-B 01 / F-002). Empty/whitespace-only files are
+ * an explicit empty-input failure; an encoding the decoder cannot authorize is
+ * an explicit typed `unsupported-encoding` failure, never silently substituted
+ * text.
+ */
 export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource> {
-  let text: string;
+  let bytes: ArrayBuffer;
   try {
-    text = await readFileText(file);
+    bytes = await readFileBytes(file);
   } catch {
     return failure(
       "txt",
@@ -123,6 +186,11 @@ export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource>
       `The TXT file "${file.name}" could not be read.`
     );
   }
+  const decoded = decodeTextBytes(bytes);
+  if (decoded.status === "failed") {
+    return failure("txt", file.name, decoded.code, decoded.message);
+  }
+  const text = decoded.text;
   if (text.trim().length === 0) {
     return failure(
       "txt",
@@ -188,8 +256,23 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
  *
  * `isEvalSupported: false` is MANDATORY at every getDocument call site
  * (CVE-2024-4367 mitigation; enforced by scripts/ci/check-pdfjs-eval-guard).
- * A structurally valid PDF that yields no text items (or an empty total) is
- * an explicit pdf-no-text-layer failure, never a silent empty success.
+ *
+ * Coverage authority (RC-B 01, F-001): extractable text on SOME page is not
+ * evidence that the whole document is text. Each page is classified from its
+ * text items and its operator list:
+ *
+ *  - a page with text and no image painting is covered;
+ *  - a page with no text and no image painting is authentically empty (only
+ *    accepted because the absence of painting operators was verified);
+ *  - a page that paints an image or an image mask, WITH or WITHOUT text, holds
+ *    content the text layer cannot describe → the document is refused with
+ *    the typed `pdf-partial-text-coverage` failure naming those pages;
+ *  - a page whose operator list cannot be read is unverifiable → refused the
+ *    same way (doubt is never a partial success).
+ *
+ * A document that yields no text at all keeps the historic explicit
+ * `pdf-no-text-layer` failure (the scan case), so the two outcomes stay
+ * distinguishable for the human and for batch items.
  */
 export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource> {
   let arrayBuffer: ArrayBuffer;
@@ -212,15 +295,28 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
     const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
 
     const pageTexts: string[] = [];
+    const unverifiablePages: number[] = [];
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
       const page = await pdf.getPage(pageNumber);
       const textContent = await page.getTextContent();
       pageTexts.push(textContent.items.map((item) => item.str ?? "").join(" "));
+      if (await pagePaintsUnverifiableContent(page, pdfjsLib.OPS)) {
+        unverifiablePages.push(pageNumber);
+      }
     }
 
     const fullText = pageTexts.join("\n\n").trim();
     if (fullText.length === 0) {
       return failure("pdf", file.name, "pdf-no-text-layer", PDF_NO_TEXT_LAYER_MESSAGE);
+    }
+    if (unverifiablePages.length > 0) {
+      return failure(
+        "pdf",
+        file.name,
+        "pdf-partial-text-coverage",
+        partialCoverageMessage(unverifiablePages),
+        unverifiablePages
+      );
     }
     const oversize = oversizeFailureFor("pdf", file.name, fullText);
     if (oversize) return oversize;
@@ -232,6 +328,27 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
       "extraction-failed",
       `The PDF file "${file.name}" could not be parsed; it may be corrupt or not a valid PDF document.`
     );
+  }
+}
+
+/**
+ * Whether this page may hold content outside the text layer. `true` means
+ * unverifiable (painted image/mask, missing `getOperatorList`, failed or
+ * malformed operator list); `false` means the page was verified to paint no
+ * image at all.
+ */
+async function pagePaintsUnverifiableContent(
+  page: PdfJsPage,
+  ops: Readonly<Record<string, number>> | undefined
+): Promise<boolean> {
+  if (typeof page.getOperatorList !== "function") return true;
+  try {
+    const operatorList = await page.getOperatorList();
+    const fnArray = operatorList?.fnArray;
+    if (!Array.isArray(fnArray)) return true;
+    return hasImagePaintOperator(fnArray, ops);
+  } catch {
+    return true;
   }
 }
 

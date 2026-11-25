@@ -20,7 +20,10 @@ export type SourceFormat = "pasted-text" | "txt" | "docx" | "pdf";
 /**
  * Machine-readable failure codes (D-009). `empty-input` covers empty pasted
  * text and empty/whitespace-only TXT files; `pdf-no-text-layer` marks a
- * structurally valid PDF that yields no text (likely a scan);
+ * structurally valid PDF that yields no text at all (likely a scan);
+ * `pdf-partial-text-coverage` marks a PDF with some extractable text whose
+ * visual content cannot be verified (RC-B 01 / F-001), so the document can
+ * never be an apparently complete success;
  * `input-too-large` refuses a document above the supported size authority
  * (`../engine/input-limits`) with an actionable split path. The last member
  * is derived from the shared code value so the vocabulary can never drift
@@ -31,6 +34,8 @@ export type ExtractionErrorCode =
   | "unsupported-format"
   | "extraction-failed"
   | "pdf-no-text-layer"
+  | "pdf-partial-text-coverage"
+  | "unsupported-encoding"
   | typeof OVERSIZE_INPUT_CODE;
 
 export type ExtractedSourceSuccess = {
@@ -47,6 +52,12 @@ export type ExtractedSourceFailure = {
   readonly error: {
     readonly code: ExtractionErrorCode;
     readonly message: string;
+    /**
+     * 1-based page numbers of the pages that made the document unusable, when
+     * the adapter can name them (RC-B 01: PDF page-coverage failures). It is
+     * structural information only — never any page content.
+     */
+    readonly pages?: readonly number[];
   };
 };
 
@@ -56,9 +67,15 @@ export type ExtractedSource = ExtractedSourceSuccess | ExtractedSourceFailure;
 /** Minimal file surface the adapters need (satisfied by the DOM `File`). */
 export type SourceFileLike = {
   readonly name: string;
-  /** Present on browser `File`/`Blob`; absent in some test environments. */
+  /**
+   * Present on browser `File`/`Blob`; absent in some test environments.
+   *
+   * There is deliberately NO `text()` member (RC-B 01, F-002): `Blob.text()`
+   * decodes UTF-8 non-fatally, so it would turn a legacy CP1252 file into text
+   * with replacement characters instead of refusing it. Every text-bearing
+   * adapter reads BYTES and goes through `input/text-decoder.ts`.
+   */
   arrayBuffer?(): Promise<ArrayBuffer>;
-  text?(): Promise<string>;
 };
 
 /** Lowercase extension of a file name, without the leading dot. */
@@ -69,9 +86,13 @@ export function extensionOf(fileName: string): string {
 
 function freezeSource(source: ExtractedSource): ExtractedSource {
   if (source.status === "failed") {
+    const pages = source.error.pages;
     return Object.freeze({
       ...source,
-      error: Object.freeze({ ...source.error }),
+      error: Object.freeze({
+        ...source.error,
+        ...(pages === undefined ? {} : { pages: Object.freeze([...pages]) }),
+      }),
     });
   }
   return Object.freeze({ ...source });
@@ -91,12 +112,13 @@ export function failure(
   format: SourceFormat | "unknown",
   sourceName: string,
   code: ExtractionErrorCode,
-  message: string
+  message: string,
+  pages?: readonly number[]
 ): ExtractedSourceFailure {
   return freezeSource({
     status: "failed",
     format,
     sourceName,
-    error: { code, message },
+    error: { code, message, ...(pages === undefined ? {} : { pages }) },
   }) as ExtractedSourceFailure;
 }

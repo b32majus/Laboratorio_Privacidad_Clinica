@@ -18,6 +18,7 @@ import {
   extractFromPastedText,
   extractPdf,
   extractTxt,
+  hasImagePaintOperator,
   oversizeFailureFor,
 } from "./extract";
 import type { SourceFormat } from "./extracted-source";
@@ -64,6 +65,11 @@ const EXPECTED_DOCX =
 const EXPECTED_DOCX_RAW = EXPECTED_DOCX + "\n\n";
 
 const EXPECTED_PDF = "Nota clinica sintetica de prueba para el laboratorio.";
+
+// Page texts of the pdf-lib synthetic fixtures (see fixtures/generate-fixtures.mjs).
+const PDF_PAGE_ONE = "Pagina uno: texto digital sintetico SYN-001.";
+const PDF_PAGE_TWO = "Pagina dos: texto digital sintetico SYN-002.";
+const PDF_PAGE_THREE = "Pagina tres: texto digital sintetico SYN-003.";
 
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
@@ -218,6 +224,158 @@ describe("extractPdf", () => {
     const result = await extractPdf(fixtureFile("corrupt.pdf"));
     expect(result.status).toBe("failed");
     if (result.status === "failed") expect(result.error.code).toBe("extraction-failed");
+  });
+});
+
+describe("extractPdf page coverage (RC-B 01, F-001)", () => {
+  // A PDF is only usable when EVERY page is either digital text or verifiably
+  // free of painting operators. A page that paints an image (including a
+  // letterhead logo) may hold clinical content outside the text layer, so the
+  // adapter must refuse the document instead of returning a partial success.
+  it("refuses a mixed PDF whose second page only paints an image", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-mixed-text-image.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("pdf-partial-text-coverage");
+      expect(result.error.pages).toEqual([2]);
+      expect(result.error.message).toMatch(/page 2/);
+    }
+  });
+
+  it("refuses a page that carries digital text AND an image", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-text-plus-image.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("pdf-partial-text-coverage");
+      expect(result.error.pages).toEqual([1]);
+    }
+  });
+
+  it("accepts an authentically empty page followed by a digital page", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-blank-and-text.pdf"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") expect(result.text).toBe(PDF_PAGE_ONE);
+  });
+
+  it("extracts every page of a multipage digital PDF in order", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-multipage-digital.pdf"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") {
+      expect(result.text).toBe([PDF_PAGE_ONE, PDF_PAGE_TWO, PDF_PAGE_THREE].join("\n\n"));
+    }
+  });
+
+  it("keeps pdf-no-text-layer for a scanned document (image, no text)", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-scanned-image.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("pdf-no-text-layer");
+  });
+
+  it("refuses instead of succeeding when page painting cannot be verified", async () => {
+    // Doubt is never partial success: an uninspectable page with extractable
+    // text on it is the same unverifiable-coverage risk as a painted image.
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      OPS: { paintImageXObject: 85 },
+      getDocument: () => ({
+        promise: Promise.resolve({
+          numPages: 2,
+          getPage: async (pageNumber: number) => ({
+            getTextContent: async () => ({ items: [{ str: `pagina ${pageNumber}` }] }),
+            getOperatorList: async () => {
+              throw new Error("operator list unavailable");
+            },
+          }),
+        }),
+      }),
+    };
+    const result = await extractPdf(fixtureFile("sample-clinical-note.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("pdf-partial-text-coverage");
+      expect(result.error.pages).toEqual([1, 2]);
+    }
+  });
+
+  it("classifies every image-painting operator family as unverifiable", () => {
+    const OPS: Record<string, number> = {
+      save: 10,
+      restore: 11,
+      transform: 12,
+      showText: 44,
+      paintFormXObjectBegin: 66,
+      paintFormXObjectEnd: 67,
+      paintImageXObject: 85,
+      paintImageXObjectRepeat: 86,
+      paintInlineImageXObject: 87,
+      paintInlineImageXObjectGroup: 88,
+      paintImageMaskXObject: 89,
+      paintImageMaskXObjectRepeat: 90,
+      paintImageMaskXObjectGroup: 91,
+      paintSolidColorImageMask: 92,
+      paintJpegXObject: 93,
+    };
+    // Text/state/path operators are not painting operators.
+    expect(hasImagePaintOperator([10, 11, 12, 44, 66, 67], OPS)).toBe(false);
+    for (const name of [
+      "paintImageXObject",
+      "paintImageXObjectRepeat",
+      "paintInlineImageXObject",
+      "paintInlineImageXObjectGroup",
+      "paintImageMaskXObject",
+      "paintImageMaskXObjectRepeat",
+      "paintImageMaskXObjectGroup",
+      "paintSolidColorImageMask",
+      "paintJpegXObject",
+    ]) {
+      expect(hasImagePaintOperator([10, OPS[name], 44], OPS)).toBe(true);
+    }
+    // Without the operator vocabulary nothing can be verified.
+    expect(hasImagePaintOperator([44], undefined)).toBe(true);
+  });
+});
+
+describe("text decoding authority (RC-B 01, F-002)", () => {
+  // One shared byte-first decoder serves TXT and CSV: authorized encodings are
+  // decoded exactly, legacy ones are refused. A substitution character would be
+  // silent corruption of clinical content, so it must never be accepted.
+  const SPANISH = "Diagnóstico: hipertensión arterial. TA 140/90, HbA1c 7,2 %.";
+
+  it("keeps accented Spanish and clinical codes from a UTF-8 TXT file", async () => {
+    const result = await extractTxt(new File([new TextEncoder().encode(SPANISH)], "nota.txt"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") expect(result.text).toBe(SPANISH);
+  });
+
+  it("decodes a UTF-16LE TXT file that carries an explicit BOM", async () => {
+    const bytes = new Uint8Array(2 + SPANISH.length * 2);
+    bytes.set([0xff, 0xfe], 0);
+    for (let index = 0; index < SPANISH.length; index += 1) {
+      const code = SPANISH.charCodeAt(index);
+      bytes[2 + index * 2] = code & 0xff;
+      bytes[2 + index * 2 + 1] = (code >> 8) & 0xff;
+    }
+    const result = await extractTxt(new File([bytes], "nota-utf16.txt"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") expect(result.text).toBe(SPANISH);
+  });
+
+  it("refuses a CP1252 TXT file instead of substituting the accented character", async () => {
+    // "José" + " TA" in CP1252: 0xE9 is not a valid UTF-8 sequence.
+    const cp1252 = new Uint8Array([0x4a, 0x6f, 0x73, 0xe9, 0x20, 0x54, 0x41]);
+    const result = await extractTxt(new File([cp1252], "legacy-cp1252.txt"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("unsupported-encoding");
+      expect(result.error.message).toMatch(/UTF-8/);
+    }
+    // No substituted character ever reaches the caller.
+    expect(JSON.stringify(result)).not.toContain("\uFFFD");
   });
 });
 
@@ -473,14 +631,19 @@ describe("supported input size (T15 #19)", () => {
     // in practice) with the same pre-seeded fake lib the loader tests use: the
     // guard must run on the decoded text of a real adapter call.
     const pageText = "p".repeat(MAX_SUPPORTED_TEXT_LENGTH + 1);
+    const OPS = { paintImageXObject: 85 };
     window.pdfjsLib = {
       GlobalWorkerOptions: { workerSrc: "" },
+      OPS,
       getDocument: () => ({
         promise: Promise.resolve({
           numPages: 1,
           getPage: () =>
             Promise.resolve({
               getTextContent: () => Promise.resolve({ items: [{ str: pageText }] }),
+              // RC-B 01: a page with no painting operators is verified text,
+              // so this double still exercises the SIZE authority only.
+              getOperatorList: () => Promise.resolve({ fnArray: [OPS.paintImageXObject - 1] }),
             }),
         }),
       }),
