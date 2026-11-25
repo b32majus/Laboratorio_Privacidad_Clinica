@@ -1141,6 +1141,10 @@ export function App() {
                       decision: session.clinicalPreservation,
                       onConfirm: session.confirmClinicalPreservation,
                       onInvalidate: session.invalidateClinicalPreservation,
+                      onUndoClinical: session.undoClinicalPreservation,
+                      exactDecisions: session.exactStructuredDecisions,
+                      onConfirmExact: session.confirmExactStructuredClinical,
+                      onUndoExact: session.undoExactStructuredClinical,
                     }
                   : undefined
               }
@@ -1191,6 +1195,9 @@ export function App() {
               clinicalExceptions={job?.kind === "text"}
               policyId={job?.kind === "text" ? job.policyId : undefined}
               onConfirmAgeBand={job?.kind === "text" ? session.confirmNarrativeAgeBand : undefined}
+              onConfirmExactClinical={
+                job?.kind === "text" ? session.confirmNarrativeExactClinical : undefined
+              }
               onConfirmLocationTreatment={
                 job?.kind === "text" ? session.confirmNarrativeLocationTreatment : undefined
               }

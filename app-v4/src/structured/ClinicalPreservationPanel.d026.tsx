@@ -1,3 +1,5 @@
+import type { ExactStructuredDecision } from "./exact-clinical.d026";
+import type { ExactClinicalTreatment } from "../review/text-exact-clinical.d026";
 import { useMemo, useState, type ReactElement } from "react";
 import { deriveClinicalPreservationCandidates } from "./clinical-preservation.d026";
 import type {
@@ -12,6 +14,14 @@ export type ClinicalPreservationControls = {
   readonly decision: ClinicalPreservationDecision | null;
   readonly onConfirm: ClinicalPreservationConfirm;
   readonly onInvalidate: ClinicalPreservationInvalidate;
+  readonly onUndoClinical?: ClinicalPreservationInvalidate;
+  readonly exactDecisions?: readonly ExactStructuredDecision[];
+  readonly onConfirmExact?: (
+    scope: ClinicalPreservationScope,
+    index: number,
+    treatment: ExactClinicalTreatment
+  ) => boolean;
+  readonly onUndoExact?: (scope: ClinicalPreservationScope, index: number) => boolean;
 };
 export function ClinicalPreservationPanel({
   controls,
@@ -108,7 +118,7 @@ export function ClinicalPreservationPanel({
             className="sx-d026-button"
             type="button"
             onClick={() => {
-              onInvalidate(scope);
+              (controls.onUndoClinical ?? onInvalidate)(scope);
               reset();
             }}
           >

@@ -74,6 +74,7 @@ const STRUCTURED_DISPOSITION_LABELS: Record<PrivacyGateStructuredColumn["disposi
   "reuse-study-id": "Mismo ID de estudio",
   "free-text": "Texto libre",
   "preserve-clinical-pending": "Conservación confirmada · pendiente de comprobación",
+  "preserve-exact-pending": "Conservación exacta · pendiente de comprobación",
   unsupported: "No compatible",
 };
 
@@ -445,6 +446,12 @@ function AvailabilityFacts({ view }: { view: PrivacyGateView }): ReactElement {
         <dt className="font-semibold">Auditoría confidencial:</dt>
         <dd> {view.confidentialAuditReady ? "Disponible" : "No disponible"}</dd>
       </dl>
+      {view.exactClinicalPending && (
+        <p className="mt-3 text-sm text-neutral-800">
+          La conservación clínica exacta está confirmada, pero pendiente de la comprobación de
+          privacidad. Vuelve a la revisión si necesitas cambiar el tratamiento.
+        </p>
+      )}
       {view.batch !== null && (
         <div className="mt-3 space-y-1 text-sm text-neutral-800">
           <p>{batchSafeSummaryAvailabilityMessage(view.safeOutputReady)}</p>

@@ -1,4 +1,15 @@
 import {
+  confirmExactStructuredTreatment,
+  validateExactStructuredTreatment,
+  transferExactStructuredTreatments,
+  revokeExactStructuredTreatment,
+  type ExactStructuredDecision,
+} from "./structured/exact-clinical.d026";
+import {
+  confirmExactTextTreatment,
+  type ExactClinicalTreatment,
+} from "./review/text-exact-clinical.d026";
+import {
   confirmClinicalPreservationDecision,
   currentClinicalPreservationDecision,
   revokeClinicalPreservationDecision,
@@ -552,8 +563,17 @@ export function useJobSession() {
   const clinicalScopeRef = useRef<ClinicalPreservationScope | null>(null);
   const clinicalDecisionRef = useRef<ClinicalPreservationDecision | null>(null);
   const clinicalBaseRef = useRef<ClinicalPreservationScope | null>(null);
+  const [exactStructuredDecisions, setExactStructuredDecisions] = useState<
+    readonly ExactStructuredDecision[]
+  >([]);
+  const exactStructuredRef = useRef<readonly ExactStructuredDecision[]>([]);
+
   const replaceStructured = useCallback((next: ClinicalPreservationScope | null) => {
     revokeClinicalPreservationDecision(clinicalDecisionRef.current);
+    for (const receipt of exactStructuredRef.current) revokeExactStructuredTreatment(receipt);
+    exactStructuredRef.current = [];
+    setExactStructuredDecisions([]);
+
     clinicalBaseRef.current = null;
     clinicalScopeRef.current = next;
     clinicalDecisionRef.current = null;
@@ -702,13 +722,13 @@ export function useJobSession() {
     return held !== null && held.jobId === jobId ? held.options : undefined;
   }, []);
 
-  // Confirmation replaces the canonical plan, while the original is held
-  // only for an exact undo. Pending clinical dispositions cannot emit bytes.
-  const confirmClinicalPreservation = useCallback(
+  // All pending clinical decisions compose in one exact plan. Undo restores
+  // only the selected decision; source/options/policy changes revoke all.
+  const installPendingClinicalPlan = useCallback(
     (
       expected: ClinicalPreservationScope,
-      indices: readonly number[],
-      excluded: readonly number[]
+      decision: ClinicalPreservationDecision | null,
+      exact: readonly ExactStructuredDecision[]
     ): boolean => {
       const job = stateRef.current.job;
       if (
@@ -717,43 +737,56 @@ export function useJobSession() {
         job.currentStep !== "configure" ||
         job.id !== expected.jobId ||
         job.policyId !== expected.plan.policyId ||
-        clinicalDecisionRef.current !== null
+        clinicalScopeRef.current !== expected
       )
         return false;
-      const decision = confirmClinicalPreservationDecision(
-        clinicalScopeRef.current,
-        expected,
-        indices,
-        excluded
-      );
-      if (!decision) return false;
+      const priorClinical = clinicalDecisionRef.current,
+        priorExact = exactStructuredRef.current;
+      const base = clinicalBaseRef.current ?? expected;
       try {
-        const plan = buildStructuredTransformPlan(expected.configuration, {
-          policyId: job.policyId,
-          jobSeed: job.id,
-          clinicalPreservation: { scope: expected, decision },
-        });
-        const held = freeTextRef.current;
-        const outputOptions = optionsForJob(job.id);
-        const preparation = prepareStructuredOutput(expected.configuration, plan, {
-          freeText: held?.jobId === job.id ? held.state : null,
-          ...(outputOptions === undefined ? {} : { outputOptions }),
-        });
-        const next = Object.freeze({
-          jobId: job.id,
-          configuration: expected.configuration,
-          plan,
-          preparation,
-        });
-        if (!transferClinicalPreservationDecision(expected, next, decision)) {
-          revokeClinicalPreservationDecision(decision);
-          return false;
+        let next: ClinicalPreservationScope;
+        if (!decision && exact.length === 0) {
+          next = Object.freeze({ ...base });
+        } else {
+          const plan = buildStructuredTransformPlan(expected.configuration, {
+            policyId: job.policyId,
+            jobSeed: job.id,
+            ...(decision ? { clinicalPreservation: { scope: expected, decision } } : {}),
+            ...(exact.length ? { exactClinical: { scope: expected, decisions: exact } } : {}),
+          });
+          const held = freeTextRef.current,
+            outputOptions = optionsForJob(job.id);
+          const preparation = prepareStructuredOutput(expected.configuration, plan, {
+            freeText: held?.jobId === job.id ? held.state : null,
+            ...(outputOptions === undefined ? {} : { outputOptions }),
+          });
+          next = Object.freeze({
+            jobId: job.id,
+            configuration: expected.configuration,
+            plan,
+            preparation,
+          });
+          // Check both receipts before either transfer; all writes synchronous.
+          if (
+            (decision && !transferClinicalPreservationDecision(expected, next, decision, false)) ||
+            (exact.length && !transferExactStructuredTreatments(expected, next, exact, false))
+          )
+            return false;
+          if (decision) transferClinicalPreservationDecision(expected, next, decision);
+          if (exact.length) transferExactStructuredTreatments(expected, next, exact);
         }
-        clinicalBaseRef.current = expected;
+        if (priorClinical && priorClinical !== decision)
+          revokeClinicalPreservationDecision(priorClinical);
+        for (const receipt of priorExact)
+          if (!exact.includes(receipt)) revokeExactStructuredTreatment(receipt);
+        clinicalBaseRef.current = decision || exact.length ? base : null;
         clinicalScopeRef.current = next;
         clinicalDecisionRef.current = decision;
+        const frozen = Object.freeze([...exact]);
+        exactStructuredRef.current = frozen;
         setStructured(next);
         setClinicalPreservation(decision);
+        setExactStructuredDecisions(frozen);
         setState((current) =>
           current.job?.id === job.id &&
           current.job.source === job.source &&
@@ -772,11 +805,74 @@ export function useJobSession() {
         );
         return true;
       } catch {
-        revokeClinicalPreservationDecision(decision);
         return false;
       }
     },
     [optionsForJob]
+  );
+  const confirmClinicalPreservation = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      indices: readonly number[],
+      excluded: readonly number[]
+    ): boolean => {
+      if (clinicalDecisionRef.current !== null) return false;
+      const decision = confirmClinicalPreservationDecision(
+        clinicalScopeRef.current,
+        expected,
+        indices,
+        excluded
+      );
+      if (!decision) return false;
+      if (installPendingClinicalPlan(expected, decision, exactStructuredRef.current)) return true;
+      revokeClinicalPreservationDecision(decision);
+      return false;
+    },
+    [installPendingClinicalPlan]
+  );
+  const confirmExactStructuredClinical = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      index: number,
+      treatment: ExactClinicalTreatment
+    ): boolean => {
+      if (exactStructuredRef.current.some((r) => r.columnIndex === index)) return false;
+      const receipt = confirmExactStructuredTreatment(
+        clinicalScopeRef.current,
+        expected,
+        index,
+        treatment
+      );
+      if (!receipt) return false;
+      if (
+        installPendingClinicalPlan(expected, clinicalDecisionRef.current, [
+          ...exactStructuredRef.current,
+          receipt,
+        ])
+      )
+        return true;
+      revokeExactStructuredTreatment(receipt);
+      return false;
+    },
+    [installPendingClinicalPlan]
+  );
+  const undoExactStructuredClinical = useCallback(
+    (expected: ClinicalPreservationScope, index: number): boolean => {
+      if (!exactStructuredRef.current.some((r) => r.columnIndex === index)) return false;
+      return installPendingClinicalPlan(
+        expected,
+        clinicalDecisionRef.current,
+        exactStructuredRef.current.filter((r) => r.columnIndex !== index)
+      );
+    },
+    [installPendingClinicalPlan]
+  );
+  const undoClinicalPreservation = useCallback(
+    (expected: ClinicalPreservationScope): void => {
+      if (clinicalDecisionRef.current)
+        installPendingClinicalPlan(expected, null, exactStructuredRef.current);
+    },
+    [installPendingClinicalPlan]
   );
   const invalidateClinicalPreservation = useCallback(
     (expected: ClinicalPreservationScope) => {
@@ -1311,6 +1407,40 @@ export function useJobSession() {
       const jobId = current.job.id,
         policyId = current.job.policyId;
       const next = confirmTextAgeBand(expected, expected, id, width, expectedPolicy);
+      setState((live) =>
+        live.job?.id === jobId &&
+        live.job.policyId === policyId &&
+        live.job.kind === "text" &&
+        live.job.currentStep === "review" &&
+        live.review === expected &&
+        !live.batch
+          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
+          : live
+      );
+    },
+    []
+  );
+
+  const confirmNarrativeExactClinical = useCallback(
+    (
+      expected: ReviewSession,
+      id: string,
+      treatment: ExactClinicalTreatment,
+      expectedPolicy: PrivacyPolicyId
+    ) => {
+      const current = stateRef.current;
+      if (
+        !current.job ||
+        current.job.policyId !== expectedPolicy ||
+        current.job.kind !== "text" ||
+        current.job.currentStep !== "review" ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const jobId = current.job.id,
+        policyId = current.job.policyId;
+      const next = confirmExactTextTreatment(expected, expected, id, treatment, expectedPolicy);
       setState((live) =>
         live.job?.id === jobId &&
         live.job.policyId === policyId &&
@@ -2055,6 +2185,13 @@ export function useJobSession() {
     batchActiveIndex: state.batch ? state.batch.activeIndex : null,
     structured,
     clinicalPreservation: currentClinicalPreservationDecision(structured, clinicalPreservation),
+    exactStructuredDecisions: structured
+      ? exactStructuredDecisions.filter((r) => validateExactStructuredTreatment(structured, r))
+      : [],
+    confirmExactStructuredClinical,
+    undoExactStructuredClinical,
+    undoClinicalPreservation,
+
     confirmClinicalPreservation,
     invalidateClinicalPreservation,
     /**
@@ -2102,6 +2239,7 @@ export function useJobSession() {
     decide,
     confirmTextDirectDeletions,
     confirmNarrativeAgeBand,
+    confirmNarrativeExactClinical,
     confirmNarrativeLocationTreatment,
     confirmNarrativeIdentity,
     undoNarrativeIdentity,

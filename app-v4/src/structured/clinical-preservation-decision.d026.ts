@@ -75,7 +75,8 @@ export function revokeClinicalPreservationDecision(
 export function transferClinicalPreservationDecision(
   previous: ClinicalPreservationScope,
   next: ClinicalPreservationScope,
-  decision: ClinicalPreservationDecision
+  decision: ClinicalPreservationDecision,
+  commit = true
 ): boolean {
   if (
     currentClinicalPreservationDecision(previous, decision) === null ||
@@ -103,7 +104,7 @@ export function transferClinicalPreservationDecision(
     )
   )
     return false;
-  scopes.set(decision, next);
+  if (commit) scopes.set(decision, next);
   return true;
 }
 export function validatedClinicalPreservationMembers(

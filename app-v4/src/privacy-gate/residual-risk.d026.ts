@@ -1,3 +1,4 @@
+import { confirmedExactTextTreatment } from "../review/text-exact-clinical.d026";
 /** E3a · bounded local evidence on the actual canonical Safe artifact.
  * Findings are value-free, factual, and not a quantitative risk score.
  * This stage is deliberately not an authorization switch. The existing
@@ -148,6 +149,8 @@ export function assessTextResidualRisk(
     } else if (d.type === "EDAD" || d.type === "FECHA") {
       if (effective !== undefined && normal(effective) === normal(d.original)) {
         if (policy !== "standard") add("exact-age-date-incompatible", "blocker");
+        else if (confirmedExactTextTreatment(session, d.id, policy) !== null)
+          add("quasi-values-retained", "warning");
         else add("exact-age-date-unconfirmed", "blocker");
       }
     } else if (decision.status === "restored") add("quasi-values-retained", "warning");
@@ -226,7 +229,11 @@ export function assessStructuredResidualRisk(
     }
   for (const column of plan.columns) {
     const kind = column.disposition.kind;
-    if (kind === "unsupported" || kind === "preserve-clinical-pending")
+    if (
+      kind === "unsupported" ||
+      kind === "preserve-clinical-pending" ||
+      kind === "preserve-exact-pending"
+    )
       add("review-pending", "blocker");
     if (kind === "keep") {
       if (protectedIndices.includes(column.columnIndex)) add("direct-original-retained", "blocker");

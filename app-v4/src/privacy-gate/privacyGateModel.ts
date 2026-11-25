@@ -101,6 +101,7 @@ export type PrivacyGateStructuredColumn = {
     | "generalize-entity"
     | "keep"
     | "preserve-clinical-pending"
+    | "preserve-exact-pending"
     | "remove"
     | "study-id"
     | "reuse-study-id"
@@ -158,6 +159,7 @@ export type PrivacyGateView = {
   readonly errors: readonly Job["errors"][number][];
   /** Output availability facts as written by the state bridge (D-005). */
   readonly safeOutputReady: boolean;
+  readonly exactClinicalPending?: boolean;
   readonly confidentialAuditReady: boolean;
   /**
    * Batch item facts; `null` for single-document and text jobs, whose
@@ -487,6 +489,9 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
     warnings,
     errors: job.errors,
     safeOutputReady: authorization?.authorized ?? job.outputs.safeOutputReady,
+    ...(authorization?.blockers.includes("clinical-treatment-pending-validation")
+      ? { exactClinicalPending: true }
+      : {}),
     confidentialAuditReady:
       job.kind === "text"
         ? isConfidentialOutputAvailable(job, { kind: "text", review })

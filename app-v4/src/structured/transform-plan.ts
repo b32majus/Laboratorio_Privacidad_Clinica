@@ -1,4 +1,9 @@
 import {
+  validateExactStructuredTreatment,
+  type ExactStructuredDecision,
+} from "./exact-clinical.d026";
+import type { ExactClinicalTreatment } from "../review/text-exact-clinical.d026";
+import {
   validatedClinicalPreservationMembers,
   type ClinicalPreservationScope,
   type ClinicalPreservationDecision,
@@ -65,6 +70,7 @@ export type StructuredColumnDisposition =
   | { readonly kind: "free-text" }
   | { readonly kind: "keep" }
   | { readonly kind: "preserve-clinical-pending"; readonly schemaId: string }
+  | { readonly kind: "preserve-exact-pending"; readonly treatment: ExactClinicalTreatment }
   | { readonly kind: "remove" }
   | { readonly kind: "age-band"; readonly width: AgeBandWidth }
   | { readonly kind: "unsupported"; readonly reason: StructuredUnsupportedReason };
@@ -83,6 +89,10 @@ export type StructuredTransformPlanColumn = {
 export type StructuredTransformPlanOptions = {
   readonly policyId: PrivacyPolicyId;
   readonly jobSeed: string;
+  readonly exactClinical?: {
+    readonly scope: ClinicalPreservationScope;
+    readonly decisions: readonly ExactStructuredDecision[];
+  };
   readonly clinicalPreservation?: {
     readonly scope: ClinicalPreservationScope;
     readonly decision: ClinicalPreservationDecision;
@@ -182,6 +192,25 @@ export function buildStructuredTransformPlan(
       receipt.scope.plan.policyId !== options.policyId)
   )
     throw new Error("La conservación clínica no corresponde a la configuración vigente.");
+  const exact = new Map<number, ExactClinicalTreatment>();
+  if (options.exactClinical) {
+    const { scope, decisions } = options.exactClinical;
+    if (
+      scope.configuration !== configuration ||
+      scope.jobId !== options.jobSeed ||
+      scope.plan.policyId !== options.policyId
+    )
+      throw new Error("La decisión clínica exacta no corresponde a la configuración vigente.");
+    for (const r of decisions) {
+      if (
+        !validateExactStructuredTreatment(scope, r) ||
+        exact.has(r.columnIndex) ||
+        members?.has(r.columnIndex)
+      )
+        throw new Error("Decisión clínica exacta no válida.");
+      exact.set(r.columnIndex, r.treatment);
+    }
+  }
   const inventory = deriveExceptionInventory(configuration);
   const entityPrefixes = ["MED", "CENTRO", "CIUDAD"] as const;
   const columns: StructuredTransformPlanColumn[] = configuration.columns.map((column) => ({
@@ -190,43 +219,48 @@ export function buildStructuredTransformPlan(
     effectiveClass: column.effectiveClass,
     effectiveAction: column.effectiveAction,
     dateRole: column.dateRole,
-    disposition: members?.has(column.columnIndex)
+    disposition: exact.has(column.columnIndex)
       ? Object.freeze({
-          kind: "preserve-clinical-pending" as const,
-          schemaId: members.get(column.columnIndex)!,
+          kind: "preserve-exact-pending" as const,
+          treatment: exact.get(column.columnIndex)!,
         })
-      : column.effectiveAction === "generalize-entity"
-        ? column.effectiveClass === "quasi-identifier" &&
-          !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
-          column.dateRole === "none" &&
-          (configuration.patientId.status !== "resolved" ||
-            configuration.patientId.columnIndex !== column.columnIndex) &&
-          inventory.coverage.complete &&
-          ["center", "locality"].includes(inventory.columns[column.columnIndex]?.category ?? "")
-          ? {
-              kind: "generalize-entity",
-              category: inventory.columns[column.columnIndex].category as "center" | "locality",
-            }
-          : { kind: "unsupported", reason: "unsupported-action" }
-        : column.effectiveAction === "pseudonymize-entity"
-          ? inventory.coverage.complete &&
-            ["professional", "center", "locality"].includes(
-              inventory.columns[column.columnIndex]?.category ?? ""
-            )
+      : members?.has(column.columnIndex)
+        ? Object.freeze({
+            kind: "preserve-clinical-pending" as const,
+            schemaId: members.get(column.columnIndex)!,
+          })
+        : column.effectiveAction === "generalize-entity"
+          ? column.effectiveClass === "quasi-identifier" &&
+            !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
+            column.dateRole === "none" &&
+            (configuration.patientId.status !== "resolved" ||
+              configuration.patientId.columnIndex !== column.columnIndex) &&
+            inventory.coverage.complete &&
+            ["center", "locality"].includes(inventory.columns[column.columnIndex]?.category ?? "")
             ? {
-                kind: "pseudonymize",
-                prefix:
-                  entityPrefixes[
-                    ["professional", "center", "locality"].indexOf(
-                      inventory.columns[column.columnIndex].category
-                    )
-                  ],
+                kind: "generalize-entity",
+                category: inventory.columns[column.columnIndex].category as "center" | "locality",
               }
             : { kind: "unsupported", reason: "unsupported-action" }
-          : column.effectiveAction === "reuse-study-id" &&
-              configuration.patientId.status === "resolved"
-            ? { kind: "reuse-study-id", primaryColumnIndex: configuration.patientId.columnIndex }
-            : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
+          : column.effectiveAction === "pseudonymize-entity"
+            ? inventory.coverage.complete &&
+              ["professional", "center", "locality"].includes(
+                inventory.columns[column.columnIndex]?.category ?? ""
+              )
+              ? {
+                  kind: "pseudonymize",
+                  prefix:
+                    entityPrefixes[
+                      ["professional", "center", "locality"].indexOf(
+                        inventory.columns[column.columnIndex].category
+                      )
+                    ],
+                }
+              : { kind: "unsupported", reason: "unsupported-action" }
+            : column.effectiveAction === "reuse-study-id" &&
+                configuration.patientId.status === "resolved"
+              ? { kind: "reuse-study-id", primaryColumnIndex: configuration.patientId.columnIndex }
+              : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
   }));
 
   const blockingColumns = columns
@@ -234,6 +268,7 @@ export function buildStructuredTransformPlan(
       (column) =>
         column.disposition.kind === "unsupported" ||
         column.disposition.kind === "preserve-clinical-pending" ||
+        column.disposition.kind === "preserve-exact-pending" ||
         (column.disposition.kind === "age-band" &&
           !ageBandActionAllowed(`age-band-${column.disposition.width}`, options.policyId))
     )

@@ -232,6 +232,11 @@ export function structuredBlockReasons(
     reasons.push(
       `Conservación clínica confirmada de ${pendingClinical.length} variables, pendiente de comprobación de finalidad y riesgo residual.`
     );
+  const exactClinical = plan.columns.filter((c) => c.disposition.kind === "preserve-exact-pending");
+  if (exactClinical.length)
+    reasons.push(
+      `Conservación exacta confirmada de ${exactClinical.length} columnas, pendiente de comprobación de finalidad y riesgo residual.`
+    );
   const unsupported = plan.columns.filter((column) => column.disposition.kind === "unsupported");
 
   const unknown = unsupported.filter(
@@ -471,7 +476,11 @@ export function computeStructuredOutput(
 ): StructuredOutput {
   if (
     !plan.dispositionsReady ||
-    plan.columns.some((c) => c.disposition.kind === "preserve-clinical-pending")
+    plan.columns.some(
+      (c) =>
+        c.disposition.kind === "preserve-clinical-pending" ||
+        c.disposition.kind === "preserve-exact-pending"
+    )
   ) {
     throw new Error(
       "computeStructuredOutput requires a structurally-ready plan; failing closed instead of producing a partial Safe dataset."
@@ -720,7 +729,11 @@ export function computeStructuredOutput(
       continue;
     }
 
-    if (disposition.kind === "unsupported" || disposition.kind === "preserve-clinical-pending") {
+    if (
+      disposition.kind === "unsupported" ||
+      disposition.kind === "preserve-clinical-pending" ||
+      disposition.kind === "preserve-exact-pending"
+    ) {
       // Unreachable for a ready plan; keep the guard explicit and fail closed.
       throw new Error(
         `computeStructuredOutput received an unsupported disposition for column ${column.columnIndex}; failing closed.`

@@ -1,3 +1,7 @@
+import {
+  availableExactTextTreatment,
+  type ExactClinicalTreatment,
+} from "./text-exact-clinical.d026";
 import { getTextIdentityGroups, type TextIdentityInput } from "./text-identity.d026";
 import { availableTextLocationTreatments, type TextLocationTreatment } from "./text-location.d026";
 import type { PrivacyPolicyId } from "../domain/job";
@@ -145,6 +149,12 @@ export type ReviewWorkspaceProps = {
     expected: ReviewSession,
     id: string,
     width: AgeBandWidth,
+    policy: PrivacyPolicyId
+  ) => void;
+  readonly onConfirmExactClinical?: (
+    expected: ReviewSession,
+    id: string,
+    treatment: ExactClinicalTreatment,
     policy: PrivacyPolicyId
   ) => void;
   readonly onConfirmLocationTreatment?: (
@@ -907,6 +917,45 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                   });
                 } catch {
                   setError("No se pudo aplicar el intervalo de edad. Revisa el hallazgo actual.");
+                }
+              }
+            : undefined
+        }
+        onConfirmExactClinical={
+          clinical && props.onConfirmExactClinical
+            ? (expected, id, treatment, policy, label) => {
+                const current = currentContextRef.current;
+                if (
+                  disposedRef.current ||
+                  current.session !== expected ||
+                  current.selected?.id !== id ||
+                  current.policyId !== policy ||
+                  replacementDraft ||
+                  noteDraft ||
+                  currentManual ||
+                  keepOriginalPending ||
+                  decisionReceipt ||
+                  groupReceipt
+                )
+                  return;
+                try {
+                  if (
+                    availableExactTextTreatment(expected, id, policy) !== treatment ||
+                    current.selected.original !== label
+                  )
+                    return;
+                  props.onConfirmExactClinical?.(expected, id, treatment, policy);
+                  setDecisionReceipt({
+                    session: expected,
+                    id,
+                    decision: "modified",
+                    replacement: label,
+                    note: undefined,
+                  });
+                } catch {
+                  setError(
+                    "No se pudo confirmar la conservación clínica. Revisa el hallazgo actual."
+                  );
                 }
               }
             : undefined
@@ -1846,6 +1895,13 @@ function InspectorPane(props: {
     policy: PrivacyPolicyId,
     label: string
   ) => void;
+  onConfirmExactClinical?: (
+    expected: ReviewSession,
+    id: string,
+    treatment: ExactClinicalTreatment,
+    policy: PrivacyPolicyId,
+    label: string
+  ) => void;
   onConfirmLocationTreatment?: (
     expected: ReviewSession,
     id: string,
@@ -2135,6 +2191,33 @@ function InspectorPane(props: {
               placeholder="Elegir intervalo"
               applyLabel="Aplicar intervalo"
               onConfirm={props.onConfirmAgeBand}
+            />
+          )}
+          {props.clinicalExceptions && props.policyId && props.onConfirmExactClinical && (
+            <NarrativeTreatmentControl
+              key="exact-clinical"
+              session={session}
+              id={selected.id}
+              policyId={props.policyId}
+              blocked={Boolean(props.ageBandBlocked)}
+              options={(() => {
+                const treatment = availableExactTextTreatment(session, selected.id, props.policyId);
+                return treatment
+                  ? [
+                      {
+                        value: treatment,
+                        title:
+                          treatment === "exact-age" ? "Edad exacta" : "Fecha asistencial exacta",
+                        label: selected.original,
+                      },
+                    ]
+                  : [];
+              })()}
+              controlId="d026-text-exact-clinical"
+              controlLabel="Conservación clínica exacta"
+              placeholder="Elegir conservación"
+              applyLabel="Confirmar conservación · pendiente de comprobación"
+              onConfirm={props.onConfirmExactClinical}
             />
           )}
           {props.clinicalExceptions && props.policyId && props.onConfirmLocationTreatment && (

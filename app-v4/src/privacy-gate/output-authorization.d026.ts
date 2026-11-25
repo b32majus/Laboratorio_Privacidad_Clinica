@@ -1,3 +1,4 @@
+import { hasStagedExactTextTreatment } from "../review/text-exact-clinical.d026";
 /** D026 E1a: bind existing readiness to the exact in-memory inputs. This is
  * not an anonymity assessment, a user confirmation, or a new review engine.
  * Only the state bridge creates bindings. The non-enumerable symbol keeps
@@ -31,7 +32,8 @@ export type OutputBlocker =
   | "stale-output"
   | "readiness-mismatch"
   | "processing-incomplete"
-  | "unsupported-kind";
+  | "unsupported-kind"
+  | "clinical-treatment-pending-validation";
 export type OutputAuthorization = {
   readonly reviewComplete: boolean;
   readonly authorized: boolean;
@@ -61,14 +63,25 @@ function reviewComplete(candidate: AuthorizationCandidate): boolean {
   return candidate.kind === "text"
     ? candidate.review !== null && canFinalize(candidate.review)
     : candidate.preparation.status === "ready" &&
-        !candidate.plan.columns.some((c) => c.disposition.kind === "preserve-clinical-pending");
+        !candidate.plan.columns.some(
+          (c) =>
+            c.disposition.kind === "preserve-clinical-pending" ||
+            c.disposition.kind === "preserve-exact-pending"
+        );
 }
 function bind(
   job: Job,
   candidate: AuthorizationCandidate,
   confidentialAuditReady: boolean
 ): OutputAvailability {
-  const available = belongsToJob(job, candidate) && reviewComplete(candidate);
+  const available =
+    belongsToJob(job, candidate) &&
+    reviewComplete(candidate) &&
+    !(
+      candidate.kind === "text" &&
+      candidate.review !== null &&
+      hasStagedExactTextTreatment(candidate.review)
+    );
   const output: BoundAvailability = { safeOutputReady: available, confidentialAuditReady };
   if (belongsToJob(job, candidate))
     Object.defineProperty(output, BINDING, {
@@ -133,6 +146,12 @@ export function deriveOutputAuthorization(
   const complete = reviewComplete(candidate),
     blockers: OutputBlocker[] = [];
   if (job.kind !== candidate.kind) blockers.push("unsupported-kind");
+  if (
+    candidate.kind === "text" &&
+    candidate.review !== null &&
+    hasStagedExactTextTreatment(candidate.review)
+  )
+    blockers.push("clinical-treatment-pending-validation");
   if (!complete) blockers.push("review-incomplete");
   if (job.review?.complete !== complete || job.outputs.safeOutputReady !== complete)
     blockers.push("readiness-mismatch");
