@@ -5,11 +5,15 @@ import {
 } from "./transform-plan";
 import {
   validatedClinicalPreservationMembers,
+  currentClinicalPreservationDecision,
+  transferClinicalPreservationDecision,
   type ClinicalPreservationScope,
   type ClinicalPreservationDecision,
 } from "./clinical-preservation-decision.d026";
 import {
   validateExactStructuredTreatment,
+  transferExactStructuredTreatments,
+  isExactStructuredReceiptCurrent,
   type ExactStructuredDecision,
 } from "./exact-clinical.d026";
 import {
@@ -593,7 +597,6 @@ function computeInternal(
       grid,
       policyId: plan.policyId,
       jobSeed: plan.jobSeed,
-      ...(candidateOnly ? { targetExternalAiMonth: true } : {}),
       visitDateColumn: dateRoleHeader(plan, "visit-date"),
       birthDateColumn: dateRoleHeader(plan, "birth-date"),
       patientIdColumn: plan.patientIdColumn,
@@ -1141,6 +1144,32 @@ export function getClinicalCandidateAssessment(
 /** Same canonical transformation, but the staged exact/preservation
  * dispositions are accepted ONLY inside this private assessment call.
  * No Safe or Confidential bytes escape; no candidate plan is returned. */
+const evaluatedOutputs = new WeakMap<StructuredOutputPreparation, StructuredOutput>();
+const activeClinicalPreparations = new WeakMap<
+  StructuredOutputPreparation,
+  {
+    scope: ClinicalPreservationScope;
+    clinical: ClinicalPreservationDecision | null;
+    exact: readonly ExactStructuredDecision[];
+  }
+>();
+export function isActivatedClinicalPreparation(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  preparation: StructuredOutputPreparation
+): boolean {
+  const held = activeClinicalPreparations.get(preparation);
+  return (
+    !!held &&
+    held.scope.configuration === configuration &&
+    held.scope.plan === plan &&
+    held.scope.preparation === preparation &&
+    (!held.clinical ||
+      currentClinicalPreservationDecision(held.scope, held.clinical) === held.clinical) &&
+    held.exact.every((r) => isExactStructuredReceiptCurrent(held.scope, r))
+  );
+}
+
 export function assessPendingClinicalCandidate(
   scope: ClinicalPreservationScope,
   clinical: ClinicalPreservationDecision | null,
@@ -1150,6 +1179,7 @@ export function assessPendingClinicalCandidate(
     readonly outputOptions?: StructuredOutputOptions;
   } = {}
 ): ClinicalCandidateAssessment {
+  evaluatedOutputs.delete(scope.preparation);
   const publish = (assessment: ClinicalCandidateAssessment): ClinicalCandidateAssessment => {
     candidateReports.set(scope.preparation, {
       configuration: scope.configuration,
@@ -1239,10 +1269,62 @@ export function assessPendingClinicalCandidate(
       report: risk,
       reasons: Object.freeze([]),
     });
+    if (risk.checksPassed) evaluatedOutputs.set(preparation, output);
     return publish(assessment);
   } catch {
     return blocked("No se pudo completar la transformación candidata. Revisa la configuración.");
   }
+}
+
+/** E4 candidate activation. Only a freshly revalidated exact receipt set
+ * can obtain the canonical output, and only if the actual result passed risk.
+ * Pending dispositions are never accepted by the public compute function.
+ * Transfer is synchronous and the live receipts remain required at every use.
+ */
+export function activateClinicalCandidate(
+  scope: ClinicalPreservationScope,
+  clinical: ClinicalPreservationDecision | null,
+  exact: readonly ExactStructuredDecision[],
+  options: {
+    readonly freeText?: StructuredFreeTextState | null;
+    readonly outputOptions?: StructuredOutputOptions;
+  } = {}
+): ClinicalPreservationScope {
+  if (!clinical && exact.length === 0) return scope;
+  const assessment = assessPendingClinicalCandidate(scope, clinical, exact, options);
+  const output = evaluatedOutputs.get(scope.preparation);
+  evaluatedOutputs.delete(scope.preparation);
+  if (!output || !assessment.report?.checksPassed) return scope;
+  const preparation = Object.freeze({
+    status: "ready" as const,
+    output,
+    reasons: Object.freeze([]),
+  });
+  const next = Object.freeze({ ...scope, preparation });
+  if (
+    (clinical && !transferClinicalPreservationDecision(scope, next, clinical, false)) ||
+    (exact.length && !transferExactStructuredTreatments(scope, next, exact, false))
+  )
+    return scope;
+  if (clinical) transferClinicalPreservationDecision(scope, next, clinical);
+  if (exact.length) transferExactStructuredTreatments(scope, next, exact);
+  activeClinicalPreparations.set(preparation, {
+    scope: next,
+    clinical,
+    exact: Object.freeze([...exact]),
+  });
+  preparedSources.set(preparation, {
+    configuration: scope.configuration,
+    plan: scope.plan,
+    freeText: options.freeText ?? null,
+    outputOptions: options.outputOptions,
+  });
+  candidateReports.set(preparation, {
+    configuration: scope.configuration,
+    plan: scope.plan,
+    assessment,
+  });
+  return next;
 }
 
 // Provenance for the exact canonical ready preparation; no serialization.
@@ -1261,7 +1343,17 @@ export function isCanonicalStructuredPreparation(
   preparation: StructuredOutputPreparation
 ): boolean {
   const held = preparedSources.get(preparation);
-  return held?.configuration === configuration && held.plan === plan;
+  return (
+    held?.configuration === configuration &&
+    held.plan === plan &&
+    (preparation.status !== "ready" ||
+      !plan.columns.some(
+        (c) =>
+          c.disposition.kind === "preserve-clinical-pending" ||
+          c.disposition.kind === "preserve-exact-pending"
+      ) ||
+      isActivatedClinicalPreparation(configuration, plan, preparation))
+  );
 }
 
 export function prepareStructuredOutput(

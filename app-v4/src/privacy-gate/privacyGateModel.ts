@@ -418,6 +418,12 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
     plan,
     preparation,
   });
+  const unresolved = configuration.columnsRequiringReview.filter(
+    (i) =>
+      !["preserve-clinical-pending", "preserve-exact-pending"].includes(
+        plan.columns[i]?.disposition.kind ?? ""
+      )
+  );
   const columns: readonly PrivacyGateStructuredColumn[] = Object.freeze(
     plan.columns.map((column) =>
       Object.freeze({
@@ -432,7 +438,7 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
   return Object.freeze({
     policyId: job.policyId,
     complete: authorization.reviewComplete,
-    pendingCount: configuration.columnsRequiringReview.length,
+    pendingCount: unresolved.length,
     reviewedAccepted: 0,
     reviewedModified: 0,
     manualDetections: 0,
@@ -456,10 +462,14 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
     batch: null,
     structured: Object.freeze({
       columns,
-      columnsRequiringReview: configuration.columnsRequiringReview.length,
-      blockingCount: plan.blockingColumns.length,
-      ready: preparation.status === "ready",
-      reasons: preparation.reasons,
+      columnsRequiringReview: unresolved.length,
+      blockingCount: authorization.authorized ? 0 : plan.blockingColumns.length,
+      ready: authorization.authorized,
+      reasons: preparation.reasons.length
+        ? preparation.reasons
+        : authorization.authorized
+          ? []
+          : ["La comprobación de privacidad requiere resolver hallazgos del resultado."],
     }),
   });
 }

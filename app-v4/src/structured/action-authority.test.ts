@@ -229,13 +229,15 @@ describe("WU-B — deterministic QID pseudonymization (column-local, Confidentia
   });
 
   it("is deterministic: the same input twice yields identical tokens", () => {
+    const firstConfig = productiveConfig();
     const first = prepareStructuredOutput(
-      productiveConfig(),
-      buildStructuredTransformPlan(productiveConfig(), { policyId: "standard", jobSeed: "wub-qid" })
+      firstConfig,
+      buildStructuredTransformPlan(firstConfig, { policyId: "standard", jobSeed: "wub-qid" })
     );
+    const secondConfig = productiveConfig();
     const second = prepareStructuredOutput(
-      productiveConfig(),
-      buildStructuredTransformPlan(productiveConfig(), { policyId: "standard", jobSeed: "wub-qid" })
+      secondConfig,
+      buildStructuredTransformPlan(secondConfig, { policyId: "standard", jobSeed: "wub-qid" })
     );
     expect(first.status).toBe("ready");
     expect(second.status).toBe("ready");

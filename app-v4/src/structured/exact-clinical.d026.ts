@@ -95,7 +95,7 @@ export function transferExactStructuredTreatments(
     previous.jobId !== next.jobId ||
     previous.plan.policyId !== next.plan.policyId ||
     next.plan.jobSeed !== next.jobId ||
-    next.preparation.status !== "blocked" ||
+    (next.preparation.status !== "blocked" && next.plan !== previous.plan) ||
     next.plan.dispositionsReady
   )
     return false;
@@ -119,4 +119,12 @@ export function transferExactStructuredTreatments(
     return false;
   if (commit) for (const receipt of receipts) scopes.set(receipt, next);
   return true;
+}
+
+/** Identity-only check at download time; evidence was revalidated when preparing. */
+export function isExactStructuredReceiptCurrent(
+  scope: ClinicalPreservationScope,
+  receipt: ExactStructuredDecision
+): boolean {
+  return scopes.get(receipt) === scope;
 }

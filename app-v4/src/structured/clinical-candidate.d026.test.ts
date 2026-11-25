@@ -8,6 +8,8 @@ import {
 import { buildStructuredTransformPlan } from "./transform-plan";
 import {
   assessPendingClinicalCandidate,
+  activateClinicalCandidate,
+  isActivatedClinicalPreparation,
   getClinicalCandidateAssessment,
   prepareStructuredOutput,
   computeStructuredOutput,
@@ -123,10 +125,37 @@ describe("D026 E3c isolated clinical candidate", () => {
       computeStructuredOutput(next.configuration, { ...next.plan, dispositionsReady: true })
     ).toThrow();
   });
-  it("assesses External AI at month precision and leaves the legacy plan untouched until E4", () => {
+  it("activates only the assessed canonical preparation and revokes its authority on receipt invalidation", () => {
+    const { job, next, clinical, exact } = setup();
+    const activated = activateClinicalCandidate(next, clinical, exact);
+    expect(activated.preparation.status).toBe("ready");
+    if (activated.preparation.status !== "ready") throw Error("fixture must activate");
+    expect(activated.preparation.output.safe.rows).toEqual([
+      ["PAC_001", 12, 45, "2024-01-01"],
+      ["PAC_002", 0, 46, "2025-02-02"],
+    ]);
+    const candidate = { kind: "structured" as const, ...activated };
+    const bound = {
+      ...withReviewState(job, { complete: true }),
+      outputs: bindStructuredOutputAvailability(job, candidate),
+    };
+    expect(deriveOutputAuthorization(bound, candidate).authorized).toBe(true);
+    expect(
+      isActivatedClinicalPreparation(activated.configuration, activated.plan, activated.preparation)
+    ).toBe(true);
+    expect(
+      isActivatedClinicalPreparation(activated.configuration, activated.plan, {
+        ...activated.preparation,
+      })
+    ).toBe(false);
+    expect(activateClinicalCandidate(next, clinical, exact)).toBe(next);
+    revokeClinicalPreservationDecision(clinical);
+    expect(deriveOutputAuthorization(bound, candidate).authorized).toBe(false);
+  });
+  it("assesses External AI at month precision on the unified policy", () => {
     const spy = vi.spyOn(risk, "assessStructuredResidualRisk");
     const { next, clinical, exact } = setup("external-ai");
-    expect(next.plan.requiresPatientIdForShift).toBe(true);
+    expect(next.plan.requiresPatientIdForShift).toBe(false);
     const assessment = assessPendingClinicalCandidate(next, clinical, exact);
     expect(assessment.status).toBe("evaluated");
     expect(spy.mock.calls[0][2].rows.map((r) => r[3])).toEqual(["2024-01", "2025-02"]);

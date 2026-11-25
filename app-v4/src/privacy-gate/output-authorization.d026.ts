@@ -10,6 +10,7 @@ import type { StructuredConfiguration } from "../structured/configuration";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
 import {
   getClinicalCandidateAssessment,
+  isActivatedClinicalPreparation,
   isCanonicalStructuredPreparation,
   type StructuredOutputPreparation,
   type ClinicalCandidateAssessment,
@@ -77,11 +78,16 @@ function reviewComplete(candidate: AuthorizationCandidate): boolean {
   return candidate.kind === "text"
     ? candidate.review !== null && canFinalize(candidate.review)
     : candidate.preparation.status === "ready" &&
-        !candidate.plan.columns.some(
+        (!candidate.plan.columns.some(
           (c) =>
             c.disposition.kind === "preserve-clinical-pending" ||
             c.disposition.kind === "preserve-exact-pending"
-        );
+        ) ||
+          isActivatedClinicalPreparation(
+            candidate.configuration,
+            candidate.plan,
+            candidate.preparation
+          ));
 }
 function hasCanonicalPreparation(candidate: AuthorizationCandidate): boolean {
   return (
@@ -135,7 +141,7 @@ function bind(
     belongsToJob(job, candidate) &&
     hasCanonicalPreparation(candidate) &&
     reviewComplete(candidate) &&
-    (candidate.kind !== "text" || evidence.residualRisk?.checksPassed === true);
+    evidence.residualRisk?.checksPassed === true;
   const output: BoundAvailability = { safeOutputReady: available, confidentialAuditReady };
   if (belongsToJob(job, candidate))
     Object.defineProperty(output, BINDING, {
@@ -179,7 +185,8 @@ export function isOutputBindingCurrent(job: Job, candidate: AuthorizationCandida
     binding.policyId === job.policyId &&
     binding.source === job.source &&
     sameCandidate(binding.candidate, candidate) &&
-    belongsToJob(job, candidate)
+    belongsToJob(job, candidate) &&
+    hasCanonicalPreparation(candidate)
   );
 }
 export function isConfidentialOutputAvailable(
@@ -191,7 +198,6 @@ export function isConfidentialOutputAvailable(
   return (
     reviewComplete(candidate) &&
     job.review?.complete === true &&
-    job.outputs.safeOutputReady &&
     (job.processing === "idle" || job.processing === "succeeded")
   );
 }
@@ -212,12 +218,11 @@ export function deriveOutputAuthorization(
   if (
     candidate.kind === "text"
       ? job.processing !== "succeeded"
-      : ["running", "failed", "unknown"].includes(job.processing)
+      : !(job.processing === "idle" || job.processing === "succeeded")
   )
     blockers.push("processing-incomplete");
   const currentBinding = isOutputBindingCurrent(job, candidate) ? binding : null;
-  const riskAllowed =
-    candidate.kind !== "text" || currentBinding?.residualRisk?.checksPassed === true;
+  const riskAllowed = currentBinding?.residualRisk?.checksPassed === true;
   if (complete && currentBinding && !riskAllowed) blockers.push("residual-risk-unresolved");
   const expectedReady =
     complete && (!currentBinding || riskAllowed) && hasCanonicalPreparation(candidate);

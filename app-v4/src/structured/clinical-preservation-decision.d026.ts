@@ -85,7 +85,7 @@ export function transferClinicalPreservationDecision(
     previous.jobId !== next.jobId ||
     previous.plan.policyId !== next.plan.policyId ||
     next.plan.jobSeed !== next.jobId ||
-    next.preparation.status !== "blocked" ||
+    (next.preparation.status !== "blocked" && next.plan !== previous.plan) ||
     next.plan.dispositionsReady
   )
     return false;

@@ -104,6 +104,7 @@ import {
 import { deriveSingleResultView, type SingleResultMaterial } from "./singleResultModel";
 import {
   deriveOutputAuthorization,
+  isOutputBindingCurrent,
   isConfidentialOutputAvailable,
 } from "../privacy-gate/output-authorization.d026";
 
@@ -299,8 +300,9 @@ function StructuredExport({
   const blocked =
     preparation === null || preparation.status !== "ready" || authorization?.authorized !== true;
   const currentCellSessions =
-    !blocked &&
     structured !== null &&
+    preparation?.status === "ready" &&
+    isOutputBindingCurrent(job, { kind: "structured", ...structured }) &&
     freeText !== null &&
     freeText.jobId === job.id &&
     freeText.policyId === job.policyId &&
@@ -316,7 +318,7 @@ function StructuredExport({
         ? preparation.reasons
         : blocked
           ? [
-              "La comprobación de privacidad del resultado actual está pendiente. Vuelve a la configuración.",
+              "La comprobación de privacidad del resultado actual requiere resolver hallazgos. Vuelve a la configuración.",
             ]
           : [];
   // Fail-closed, per artifact: the Confidential Audit additionally honors its
@@ -411,7 +413,9 @@ function StructuredExport({
       current.policyId === job.policyId &&
       current.preparation !== null &&
       current.preparation === requestedPreparation &&
-      current.preparation.status === "ready"
+      current.preparation.status === "ready" &&
+      structured !== null &&
+      isConfidentialOutputAvailable(job, { kind: "structured", ...structured })
     );
   };
 
@@ -435,7 +439,9 @@ function StructuredExport({
       current.policyId === job.policyId &&
       current.preparation !== null &&
       current.preparation === requestedPreparation &&
-      current.preparation.status === "ready"
+      current.preparation.status === "ready" &&
+      structured !== null &&
+      deriveOutputAuthorization(job, { kind: "structured", ...structured }).authorized
     );
   };
 

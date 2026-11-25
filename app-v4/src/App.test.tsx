@@ -1696,7 +1696,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
 });
 
 describe("App structured Configure workspace (T20 #24)", () => {
-  it("forwards current structured kept-original facts to Result and re-derives after correction/policy replacement", async () => {
+  it("blocks structured kept-original identifiers at Gate and re-derives after correction/policy replacement", async () => {
     createStructuredJob("NHC,CampoLibre\nP-001,DNI 12345678A");
     await screen.findByRole("table", { name: /lista de clasificación de columnas/i });
     fireEvent.click(rowSelectButton("CampoLibre"));
@@ -1722,14 +1722,10 @@ describe("App structured Configure workspace (T20 #24)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Continuar a la comprobación de privacidad" })
     );
-    await waitFor(() => expect(taskButton("Ir al resultado")).toBeEnabled());
-    fireEvent.click(taskButton("Ir al resultado"));
-    const warning = screen.getByRole("region", { name: "Originales conservados deliberadamente" });
-    expect(warning).toHaveTextContent("IDENTIFICADOR: 1");
-    expect(warning).not.toHaveTextContent("12345678A");
-    expect(
-      screen.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" })
-    ).toBeEnabled();
+    await waitFor(() => expect(taskButton("Ir al resultado")).toBeDisabled());
+    const risk = screen.getByRole("region", { name: "Evaluación del resultado y riesgo residual" });
+    expect(risk).toHaveTextContent("Hallazgos que requieren resolución");
+    expect(risk).not.toHaveTextContent("12345678A");
     fireEvent.click(screen.getByRole("button", { name: "Volver a la revisión" }));
     await screen.findByRole("list", { name: "Hallazgos" }, { timeout: 10_000 });
     fireEvent.click(

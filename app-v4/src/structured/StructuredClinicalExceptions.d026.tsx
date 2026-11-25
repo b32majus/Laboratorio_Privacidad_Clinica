@@ -270,7 +270,9 @@ export function StructuredClinicalExceptions({
                   ) : confirmedExact(column.columnIndex) ? (
                     <>
                       <span className="sx-d026-proposal">
-                        Conservación exacta confirmada · pendiente de comprobación
+                        {clinicalPreservation?.scope.preparation.status === "ready"
+                          ? "Conservación exacta confirmada · comprobación superada"
+                          : "Conservación exacta confirmada · pendiente de comprobación"}
                       </span>
                       <button
                         type="button"
@@ -495,7 +497,9 @@ export function StructuredClinicalExceptions({
                     {configuration.columns[column.columnIndex].effectiveAction === "study-id"
                       ? "ID_ESTUDIO"
                       : confirmedExact(column.columnIndex)
-                        ? "Conservación exacta confirmada · pendiente de comprobación"
+                        ? clinicalPreservation?.scope.preparation.status === "ready"
+                          ? "Conservación exacta confirmada · comprobación superada"
+                          : "Conservación exacta confirmada · pendiente de comprobación"
                         : selectedTreatment(column.columnIndex)
                           ? treatmentLabel(
                               selectedTreatment(column.columnIndex)!,

@@ -20,7 +20,7 @@
  * | policy                  | visit/event date      | birth date      |
  * |-------------------------|-----------------------|-----------------|
  * | standard / strict       | generalize (month)    | generalize (month) |
- * | external-ai             | shift (per patient)   | band (age at event) |
+ * | external-ai             | month/year            | band (age at event) |
  * | longitudinal-research   | shift (per patient)   | band (age at event) |
  *
  * Grounds, per row of the table:
@@ -136,7 +136,7 @@ const POLICY_ACTIONS: Readonly<Record<PrivacyPolicyId, StructuredDateAgePolicyPr
     }),
     "external-ai": Object.freeze({
       policyId: "external-ai",
-      actions: Object.freeze({ "visit-date": SHIFT_PER_PATIENT, "birth-date": AGE_BAND }),
+      actions: Object.freeze({ "visit-date": GENERALIZE_MONTH, "birth-date": AGE_BAND }),
     }),
     "longitudinal-research": Object.freeze({
       policyId: "longitudinal-research",
@@ -204,8 +204,6 @@ export type StructuredDateAgeApplication = {
 export type StructuredDateAgePolicyOptions = {
   readonly grid: StructuredGrid;
   readonly policyId: PrivacyPolicyId;
-  /** D026 isolated candidate only: evaluate the target external-ai profile. */
-  readonly targetExternalAiMonth?: boolean;
   /** Job-context seed for per-patient shift derivation (deterministic). */
   readonly jobSeed: string;
   /** Explicit visit/event-date column selection (header verbatim). */
@@ -312,10 +310,7 @@ export function applyStructuredDateAgePolicy(
   const birthIndex = resolveColumnIndex(grid, options.birthDateColumn);
   const patientIndex = resolveColumnIndex(grid, options.patientIdColumn);
 
-  const visitAction =
-    policyId === "external-ai" && options.targetExternalAiMonth === true
-      ? GENERALIZE_MONTH
-      : profile.actions["visit-date"];
+  const visitAction = profile.actions["visit-date"];
   if (visitAction.kind === "shift-per-patient" && patientIndex === null) {
     throw new StructuredDateAgePolicyError(
       "missing-patient-id-column",

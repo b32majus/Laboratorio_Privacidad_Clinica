@@ -103,14 +103,20 @@ export function ClinicalPreservationPanel({
       {decision !== null ? (
         <div>
           <p role="status">
-            {decision.columns.length} variables con conservación confirmada, pendiente de
-            comprobación de privacidad.
+            {decision.columns.length} variables con conservación confirmada
+            {scope.preparation.status === "ready"
+              ? ", comprobación de privacidad superada."
+              : ", pendiente de comprobación de privacidad."}
           </p>
           <ul className="sx-d026-proposal-list">
             {decision.columns.map((c) => (
               <li key={c.columnIndex}>
                 <span>{scope.configuration.grid.headers[c.columnIndex]}</span>
-                <span>Pendiente de comprobación</span>
+                <span>
+                  {scope.preparation.status === "ready"
+                    ? "Comprobación superada"
+                    : "Pendiente de comprobación"}
+                </span>
               </li>
             ))}
           </ul>
@@ -204,8 +210,8 @@ export function ClinicalPreservationPanel({
         <p>No hay variables compatibles para confirmar en conjunto.</p>
       )}
       <p className="sx-d026-hint">
-        Esta decisión no modifica la clasificación original ni autoriza una salida. Las variables no
-        confirmadas siguen sujetas a revisión.
+        Esta decisión no modifica la clasificación original. La salida requiere la comprobación de
+        privacidad; las variables no confirmadas siguen sujetas a revisión.
       </p>
     </section>
   );

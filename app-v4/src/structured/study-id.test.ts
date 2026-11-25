@@ -258,13 +258,15 @@ describe("study-id preparation — Safe linkage and Confidential correspondence"
   });
 
   it("is byte-identical across two preparations of the same input and config", () => {
+    const firstConfig = readyConfig();
     const first = prepareStructuredOutput(
-      readyConfig(),
-      buildStructuredTransformPlan(readyConfig(), { policyId: "standard", jobSeed: JOB_SEED })
+      firstConfig,
+      buildStructuredTransformPlan(firstConfig, { policyId: "standard", jobSeed: JOB_SEED })
     );
+    const secondConfig = readyConfig();
     const second = prepareStructuredOutput(
-      readyConfig(),
-      buildStructuredTransformPlan(readyConfig(), { policyId: "standard", jobSeed: JOB_SEED })
+      secondConfig,
+      buildStructuredTransformPlan(secondConfig, { policyId: "standard", jobSeed: JOB_SEED })
     );
     expect(first.status).toBe("ready");
     expect(second.status).toBe("ready");

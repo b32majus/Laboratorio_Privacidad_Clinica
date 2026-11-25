@@ -1,3 +1,4 @@
+import { deriveOutputAuthorization } from "./privacy-gate/output-authorization.d026";
 /**
  * V4 application shell (SPEC_V4_APP_AND_REVIEW.md §2/§8, D-001).
  *
@@ -604,11 +605,16 @@ export function App() {
       // Issue #85 §3.6: refuse a structured Result navigation whose readiness
       // was later invalidated. `withDerivedStructuredState` derives the
       // structured `review.complete` from the CURRENT preparation status, so
-      // this is the same fail-closed gate the disabled button above exposes —
+      // Safe readiness additionally requires the residual check; the transition
       // the transition is refused, not merely visually disabled. No structured
       // provenance exception exists (batches are decoupled, REC-07 #87;
       // structured work records none).
-      if (step === "export" && job !== null && job.kind === "structured" && !job.review.complete) {
+      if (
+        step === "export" &&
+        job !== null &&
+        job.kind === "structured" &&
+        !job.outputs.safeOutputReady
+      ) {
         return;
       }
       session.navigate(step);
@@ -694,6 +700,10 @@ export function App() {
   const structuredPreparation =
     session.structured !== null && job !== null && session.structured.jobId === job.id
       ? session.structured.preparation
+      : null;
+  const structuredAuthorization =
+    job?.kind === "structured" && session.structured?.jobId === job.id
+      ? deriveOutputAuthorization(job, { kind: "structured", ...session.structured })
       : null;
   /**
    * Job-scoped structured output options for the CURRENT structured job
@@ -1157,8 +1167,14 @@ export function App() {
                 structuredPreparation === null
                   ? null
                   : {
-                      ready: structuredPreparation.status === "ready",
-                      reasons: structuredPreparation.reasons,
+                      ready: structuredAuthorization?.authorized === true,
+                      reasons: structuredPreparation.reasons.length
+                        ? structuredPreparation.reasons
+                        : structuredAuthorization?.authorized === false
+                          ? [
+                              "La comprobación de privacidad requiere resolver hallazgos del resultado.",
+                            ]
+                          : [],
                     }
               }
               outputOptions={structuredOutputOptions}
@@ -1612,7 +1628,7 @@ function TaskActionBar(props: {
           // the current structured output gate — no second readiness source is
           // consulted here. Historical Result visits never authorize a stale
           // one (no structured provenance exception exists).
-          (job.kind === "structured" && !job.review.complete)
+          (job.kind === "structured" && !job.outputs.safeOutputReady)
         }
         className={primaryAction}
       >

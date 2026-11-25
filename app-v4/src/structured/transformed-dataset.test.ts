@@ -94,7 +94,7 @@ describe("Windows-1252/structured output — Safe vs Confidential separation", (
     ]);
   });
 
-  it("external-ai: shifts visit per patient and bands the birth age; identifier never in Safe", () => {
+  it("external-ai: generalizes visit month and bands the birth age; identifier never in Safe", () => {
     const config = readyConfig();
     const preparation = prepareStructuredOutput(config, planFor(config, "external-ai"));
     expect(preparation.status).toBe("ready");
@@ -108,8 +108,8 @@ describe("Windows-1252/structured output — Safe vs Confidential separation", (
       "Diagnostico",
       "CampoLibre",
     ]);
-    expect(safe.rows[0][1]).not.toBe("2023-01-10");
-    // Same patient, same shift offset across rows -> interval preserved.
+    expect(safe.rows[0][1]).toBe("2023-01");
+    // Month precision, no shift state.
     expect(safe.rows[0][1]).not.toBe(safe.rows[2][1]);
     expect(safe.rows[0][2]).toMatch(/años/);
     expect(JSON.stringify(safe)).not.toContain("P-001");
@@ -163,7 +163,7 @@ describe("structured export gate — exact fail-closed reasons", () => {
 
   it("blocks a shift policy without the patient-ID authority", () => {
     const config = createStructuredConfiguration(GRID, { dateRoles: { 1: "visit", 2: "birth" } });
-    const preparation = prepareStructuredOutput(config, planFor(config, "external-ai"));
+    const preparation = prepareStructuredOutput(config, planFor(config, "longitudinal-research"));
     expect(preparation.status).toBe("blocked");
     if (preparation.status !== "blocked") return;
     expect(preparation.reasons.join(" ")).toMatch(/no patient-ID column is selected/);

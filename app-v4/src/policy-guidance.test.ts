@@ -63,14 +63,14 @@ describe("policy guidance availability derivation", () => {
   });
 
   it("reads the patient-ID requirement from the structured date/age authority", () => {
-    expect(requiresPatientIdColumn("external-ai")).toBe(true);
+    expect(requiresPatientIdColumn("external-ai")).toBe(false);
     expect(requiresPatientIdColumn("longitudinal-research")).toBe(true);
     expect(requiresPatientIdColumn("standard")).toBe(false);
     expect(requiresPatientIdColumn("strict")).toBe(false);
   });
 
   it("flags the patient-ID requirement only for structured shift policies", () => {
-    expect(entryFor("structured", "external-ai").requiresPatientIdColumn).toBe(true);
+    expect(entryFor("structured", "external-ai").requiresPatientIdColumn).toBe(false);
     expect(entryFor("structured", "longitudinal-research").requiresPatientIdColumn).toBe(true);
     expect(entryFor("structured", "standard").requiresPatientIdColumn).toBe(false);
     expect(entryFor("structured", "strict").requiresPatientIdColumn).toBe(false);

@@ -255,9 +255,8 @@ function ResidualEvidence({ view }: { view: PrivacyGateView }): ReactElement {
         Evaluación del resultado y riesgo residual
       </h3>
       <p className="mt-2 text-sm text-neutral-700">
-        Comprobaciones locales del contenido resultante. En texto, los hallazgos sin resolver
-        bloquean la salida. En tablas, la evaluación sigue en validación. No demuestra que el
-        contenido esté libre de datos personales.
+        Comprobaciones locales del contenido resultante. Los hallazgos sin resolver bloquean la
+        salida Safe. No demuestra que el contenido esté libre de datos personales.
       </p>
       {view.candidateAssessment?.reasons.map((reason, i) => (
         <p key={i} className="mt-2 text-sm font-semibold">
@@ -498,7 +497,11 @@ function StructuredSummary({ facts }: { facts: PrivacyGateStructuredFacts }): Re
             <span className="font-semibold">
               {column.header === "" ? "(columna sin nombre)" : column.header}
             </span>
-            : {STRUCTURED_DISPOSITION_LABELS[column.disposition]}
+            :{" "}
+            {facts.ready &&
+            ["preserve-exact-pending", "preserve-clinical-pending"].includes(column.disposition)
+              ? "Conservación confirmada · comprobación superada"
+              : STRUCTURED_DISPOSITION_LABELS[column.disposition]}
             {column.disposition === "date-age"
               ? ` (${STRUCTURED_DATE_ROLE_LABELS[column.dateRole]})`
               : ""}

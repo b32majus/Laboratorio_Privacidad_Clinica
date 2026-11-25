@@ -246,11 +246,10 @@ describe("Policy guidance on structured jobs (POLICY-01 #56)", () => {
       "Requiere una columna explícita de identificador de paciente."
     );
 
-    // External AI / Longitudinal Research: per-patient shift + age bands, and
-    // therefore an explicit patient-ID column requirement.
-    expect(externalAi).toHaveTextContent(/desfase determinista por paciente/i);
+    // D026: only Longitudinal Research requires a per-patient shift.
+    expect(externalAi).toHaveTextContent(/nivel de mes/i);
     expect(externalAi).toHaveTextContent(/bandas de edad en el evento/i);
-    expect(externalAi).toHaveTextContent(
+    expect(externalAi).not.toHaveTextContent(
       "Requiere una columna explícita de identificador de paciente."
     );
     expect(longitudinal).toHaveTextContent(/desfase de fecha de visita por paciente/i);

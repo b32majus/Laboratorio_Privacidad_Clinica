@@ -81,7 +81,7 @@ describe("resolveStructuredDateAgePolicy (accepted mapping, fail-closed)", () =>
       "birth-date": { kind: "generalize-month" },
     });
     expect(resolveStructuredDateAgePolicy("external-ai").actions).toEqual({
-      "visit-date": { kind: "shift-per-patient" },
+      "visit-date": { kind: "generalize-month" },
       "birth-date": { kind: "age-band" },
     });
     expect(resolveStructuredDateAgePolicy("longitudinal-research").actions).toEqual({
@@ -117,8 +117,8 @@ describe("resolveStructuredDateAgePolicy (accepted mapping, fail-closed)", () =>
   });
 });
 
-describe("external-ai date/age policy fixture (STRUCT-005)", () => {
-  const application = applyLongitudinal("external-ai");
+describe("longitudinal-research date/age policy fixture (STRUCT-005)", () => {
+  const application = applyLongitudinal("longitudinal-research");
 
   it("never keeps the exact visit date: every non-blank visit cell is transformed", () => {
     expect(application.visitDate).not.toBeNull();
@@ -191,7 +191,7 @@ describe("external-ai date/age policy fixture (STRUCT-005)", () => {
   });
 
   it("keeps per-patient state consistent across rows and across repeated applications", () => {
-    const repeat = applyLongitudinal("external-ai");
+    const repeat = applyLongitudinal("longitudinal-research");
     expect(repeat).toEqual(application);
     expect(repeat.patientShiftStates).toEqual(application.patientShiftStates);
     expect(repeat.patientShiftStates.get("P-001")).toEqual(
@@ -230,15 +230,20 @@ describe("external-ai date/age policy fixture (STRUCT-005)", () => {
   });
 });
 
-describe("longitudinal-research preserves the same shift semantics", () => {
-  it("matches the external-ai shift outputs for the same fixture", () => {
-    const longitudinal = applyLongitudinal("longitudinal-research");
-    const external = applyLongitudinal("external-ai");
-    expect(longitudinal.visitDate?.cells).toEqual(external.visitDate?.cells);
-    expect(isoDay("2023-02-01") - isoDay("2023-01-10")).toBe(22); // fixture sanity
+describe("D026 external-ai month precision, not longitudinal shift", () => {
+  it("generalizes every valid event to month, bands birth age at the event, and requires no shift state", () => {
+    const external = applyLongitudinal("external-ai"),
+      longitudinal = applyLongitudinal("longitudinal-research");
+    expect(
+      external.visitDate?.cells.map((c) => (c.kind === "transformed" ? c.value : c.kind))
+    ).toEqual(["2023-01", "2023-02", "2023-03", "2023-01", "absent", "2023-01"]);
+    expect(external.visitDate?.counts).toEqual({ transformed: 5, absent: 1, reviewRequired: 0 });
+    expect(external.birthDate?.cells).toEqual(longitudinal.birthDate?.cells);
+    expect(external.patientShiftStates.size).toBe(0);
+    expect(longitudinal.patientShiftStates.size).toBe(2);
+    expect(longitudinal.visitDate?.cells).not.toEqual(external.visitDate?.cells);
   });
 });
-
 describe("standard/strict generalize instead of keeping the exact date", () => {
   it("reduces the visit and birth dates to month precision (legacy date-transform mirror)", () => {
     const application = applyLongitudinal("standard");
@@ -339,7 +344,7 @@ describe("parser-normalized serial dates flow into date/age semantics exactly on
 
     const application = applyStructuredDateAgePolicy({
       grid: parsed.grid,
-      policyId: "external-ai",
+      policyId: "longitudinal-research",
       jobSeed: JOB_SEED,
       visitDateColumn: "Fecha_Visita",
       patientIdColumn: "Paciente",
@@ -370,7 +375,7 @@ describe("fail-closed application branches execute deterministically", () => {
     expect(() =>
       applyStructuredDateAgePolicy({
         grid: LONGITUDINAL_GRID,
-        policyId: "external-ai",
+        policyId: "longitudinal-research",
         jobSeed: JOB_SEED,
         visitDateColumn: "Fecha_Visita",
       })
@@ -378,7 +383,7 @@ describe("fail-closed application branches execute deterministically", () => {
     try {
       applyStructuredDateAgePolicy({
         grid: LONGITUDINAL_GRID,
-        policyId: "external-ai",
+        policyId: "longitudinal-research",
         jobSeed: JOB_SEED,
         visitDateColumn: "Fecha_Visita",
       });

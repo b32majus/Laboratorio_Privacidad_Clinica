@@ -93,9 +93,15 @@ describe("buildStructuredTransformPlan — disposition per column", () => {
       policyId: "external-ai",
       jobSeed: JOB_SEED,
     });
-    expect(externalAi.requiresPatientIdForShift).toBe(true);
-    expect(externalAi.missingPatientId).toBe(true);
-    expect(externalAi.dispositionsReady).toBe(false);
+    expect(externalAi.requiresPatientIdForShift).toBe(false);
+    expect(externalAi.missingPatientId).toBe(false);
+    const longitudinal = buildStructuredTransformPlan(withoutPatient, {
+      policyId: "longitudinal-research",
+      jobSeed: JOB_SEED,
+    });
+    expect(longitudinal.requiresPatientIdForShift).toBe(true);
+    expect(longitudinal.missingPatientId).toBe(true);
+    expect(longitudinal.dispositionsReady).toBe(false);
 
     const withPatient = buildStructuredTransformPlan(config, {
       policyId: "external-ai",

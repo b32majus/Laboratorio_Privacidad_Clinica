@@ -778,8 +778,18 @@ export function createStructuredConfiguration(
     readonly actionOverrides?: Readonly<Record<number, StructuredAction>>;
   } = {}
 ): StructuredConfiguration {
+  const snapshot =
+    Object.isFrozen(grid) &&
+    Object.isFrozen(grid.headers) &&
+    Object.isFrozen(grid.rows) &&
+    grid.rows.every(Object.isFrozen)
+      ? grid
+      : Object.freeze({
+          headers: Object.freeze([...grid.headers]),
+          rows: Object.freeze(grid.rows.map((row) => Object.freeze([...row]))),
+        });
   return buildConfiguration(
-    grid,
+    snapshot,
     options.selectedPatientIdColumn ?? null,
     options.overrides ?? {},
     options.dateRoles ?? {},

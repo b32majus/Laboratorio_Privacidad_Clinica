@@ -418,10 +418,9 @@ describe("WU-D — policy switch re-derives structured date/age and free-text st
 
     const standardCsv = serializeStructuredSafeCsv(standardPrep.output.safe);
     const switchedCsv = serializeStructuredSafeCsv(switchedPrep.output.safe);
-    // T19 re-derivation: visit generalize-month ("2023-01") vs per-patient
-    // shift (full shifted date); birth generalize-month vs banded age at event.
+    // D026: both generalize visit month; birth month vs banded age at event.
     expect(standardCsv).toContain("2023-01");
-    expect(switchedCsv).not.toContain("2023-01");
+    expect(switchedCsv).toContain("2023-01");
     expect(switchedCsv).not.toContain("1954-03");
     expect(standardCsv).not.toBe(switchedCsv);
     // Study-ID linkage and QID tokens survive the policy switch unchanged.

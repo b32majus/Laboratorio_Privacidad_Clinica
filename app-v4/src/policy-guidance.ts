@@ -139,9 +139,9 @@ const DOCUMENT_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
 const STRUCTURED_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
   standard: "Las fechas de visita/evento y las fechas de nacimiento se generalizan a nivel de mes.",
   "external-ai":
-    "Las fechas de visita/evento se desplazan con un desfase determinista por paciente que conserva el orden y los intervalos de cada paciente; las fechas de nacimiento se convierten en bandas de edad en el evento.",
+    "Las fechas de visita/evento se generalizan a nivel de mes y las fechas de nacimiento se convierten en bandas de edad en el evento. No se conservan intervalos exactos.",
   "longitudinal-research":
-    "El mismo desfase de fecha de visita por paciente y las mismas bandas de edad para las fechas de nacimiento que la política IA externa, conservando la cronología de cada paciente.",
+    "Aplica un desfase de fecha de visita por paciente que conserva el orden y los intervalos, y bandas de edad para las fechas de nacimiento en el evento.",
   strict:
     "Las mismas reglas estructuradas de fecha/edad que la política Estándar: las fechas de visita/evento y las de nacimiento se generalizan a nivel de mes.",
 };

@@ -1,10 +1,20 @@
+import { useJobSession } from "../useJobSession";
+import { deriveOutputAuthorization } from "../privacy-gate/output-authorization.d026";
 import { createJob } from "../domain/job";
 import { bindStructuredOutputAvailability } from "../privacy-gate/output-authorization.d026";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
@@ -252,8 +262,9 @@ describe("ExportStep — structured", () => {
           Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
       expect(capture.downloads).toHaveLength(0);
+      expect(screen.getByRole("button", { name: SAFE_CSV_BUTTON })).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
-      expect(await textOf(capture.downloads[0])).toContain("DNI 12345678A");
+      expect(capture.downloads).toHaveLength(0);
       expect(screen.getByRole("button", { name: CONF_TXT_BUTTON })).toBeEnabled();
       for (const next of [
         { job: jobFor("other-job", true), structured, structuredFreeText: state },
@@ -846,94 +857,145 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     return { configuration, plan, preparation: prepareStructuredOutput(configuration, plan) };
   }
 
-  it("case B — Safe CSV retains explicitly kept numeric ages under external-ai", async () => {
-    const structured = externalAiEdadNumInput();
-    expect(structured.plan.policyId).toBe("external-ai");
-    expect(structured.preparation.status).toBe("ready");
-    const job = jobFor("job-gap06-case-b", true, true, "external-ai", structured);
-    expect(job.policyId).toBe("external-ai");
+  // D026 E4 supersedes the exact-age KEEP allowance of the 2026-10-14
+  // GAP-06 decision. Original positive byte witness retained in git history
+  // (443f34e and the immediate pre-E4 candidate 2fb52b0). Same input now
+  // must fail closed on both channels; the banded alternative must work.
+  it.each([SAFE_CSV_BUTTON, SAFE_XLSX_BUTTON])(
+    "case B — denies exact numeric ages under external-ai in %s",
+    async (button) => {
+      seedWindow();
+      const structured = externalAiEdadNumInput();
+      expect(structured.plan.policyId).toBe("external-ai");
+      expect(structured.preparation.status).toBe("ready");
+      const job = jobFor("job-gap06-case-b", true, true, "external-ai", structured);
+      const capture = captureDownloads();
+      try {
+        render(<ExportStep job={job} review={null} structured={structured} />);
+        expect(screen.getByRole("button", { name: button })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: button }));
+        expect(capture.downloads).toHaveLength(0);
+        expect(screen.getByRole("button", { name: CONF_TXT_BUTTON })).toBeEnabled();
+      } finally {
+        capture.restore();
+      }
+    }
+  );
+  it("case B — explicit age bands produce the corresponding CSV and XLSX values", async () => {
+    seedWindow();
+    const original = externalAiEdadNumInput();
+    const configuration = overrideColumnAction(
+      overrideColumnClass(original.configuration, 1, "quasi-identifier"),
+      1,
+      "age-band-10"
+    );
+    const plan = buildStructuredTransformPlan(configuration, {
+      policyId: "external-ai",
+      jobSeed: original.plan.jobSeed,
+    });
+    const structured = {
+      configuration,
+      plan,
+      preparation: prepareStructuredOutput(configuration, plan),
+    };
+    const job = jobFor(plan.jobSeed, true, true, "external-ai", structured);
     const capture = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} structured={structured} />);
       fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
       const rows = parseCsvRows(await textOf(capture.downloads[0]));
-      expect(capture.downloads).toHaveLength(1);
-      expect(capture.downloads[0].fileName).toBe("salida-estructurada-segura.csv");
-      // Column + row exactness (never a whole-file substring scan).
-      expect(rows[0]).toEqual(["ID_ESTUDIO", "Edad_Num", "Flag", "Diagnostico"]);
-      expect(rows[1][0]).toBe("PAC_001");
-      expect(rows[2][0]).toBe("PAC_001");
-      expect(rows[3][0]).toBe("PAC_002");
-      // HUMAN DECISION 2026-10-14 (REC12-GAP-06 / D-021 clarification): the
-      // exact numeric ages 34/35/41 configured as insensitive/keep MUST be
-      // retained verbatim in Safe CSV under `external-ai`, so these are
-      // positive exact-cell assertions per COLUMN and ROW. This retention is
-      // not anonymization proof and does not permit sharing the data outside
-      // the controlled environment. History: commit 443f34e originally
-      // registered and reproduced this witness as a red falsifying test.
-      expect.soft(rows[1][1], "CSV Edad_Num cell row 1 (original 34) under external-ai").toBe("34");
-      expect.soft(rows[2][1], "CSV Edad_Num cell row 2 (original 35) under external-ai").toBe("35");
-      expect.soft(rows[3][1], "CSV Edad_Num cell row 3 (original 41) under external-ai").toBe("41");
+      expect(rows.map((r) => r[1])).toEqual(["Edad_Num", "30–39 años", "30–39 años", "40–49 años"]);
+      fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
+      await waitFor(() => expect(capture.downloads).toHaveLength(2));
+      const workbook = readWorkbook(await bytesOf(capture.downloads[1]));
+      expect(["B2", "B3", "B4"].map((cell) => workbook.cell("Data", cell)?.v)).toEqual([
+        "30–39 años",
+        "30–39 años",
+        "40–49 años",
+      ]);
     } finally {
       capture.restore();
     }
   });
+});
 
-  it("case B — Safe XLSX retains typed numeric ages under external-ai", async () => {
+describe("D026 E4b actual session, exact clinical CSV and XLSX bytes", () => {
+  it("preserves clinical values and typed age only after confirmation; undo revokes the exact prior result", async () => {
     seedWindow();
-    const structured = externalAiEdadNumInput("job-gap06-case-b-xlsx");
-    expect(structured.plan.policyId).toBe("external-ai");
-    expect(structured.preparation.status).toBe("ready");
-    const job = jobFor("job-gap06-case-b-xlsx", true, true, "external-ai", structured);
-    expect(job.policyId).toBe("external-ai");
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({ type: "files", files: [{ name: "clinical.csv", extension: "csv" }] })
+    );
+    act(() => result.current.navigate("configure"));
+    const input = {
+      headers: ["NHC", "DLQI", "Edad", "Fecha_Visita"],
+      rows: [
+        ["FICTICIO_001", 12, 45, "2024-01-01"],
+        ["FICTICIO_002", 0, 46, "2025-02-02"],
+      ],
+    };
+    act(() => result.current.installStructuredGrid(input));
+    act(() => result.current.selectStructuredPatientId("NHC"));
+    act(() => result.current.setStructuredColumnDateRole(3, "visit"));
+    act(() => {
+      expect(
+        result.current.confirmExactStructuredClinical(result.current.structured!, 2, "exact-age")
+      ).toBe(true);
+    });
+    act(() => {
+      expect(
+        result.current.confirmExactStructuredClinical(
+          result.current.structured!,
+          3,
+          "exact-care-date"
+        )
+      ).toBe(true);
+    });
+    act(() => {
+      expect(result.current.confirmClinicalPreservation(result.current.structured!, [1], [])).toBe(
+        true
+      );
+    });
+    const scope = result.current.structured!,
+      job = result.current.job!;
+    expect(scope.preparation.status).toBe("ready");
+    expect(deriveOutputAuthorization(job, { kind: "structured", ...scope }).authorized).toBe(true);
+    input.rows[0][1] = 999; // external mutation cannot alter the authorized snapshot
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={job} review={null} structured={structured} />);
+      const view = render(<ExportStep job={job} review={null} structured={scope} />);
+      fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
+      const csv = await textOf(capture.downloads[0]);
+      expect(csv).toContain("PAC_001");
+      expect(csv).toContain("12,45,2024-01-01");
+      expect(csv).not.toContain("FICTICIO");
+      expect(csv).not.toContain("999");
       fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
-      await waitFor(() => expect(capture.downloads).toHaveLength(1));
-      const workbook = readWorkbook(await bytesOf(capture.downloads[0]));
-      expect(workbook.sheetNames[0]).toBe("Data");
-      // Column + row exactness: B is Edad_Num; rows 2..4 are PAC_001, PAC_001,
-      // PAC_002.
-      expect(workbook.cell("Data", "B1")?.v).toBe("Edad_Num");
-      expect(workbook.cell("Data", "A2")?.v).toBe("PAC_001");
-      expect(workbook.cell("Data", "A3")?.v).toBe("PAC_001");
-      expect(workbook.cell("Data", "A4")?.v).toBe("PAC_002");
-      // HUMAN DECISION 2026-10-14 (REC12-GAP-06 / D-021 clarification): the
-      // exact numeric ages 34/35/41 configured as insensitive/keep MUST be
-      // retained as true typed numbers (cell type "n") per COLUMN, ROW and
-      // TYPE in Safe XLSX under `external-ai`, so these are positive exact
-      // assertions. This retention is not anonymization proof and does not
-      // permit sharing the data outside the controlled environment. History:
-      // commit 443f34e originally registered and reproduced this witness as
-      // a red falsifying test.
-      expect
-        .soft(workbook.cell("Data", "B2")?.t, "XLSX Edad_Num cell type row 1 under external-ai")
-        .toBe("n");
-      expect
-        .soft(
-          workbook.cell("Data", "B2")?.v,
-          "XLSX Edad_Num cell value row 1 (original 34) under external-ai"
-        )
-        .toBe(34);
-      expect
-        .soft(workbook.cell("Data", "B3")?.t, "XLSX Edad_Num cell type row 2 under external-ai")
-        .toBe("n");
-      expect
-        .soft(
-          workbook.cell("Data", "B3")?.v,
-          "XLSX Edad_Num cell value row 2 (original 35) under external-ai"
-        )
-        .toBe(35);
-      expect
-        .soft(workbook.cell("Data", "B4")?.t, "XLSX Edad_Num cell type row 3 under external-ai")
-        .toBe("n");
-      expect
-        .soft(
-          workbook.cell("Data", "B4")?.v,
-          "XLSX Edad_Num cell value row 3 (original 41) under external-ai"
-        )
-        .toBe(41);
+      await waitFor(() => expect(capture.downloads).toHaveLength(2));
+      const workbook = readWorkbook(await bytesOf(capture.downloads[1]));
+      expect(workbook.flat("Data")).not.toContain("FICTICIO");
+      for (const sheet of workbook.sheetNames)
+        expect(workbook.flat(sheet)).not.toContain("FICTICIO");
+      const rowCells = ["B2", "C2", "D2", "E2"].map((c) => workbook.cell("Data", c));
+      expect(rowCells.some((c) => c?.t === "n" && c.v === 45)).toBe(true);
+      expect(rowCells.some((c) => c?.t === "n" && c.v === 12)).toBe(true);
+      expect(rowCells.some((c) => c?.v === "2024-01-01")).toBe(true);
+      act(() => {
+        expect(result.current.undoExactStructuredClinical(scope, 2)).toBe(true);
+      });
+      expect(deriveOutputAuthorization(job, { kind: "structured", ...scope }).authorized).toBe(
+        false
+      );
+      fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON })); // no rerender: just-in-time guard
+      expect(capture.downloads).toHaveLength(2);
+      view.rerender(
+        <ExportStep
+          job={result.current.job!}
+          review={null}
+          structured={result.current.structured}
+        />
+      );
+      expect(screen.getByRole("button", { name: SAFE_CSV_BUTTON })).toBeDisabled();
     } finally {
       capture.restore();
     }

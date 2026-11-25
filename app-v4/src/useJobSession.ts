@@ -127,7 +127,7 @@ import {
 } from "./structured/transform-plan";
 import {
   prepareStructuredOutput,
-  assessPendingClinicalCandidate,
+  activateClinicalCandidate,
   type StructuredOutputPreparation,
 } from "./structured/transformed-dataset";
 import {
@@ -776,7 +776,7 @@ export function useJobSession() {
             return false;
           if (decision) transferClinicalPreservationDecision(expected, next, decision);
           if (exact.length) transferExactStructuredTreatments(expected, next, exact);
-          assessPendingClinicalCandidate(next, decision, exact, {
+          next = activateClinicalCandidate(next, decision, exact, {
             freeText: held?.jobId === job.id ? held.state : null,
             ...(outputOptions === undefined ? {} : { outputOptions }),
           });
