@@ -2431,9 +2431,9 @@
 }
 
 .sophilux-shell .sx-v3-policy-apply {
-  border: 1px solid #b88a7f;
+  border: 1px solid var(--sx-rose-deep);
   border-radius: 9px;
-  background: #b88a7f;
+  background: var(--sx-rose-deep);
   color: #fff;
   padding: 10px 16px;
   min-height: 39px;
@@ -2442,8 +2442,8 @@
 }
 
 .sophilux-shell .sx-v3-policy-apply:hover {
-  background: #966a60;
-  border-color: #966a60;
+  background: #714945;
+  border-color: #714945;
 }
 
 @media (max-width: 600px) {
@@ -2746,6 +2746,115 @@
 
   .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-actions > .sx-btn-primary {
     height: 51px;
+  }
+}
+
+/* Mobile Entrada: retain policy before processing, but avoid pushing both
+   the source editor and its only primary CTA beyond the initial task view. */
+@media (max-width: 600px) {
+  .sophilux-shell[data-step="input"] .sx-brand-sub {
+    display: none;
+  }
+  .sophilux-shell[data-step="input"] .sx-sitebar-row {
+    gap: 4px;
+    padding-block: 6px;
+  }
+  .sophilux-shell[data-step="input"] .sx-sitebar-context {
+    padding-block: 3px;
+    gap: 3px;
+  }
+  .sophilux-shell[data-step="input"] .sx-sitebar-context .sx-select {
+    padding-block: 2px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-heading .sx-smallcaps {
+    margin-bottom: 2px;
+  }
+  .sophilux-shell[data-step="input"] .sx-intake-switch {
+    padding: 3px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-actions > .sx-btn-primary {
+    min-height: 44px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-heading {
+    margin-bottom: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-title {
+    font-size: 24px;
+    margin-bottom: 4px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-lead {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy {
+    margin-bottom: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 6px 10px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-icon {
+    display: none;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-summary {
+    display: contents;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-name {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-desc {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    line-height: 1.35;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-trigger {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    padding: 6px 10px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-tip {
+    padding: 3px 10px;
+    line-height: 1.35;
+  }
+  .sophilux-shell[data-step="input"] .sx-intake-sections {
+    margin-top: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-text-intake {
+    padding: 0;
+  }
+  .sophilux-shell[data-step="input"] .sx-text-intake-top {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-text-intake-top > .sx-btn-outline {
+    max-width: 50%;
+    white-space: normal;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-textarea {
+    height: 104px;
+    min-height: 104px;
+    padding: 10px;
+  }
+  .sophilux-shell[data-step="input"] .sx-intake-extras {
+    margin-top: 6px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot {
+    margin-top: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-file-intake.sx-file-dropzone {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .sophilux-shell[data-step="input"] .sx-file-intake .sx-file-drop-icon {
+    display: none;
   }
 }
 
@@ -4026,67 +4135,119 @@
 }
 .sophilux-shell .sx-structured-task .sx-d026-identity-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   align-items: start;
   gap: 22px;
   margin-top: 18px;
 }
 .sophilux-shell .sx-structured-task .sx-d026-identity-fields {
   display: grid;
-  grid-template-columns: minmax(0, 1.5fr) minmax(0, .7fr);
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.7fr);
   gap: 14px;
   align-items: start;
 }
-.sophilux-shell .sx-structured-task .sx-d026-identity-fields > div { min-width: 0; }
+.sophilux-shell .sx-structured-task .sx-d026-identity-fields > div {
+  min-width: 0;
+}
 .sophilux-shell .sx-structured-task .sx-d026-identity-fields label {
-  display: block; margin: 0 0 5px; font-size: 12px; font-weight: 600;
+  display: block;
+  margin: 0 0 5px;
+  font-size: 12px;
+  font-weight: 600;
 }
 .sophilux-shell .sx-structured-task .sx-d026-identity-fields select,
 .sophilux-shell .sx-structured-task .sx-d026-identity-fields input {
-  display: block; width: 100%; max-width: none; margin: 0;
-  border: 1px solid var(--sx-line-strong); border-radius: 8px;
-  padding: 8px 10px; background: var(--sx-paper); color: var(--sx-ink);
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
 }
 .sophilux-shell .sx-structured-task .sx-d026-visit {
-  display: flex; gap: 8px; align-items: center; margin-top: 16px;
-  font-weight: 600; font-size: 12px;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: 12px;
 }
 .sophilux-shell .sx-structured-task .sx-d026-identity-example {
-  background: var(--sx-paper-muted); border: 1px solid var(--sx-line);
-  border-radius: 8px; padding: 14px; min-width: 0;
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  padding: 14px;
+  min-width: 0;
 }
 .sophilux-shell .sx-structured-task .sx-d026-id-examples {
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
   margin-top: 10px;
 }
 .sophilux-shell .sx-structured-task .sx-d026-id-examples > span {
-  background: var(--sx-paper); border: 1px solid var(--sx-line); border-radius: 6px;
-  padding: 9px; font-size: 11px; min-width: 0; overflow-wrap: anywhere;
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line);
+  border-radius: 6px;
+  padding: 9px;
+  font-size: 11px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .sophilux-shell .sx-structured-task .sx-d026-id-examples code {
-  display: block; font: 600 11px/1.45 var(--sx-sans); color: var(--sx-rose-deep);
-  white-space: normal; overflow-wrap: anywhere;
+  display: block;
+  font: 600 11px/1.45 var(--sx-sans);
+  color: var(--sx-rose-deep);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .sophilux-shell .sx-structured-task .sx-d026-search-tools {
-  display: flex; gap: 9px; align-items: center; margin: 12px 0;
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 12px 0;
 }
-.sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search { flex: 1; min-width: 0; }
-.sophilux-shell .sx-structured-task .sx-d026-signal-info { font-size: 12px; }
-.sophilux-shell .sx-structured-task .sx-d026-signal-info > span { font-size: 11px; color: var(--sx-ink-soft); }
+.sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search {
+  flex: 1;
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info {
+  font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info > span {
+  font-size: 11px;
+  color: var(--sx-ink-soft);
+}
 @media (max-width: 1100px) {
-  .sophilux-shell .sx-structured-task .sx-d026-identity-grid { grid-template-columns: minmax(0, 1fr); }
+  .sophilux-shell .sx-structured-task .sx-d026-identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 700px) {
   .sophilux-shell .sx-structured-task .sx-d026-identity-fields,
-  .sophilux-shell .sx-structured-task .sx-d026-id-examples { grid-template-columns: minmax(0, 1fr); }
-  .sophilux-shell .sx-structured-task .sx-d026-search-tools { flex-wrap: wrap; }
-  .sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search { flex-basis: 100%; }
+  .sophilux-shell .sx-structured-task .sx-d026-id-examples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-search-tools {
+    flex-wrap: wrap;
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search {
+    flex-basis: 100%;
+  }
 }
 
 .sophilux-shell .sx-structured-task .sx-d026-field {
-  width: 100%; min-width: 0; background: var(--sx-paper);
-  border: 1px solid var(--sx-line-strong); border-radius: 8px;
-  padding: 8px 10px; color: var(--sx-ink); font-size: 12px;
+  width: 100%;
+  min-width: 0;
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--sx-ink);
+  font-size: 12px;
 }
 /* These are native choice controls, not static proposal labels. */
 .sophilux-shell .sx-structured-task select.sx-d026-field,
@@ -4097,28 +4258,110 @@
   cursor: pointer;
 }
 .sophilux-shell .sx-structured-task .sx-d026-field:focus-visible {
-  outline: 2px solid var(--sx-rose-deep); outline-offset: 2px;
+  outline: 2px solid var(--sx-rose-deep);
+  outline-offset: 2px;
 }
 
 /* D026 text: approved category-first composition, retaining C1 authority. */
-.sophilux-shell .sx-review-task .sx-d026-text-stats {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
-.sophilux-shell .sx-review-task .sx-d026-text-stats > div {min-width:0;border:1px solid var(--sx-line);border-radius:10px;background:var(--sx-paper);padding:12px;}
-.sophilux-shell .sx-review-task .sx-d026-text-stats strong {display:block;font-size:24px;color:var(--sx-ink);}
-.sophilux-shell .sx-review-task .sx-d026-text-stats span {font-size:12px;overflow-wrap:anywhere;color:var(--sx-ink-soft);}
-.sophilux-shell .sx-review-task .sx-d026-text-layout .sx-v3-review-aside {padding:12px;}
-.sophilux-shell .sx-review-task .sx-d026-text-category {display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;padding:10px 4px;text-align:left;border-top:1px solid var(--sx-line);overflow-wrap:anywhere;color:var(--sx-ink);}
-.sophilux-shell .sx-review-task .sx-d026-text-category[aria-pressed="true"] {border:1px solid var(--sx-line-strong);border-radius:7px;background:var(--sx-paper-muted);padding:10px 7px;color:var(--sx-rose-deep);}
-.sophilux-shell .sx-review-task .sx-d026-text-category small {display:block;font-size:11px;color:var(--sx-ink-soft);}
-.sophilux-shell .sx-review-task .sx-d026-text-category:focus-visible {outline:2px solid var(--sx-rose-deep);outline-offset:2px;}
-.sophilux-shell .sx-review-task .sx-d026-text-occurrence {display:flex;align-items:flex-start;gap:10px;border-top:1px solid var(--sx-line);padding:10px 4px;overflow-wrap:anywhere;}
-.sophilux-shell .sx-review-task .sx-d026-text-occurrence > div {flex:1;}
-.sophilux-shell .sx-review-task .sx-d026-text-occurrence[data-selected="true"] {background:var(--sx-paper-muted);border-radius:6px;}
-.sophilux-shell .sx-review-task .sx-d026-text-occurrence input[type="checkbox"] {color:var(--sx-rose-deep);accent-color:var(--sx-rose-deep);flex:none;margin-top:4px;}
-@media(max-width:720px){
- .sophilux-shell .sx-review-task .sx-d026-text-stats {gap:6px;}
- .sophilux-shell .sx-review-task .sx-d026-text-stats > div {padding:8px;}
- .sophilux-shell .sx-review-task .sx-d026-text-layout[data-mobile-view="findings"] > .sx-v3-review-main {display:flex;}
- .sophilux-shell .sx-review-task .sx-d026-text-layout[data-mobile-view="findings"] .sx-review-document,
- .sophilux-shell .sx-review-task .sx-d026-text-layout[data-mobile-view="findings"] .sx-v3-review-main > section[aria-label="Vista previa"] {display:none;}
- .sophilux-shell .sx-review-task .sx-d026-text-occurrence {flex-wrap:wrap;}
+.sophilux-shell .sx-review-task .sx-d026-text-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-stats > div {
+  min-width: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  background: var(--sx-paper);
+  padding: 12px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-stats strong {
+  display: block;
+  font-size: 24px;
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-stats span {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-layout .sx-v3-review-aside {
+  padding: 12px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 4px;
+  text-align: left;
+  border-top: 1px solid var(--sx-line);
+  overflow-wrap: anywhere;
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category[aria-pressed="true"] {
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 7px;
+  background: var(--sx-paper-muted);
+  padding: 10px 7px;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category small {
+  display: block;
+  font-size: 11px;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category:focus-visible {
+  outline: 2px solid var(--sx-rose-deep);
+  outline-offset: 2px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: 1px solid var(--sx-line);
+  padding: 10px 4px;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence > div {
+  flex: 1;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence[data-selected="true"] {
+  background: var(--sx-paper-muted);
+  border-radius: 6px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence input[type="checkbox"] {
+  color: var(--sx-rose-deep);
+  accent-color: var(--sx-rose-deep);
+  flex: none;
+  margin-top: 4px;
+}
+@media (max-width: 720px) {
+  .sophilux-shell .sx-review-task .sx-d026-text-stats {
+    gap: 6px;
+  }
+  .sophilux-shell .sx-review-task .sx-d026-text-stats > div {
+    padding: 8px;
+  }
+  .sophilux-shell
+    .sx-review-task
+    .sx-d026-text-layout[data-mobile-view="findings"]
+    > .sx-v3-review-main {
+    display: flex;
+  }
+  .sophilux-shell
+    .sx-review-task
+    .sx-d026-text-layout[data-mobile-view="findings"]
+    .sx-review-document,
+  .sophilux-shell
+    .sx-review-task
+    .sx-d026-text-layout[data-mobile-view="findings"]
+    .sx-v3-review-main
+    > section[aria-label="Vista previa"] {
+    display: none;
+  }
+  .sophilux-shell .sx-review-task .sx-d026-text-occurrence {
+    flex-wrap: wrap;
+  }
 }

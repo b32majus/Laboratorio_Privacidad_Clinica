@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 F9: Spanish PROFESSIONAL error, blocked and confidential states.
  * New language witness, not a replacement for the existing domain/format suites.
@@ -72,6 +73,7 @@ test("Estructurado: desconocida conserva bloqueo y pide corregir la clasificaci�
   await expect(block).toContainText(
     "La salida estructurada está bloqueada mientras 1 columna requiere revisión."
   );
+  await openAdvancedColumns(page);
   await page
     .getByRole("table", { name: "Lista de clasificación de columnas" })
     .locator("tbody tr")

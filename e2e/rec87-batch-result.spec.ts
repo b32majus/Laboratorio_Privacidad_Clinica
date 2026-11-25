@@ -78,7 +78,7 @@ function failureInputs(): { name: string; mimeType: string; buffer: Buffer }[] {
 /** Complete the currently open document's single pending detection. */
 async function acceptOpenDetection(page: Page): Promise<void> {
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
   await page.getByRole("button", { name: "Aceptar detección" }).click();

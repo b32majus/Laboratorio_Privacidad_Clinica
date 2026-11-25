@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * Structured Unknown review gate E2E (Work Order T21 #25; SPEC_V4_QUALITY_
  * SECURITY_DEPLOY.md §1 E2E list, D-009/D-012).
@@ -39,6 +40,7 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   await expect(summary).toContainText("Columnas que requieren revisión: 1");
   await expect(summary).toContainText("Exportación estructurada preparada: No");
 
+  await openAdvancedColumns(page);
   const table = page.getByRole("table", { name: "Lista de clasificación de columnas" });
   const freeRow = table.locator("tbody tr").filter({ hasText: "CampoLibre1" });
   await expect(freeRow).toContainText("Requiere revisión");
@@ -48,7 +50,7 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // fact, not merely that it exists in collapsed DOM content.
   await freeRow.getByRole("button", { name: "CampoLibre1" }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector de columna" });
-  await inspector.locator("summary").click();
+  await inspector.getByText(/Evidencia y detalles detectados de CampoLibre1/).click();
   await expect(inspector).toContainText("Acción propuesta:Requiere revisión");
 
   // Fail-closed gate message: unknown is never kept or exported as-is.

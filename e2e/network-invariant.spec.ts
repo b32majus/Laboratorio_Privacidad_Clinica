@@ -1,3 +1,4 @@
+import { openDetailedReview } from "./harness/flows";
 /**
  * Network privacy invariant E2E (Work Order T21 #25; SPEC_V4_QUALITY_
  * SECURITY_DEPLOY.md §2, D-014).
@@ -28,7 +29,10 @@ test.describe("network privacy invariant (enforcing)", () => {
           "Telefono de contacto 600-123-456. Correo paciente1@example.com."
       );
     await page.getByRole("button", { name: "Crear trabajo" }).click();
-    await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(3);
+    await openDetailedReview(page);
+    await expect(
+      page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+    ).toHaveCount(3);
 
     // Export gate while review is pending: the Privacy Gate shows the
     // fail-closed output availability and the Export step itself stays

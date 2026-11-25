@@ -565,7 +565,7 @@ export function BatchReviewView(props: BatchReviewViewProps): ReactElement {
                                 <button
                                   type="button"
                                   onClick={() => handleConfirmRemove(index)}
-                                  className={`rounded border border-primary-dark bg-primary-dark px-2 py-1 text-xs font-semibold text-white hover:bg-primary ${focusRing}`}
+                                  className={`rounded border border-primary-dark bg-primary-dark px-2 py-1 text-xs font-semibold text-white hover:bg-[#835852] ${focusRing}`}
                                 >
                                   Confirmar retirada
                                 </button>

@@ -118,7 +118,11 @@ async function decideActiveCell(page: Page): Promise<void> {
   const pendingCount = workspaceProgress.locator('dt:text-is("Pendientes:") + dd');
   for (let guard = 0; guard < 30; guard += 1) {
     if ((await pendingCount.innerText()).trim() === "0") break;
-    await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
+    await page
+      .getByRole("list", { name: "Hallazgos", exact: true })
+      .getByRole("button")
+      .first()
+      .click();
     const accept = page.getByRole("button", { name: "Aceptar detección" });
     if (await accept.isEnabled()) await accept.click();
     else await keepOriginalThroughUi(page);

@@ -14,7 +14,7 @@
  */
 import { expect, test } from "./harness/fixtures";
 import { assertNoHorizontalOverflow } from "./harness/viewport";
-import { completeReview, gotoReviewWithDetections } from "./harness/flows";
+import { completeReview, gotoReviewWithDetections, openDetailedReview } from "./harness/flows";
 
 for (const [width, height] of [
   [375, 800],
@@ -31,7 +31,9 @@ for (const [width, height] of [
 
     // D-024: the direct Result from Review, without a mandatory Gate stop.
     await page.getByRole("button", { name: "Ver resultado" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeVisible();
 
     // REAL policy change from the Result: the session-dependent authorization
     // is invalidated; the stale Result and every download affordance vanish.
@@ -57,6 +59,9 @@ for (const [width, height] of [
     // The review can be redone under the new policy: a fresh session with
     // every mandatory decision pending again (no stale output).
     await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
+    // The fresh D026 review lands on the categories panel; the C1 detail hosts
+    // the factual progress status (D026_C1_DISENO_TEXTO.md approved composition).
+    await openDetailedReview(page);
     await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
       /Pendientes: [1-9]/
     );
@@ -66,21 +71,21 @@ for (const [width, height] of [
     // surface offers no premature «Ver resultado» CTA.
     await expect(page.getByRole("button", { name: "Ver resultado" })).toHaveCount(0);
 
-    await page.getByRole("button", {
-      name: "Comprobación de privacidad",
-      exact: true,
-    }).click();
+    await page
+      .getByRole("button", {
+        name: "Comprobación de privacidad",
+        exact: true,
+      })
+      .click();
 
-    await expect(
-      page.getByRole("button", { name: "Ir al resultado" })
-    ).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeDisabled();
 
-    await page.getByRole("button", {
-      name: "Volver a la revisión",
-    }).click();
+    await page
+      .getByRole("button", {
+        name: "Volver a la revisión",
+      })
+      .click();
 
-    await expect(
-      page.getByRole("button", { name: "Ver resultado" })
-    ).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Ver resultado" })).toHaveCount(0);
   });
 }

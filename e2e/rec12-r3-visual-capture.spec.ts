@@ -1,3 +1,4 @@
+import { openDetailedReview, openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 R3 real-product visual evidence, independent capture.
  * Uses only synthetic fixtures and existing UI routes. Never patches runtime,
@@ -9,6 +10,7 @@ import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "./harness/fixtures";
 import {
+  REVIEW_EMAIL,
   buildHighVolumeText,
   createStructuredJob,
   completeReview,
@@ -16,7 +18,7 @@ import {
   selectFiles,
 } from "./harness/flows";
 
-const OUT = path.resolve("docs/evidence/issue92-r3-react-20261122/actual");
+const OUT = path.resolve("test-results/evidence/d026-r3");
 const STRUCTURED = path.resolve("e2e/fixtures/structured-composed.csv");
 fs.mkdirSync(OUT, { recursive: true });
 
@@ -77,18 +79,22 @@ async function capture(page: Page, key: string, width: number): Promise<Metrics>
 for (const width of [1440, 375]) {
   test(`R3 post-implementation visual verification: ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: width === 375 ? 800 : 900 });
+    test.setTimeout(90000);
     const metrics: Record<string, Metrics> = {};
 
     // Entrada: real empty state, not the seeded prototype.
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "¿Qué vamos a revisar?" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Entrada de texto" })).toBeVisible();
     await expect(page.getByRole("textbox", { name: "Pegar texto" })).toHaveValue("");
     metrics.entrada = await capture(page, "entrada", width);
 
     // Revisión: 24 real synthetic detections, inspector and source document.
     await page.getByRole("textbox", { name: "Pegar texto" }).fill(buildHighVolumeText());
     await page.getByRole("button", { name: "Crear trabajo" }).click();
-    await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(24);
+    await openDetailedReview(page);
+    await expect(
+      page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+    ).toHaveCount(24);
     await expect(page.getByRole("complementary", { name: "Inspector del hallazgo" })).toBeVisible();
     await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
       "Pendientes: 24"
@@ -107,7 +113,26 @@ for (const width of [1440, 375]) {
 
     // Resultado: true 4-detection job with explicit decisions and kept-original warning.
     await gotoReviewWithDetections(page);
-    await completeReview(page);
+    await completeReview(page, true);
+    await page.getByRole("button", { name: "Ver resultado" }).click();
+    await expect(page.locator(".sx-result-workspace")).not.toHaveAttribute(
+      "data-result-state",
+      "ready"
+    );
+    await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { name: "Originales conservados deliberadamente" })
+    ).toBeVisible();
+    await expect(page.locator('.sx-result-workspace [data-variant="primary"]')).toBeDisabled();
+    metrics.resultado_bloqueado = await capture(page, "resultado-bloqueado", width);
+    await page.getByRole("button", { name: "Volver a la revisión" }).click();
+    await openDetailedReview(page);
+    await page
+      .getByRole("list", { name: "Hallazgos", exact: true })
+      .getByRole("button", { name: new RegExp(REVIEW_EMAIL.replace(".", "\\.")) })
+      .click();
+    await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
+    await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
     await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
@@ -115,10 +140,12 @@ for (const width of [1440, 375]) {
     metrics.comprobacion_lista = await capture(page, "comprobacion-lista", width);
     await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeEnabled();
     await page.getByRole("button", { name: "Ir al resultado" }).click();
-    await expect(page.getByRole("heading", { name: "Resultado", exact: true })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Tu información preparada", exact: true })
+    ).toBeVisible();
     await expect(
       page.getByRole("heading", { name: "Originales conservados deliberadamente" })
-    ).toBeVisible();
+    ).toHaveCount(0);
     await expect(page.getByText("Listo para usar")).toBeVisible();
     metrics.resultado = await capture(page, "resultado", width);
 
@@ -219,6 +246,7 @@ for (const width of [1440, 375]) {
     await expect(
       page.getByRole("status", { name: "Datos de la configuración estructurada" })
     ).toContainText("Columnas que requieren revisión: 19");
+    await openAdvancedColumns(page);
     await expect(
       page.getByRole("table", { name: "Lista de clasificación de columnas" }).locator("tbody tr")
     ).toHaveCount(32);
@@ -232,6 +260,7 @@ for (const width of [1440, 375]) {
 
     // Celdas: routed only via genuine process-as-text reviewer configuration.
     await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+    await openAdvancedColumns(page);
     const table = page.getByRole("table", { name: "Lista de clasificación de columnas" });
     const choose = async (name: string) => {
       await table

@@ -522,17 +522,12 @@ test("Entrada A-E card and disclosure preserve real responsive action hierarchy"
     await page.setViewportSize({ width, height: width === 375 ? 800 : 900 });
     await page.goto("/");
 
+    await expect(page.getByRole("heading", { level: 2, name: "Entrada de texto" })).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: "¿Qué vamos a revisar?" })
-    ).toBeVisible();
-    await expect(
-      page.locator(".sx-card").getByRole("button", { name: "Crear trabajo" })
+      page.locator(".sx-v3-entry-main").getByRole("button", { name: "Crear trabajo" })
     ).toHaveCount(1);
-    await expect(page.locator(".sx-card-foot")).toContainText("Texto o archivos, no ambos");
-    await expect(page.locator("details.sx-intended-use-disclosure")).not.toHaveAttribute(
-      "open",
-      ""
-    );
+    await expect(page.locator(".sx-card-foot-note")).toContainText("Texto o archivos, no ambos");
+    await expect(page.locator("details.sx-intake-extras")).not.toHaveAttribute("open", "");
     await expect(page.getByRole("textbox", { name: "Pegar texto" })).toBeVisible();
     await assertNoHorizontalOverflow(page, `Entrada A-E text @${width}px`);
     await page.screenshot({ path: path.join(EVIDENCE_DIR, `entrada-ae-texto-${width}.png`) });

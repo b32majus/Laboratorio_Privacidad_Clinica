@@ -149,7 +149,7 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
               type="button"
               onClick={run}
               disabled={running}
-              className={`mt-2 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+              className={`mt-2 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
             >
               {running ? "Procesando celdas de texto libre…" : "Procesar celdas de texto libre"}
             </button>
@@ -325,7 +325,7 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
           <button
             type="button"
             onClick={() => props.onGoToStep("privacy-gate")}
-            className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+            className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
           >
             Continuar a la comprobación de privacidad
           </button>

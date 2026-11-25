@@ -1,3 +1,4 @@
+import { openDetailedReview } from "./harness/flows";
 /**
  * REC-12 B3: new *falsifiable* supplemental evidence; all content synthetic.
  * No clinical product or privacy-policy changes. No-network fixture is automatic.
@@ -76,8 +77,15 @@ for (const width of [375, 1280]) {
     await page.goto("/");
     await page.getByRole("textbox", { name: "Pegar texto" }).fill(buildHighVolumeText());
     await page.getByRole("button", { name: "Crear trabajo" }).click();
-    const findings = page.getByRole("list", { name: "Hallazgos" }).getByRole("button");
+    await openDetailedReview(page);
+    const findings = page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button");
     await expect(findings).toHaveCount(24);
+    await expect(findings.first()).toBeVisible();
+    if (width === 375)
+      await page
+        .getByRole("group", { name: "Vista móvil de revisión" })
+        .getByRole("button", { name: "Documento", exact: true })
+        .click();
     const highlights = page
       .getByRole("group", { name: "Texto del documento con hallazgos" })
       .locator("button[data-source-start][aria-label]");
@@ -90,6 +98,7 @@ for (const width of [375, 1280]) {
     expect(
       await first.evaluate((element) => getComputedStyle(element).textDecorationLine)
     ).toContain("underline");
+    if (width === 375) await openDetailedReview(page);
     await expect(
       findings.filter({ has: page.locator("span.font-semibold", { hasText: type }) }).first()
     ).toBeVisible();
@@ -97,6 +106,12 @@ for (const width of [375, 1280]) {
     // remain; screenshot is human evidence, not pixel-diff authority.
     await page.addStyleTag({ content: "html { filter: grayscale(1) !important; }" });
     await expect(findings.first()).toBeVisible();
+    if (width === 375)
+      await page
+        .getByRole("group", { name: "Vista móvil de revisión" })
+        .getByRole("button", { name: "Documento", exact: true })
+        .click();
+    await expect(first).toBeVisible();
     await expect(first).toHaveAttribute("aria-label", /estado de la decisión/);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
     const path = testInfo.outputPath(`rec12-b3-noncolor-${width}.png`);

@@ -79,6 +79,7 @@ export async function createDocumentJob(page: Page, file: FileInput): Promise<vo
   // Issue #84 correction: the internal kind is not header chrome; the created
   // job's landing workspace is the witness.
   await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
+  await openDetailedReview(page);
 }
 
 /** Create a document-batch job and wait for the reads to settle onto Review. */
@@ -126,6 +127,50 @@ export function guidanceItem(page: Page, name: string): Locator {
     .filter({ has: page.getByText(name, { exact: true }) });
 }
 
+/** Open the real D026 detailed review, including its mobile route. */
+export async function openDetailedReview(page: Page): Promise<void> {
+  const categories = page.getByRole("region", { name: "Categorías detectadas" });
+  await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
+  const tab = page
+    .getByRole("group", { name: "Vista móvil de revisión" })
+    .getByRole("button", { name: /Hallazgos/ });
+  if ((await tab.isVisible()) && (await tab.getAttribute("aria-pressed")) !== "true")
+    await tab.click();
+  const disclosure = categories.getByText("Revisión detallada · C1", { exact: true });
+  await expect(disclosure).toBeVisible();
+  if (!(await disclosure.evaluate((el) => el.closest("details")?.open))) await disclosure.click();
+  await expect(categories.getByRole("status", { name: "Progreso de la revisión" })).toBeVisible();
+}
+/**
+ * Assert review progress facts through the real D026 route. The factual
+ * counters live in the findings pane; on the mobile Documento/Hallazgos route
+ * that pane can be temporarily hidden by the active tab, so this helper only
+ * switches to the Hallazgos tab (and back) when the pane is not already
+ * revealed. It never bypasses the UI to read hidden state.
+ */
+export async function expectProgressFacts(
+  page: Page,
+  ...texts: (string | RegExp)[]
+): Promise<void> {
+  const progress = page.getByRole("status", { name: "Progreso de la revisión" });
+  const tabs = page.getByRole("group", { name: "Vista móvil de revisión" });
+  const findingsTab = tabs.getByRole("button", { name: /Hallazgos/ });
+  const documentTab = tabs.getByRole("button", { name: "Documento", exact: true });
+  const wasVisible = await progress.isVisible();
+  if (!wasVisible) await findingsTab.click();
+  for (const text of texts) await expect(progress).toContainText(text);
+  if (!wasVisible) await documentTab.click();
+}
+
+/** Open the comparative column inspector, without classifying anything. */
+export async function openAdvancedColumns(page: Page): Promise<void> {
+  const table = page.getByRole("table", { name: "Lista de clasificación de columnas" });
+  const disclosure = page.getByText("Revisión avanzada", { exact: true });
+  await expect(disclosure).toBeVisible();
+  if (!(await table.isVisible())) await disclosure.click();
+  await expect(table).toBeVisible();
+}
+
 /** Enter Review through the canonical text flow and wait for the detections.
  * Quiet shell (#84): job creation lands directly on Review and starts the one
  * local processing attempt, so no navigation click is needed. */
@@ -133,13 +178,17 @@ export async function gotoReviewWithDetections(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("textbox", { name: "Pegar texto" }).fill(REVIEW_FIXTURE_TEXT);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
-  await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(4);
+  await openDetailedReview(page);
+  await expect(
+    page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+  ).toHaveCount(4);
 }
 
 /** Keep the selected original through the current UI, including contextual confirmation. */
 export async function keepOriginalThroughUi(page: Page): Promise<void> {
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
   const decision = inspector.locator('dt:text-is("Decisión actual") + dd');
+  const original = await inspector.locator('dt:text-is("Original") + dd').innerText();
   const confirmation = inspector.getByRole("group", { name: "Confirmar conservar original" });
   await inspector.getByRole("button", { name: "Conservar original", exact: true }).click();
   await expect
@@ -152,25 +201,43 @@ export async function keepOriginalThroughUi(page: Page): Promise<void> {
     await expect(confirmation).toBeVisible();
     await confirmation.getByRole("button", { name: "Sí, conservar original", exact: true }).click();
   }
+  // D026 advances on a confirmed decision. Re-select the actual original to verify it.
+  const previous = page
+    .getByRole("list", { name: "Hallazgos", exact: true })
+    .getByRole("button", { name: new RegExp(original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
+  if ((await decision.innerText()) !== "Original conservado") {
+    if ((await previous.count()) === 1 && (await previous.isVisible())) await previous.click();
+    else {
+      const source = page.getByRole("group", { name: "Texto del documento con hallazgos" });
+      const span = source.getByRole("button", {
+        name: new RegExp(original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+      });
+      if ((await span.count()) === 1) await span.click();
+    }
+  }
   await expect(decision).toHaveText("Original conservado");
   await expect(confirmation).toHaveCount(0);
 }
 
 /** Apply the terminal decisions to the four known detections of the text flow. */
-export async function completeReview(page: Page): Promise<void> {
-  const detections = page.getByRole("list", { name: "Hallazgos" });
+export async function completeReview(page: Page, restoreEmail = false): Promise<void> {
+  await openDetailedReview(page);
+  const detections = page.getByRole("list", { name: "Hallazgos", exact: true });
   const select = async (label: RegExp) => {
+    await openDetailedReview(page);
     await detections.getByRole("button", { name: label }).click();
   };
   await select(new RegExp(REVIEW_DNI));
   await page.getByLabel("Sustitución").fill("[DNI-REVISADO]");
   await page.getByRole("button", { name: "Aplicar modificación" }).click();
   await select(new RegExp(REVIEW_EMAIL.replace(".", "\\.")));
-  await keepOriginalThroughUi(page);
+  if (restoreEmail) await keepOriginalThroughUi(page);
+  else await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
   await select(new RegExp(REVIEW_TELEFONO));
   await page.getByRole("button", { name: "Aceptar detección" }).click();
   await select(new RegExp(REVIEW_NHC));
   await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await openDetailedReview(page);
   await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
     "Pendientes: 0"
   );
@@ -184,5 +251,7 @@ export async function gotoExportComplete(page: Page): Promise<void> {
   const exportButton = page.getByRole("button", { name: "Ir al resultado" });
   await expect(exportButton).toBeEnabled();
   await exportButton.click();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
 }

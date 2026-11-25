@@ -1,3 +1,4 @@
+import { openDetailedReview } from "./harness/flows";
 /**
  * Job-aware Privacy Policy guidance browser oracle (GitHub #56 / POLICY-01).
  *
@@ -84,8 +85,9 @@ async function createPolicyTextJob(
   // Quiet shell (#84): a REAL policy change invalidates the auto-started
   // session, so processing under the selected policy is an explicit restart.
   await page.getByRole("button", { name: "Iniciar revisión" }).click();
+  await openDetailedReview(page);
   await expect(
-    page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first()
+    page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button").first()
   ).toBeVisible();
 }
 
@@ -115,7 +117,11 @@ async function completeAllPending(page: import("@playwright/test").Page): Promis
   await page.getByRole("button", { name: "Pendientes", exact: true }).click();
   for (let guard = 0; guard < 40; guard += 1) {
     if ((await pendingCount.innerText()).trim() === "0") break;
-    await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
+    await page
+      .getByRole("list", { name: "Hallazgos", exact: true })
+      .getByRole("button")
+      .first()
+      .click();
     const accept = page.getByRole("button", { name: "Aceptar detección" });
     if (await accept.isEnabled()) await accept.click();
     else await keepOriginalThroughUi(page);
@@ -129,7 +135,7 @@ test("text job: External AI is selected and processes with reduced date precisio
   await createPolicyTextJob(page, "external-ai");
 
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /FECHA/ })
     .click();
   await openDetectionDetails(page);
@@ -147,7 +153,7 @@ test("text job: Longitudinal Research is selected and processes with a consisten
   await createPolicyTextJob(page, "longitudinal-research");
 
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /FECHA/ })
     .click();
   await openDetectionDetails(page);

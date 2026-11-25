@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 F7 — direct language-and-accessibility contract on the rendered V4 build.
  * The same real business journeys are reused from the established E2E harness:
@@ -19,11 +20,13 @@ test("professional Spanish: entrada, revisión pendiente, comprobación y result
 }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await expect(page.getByRole("heading", { name: "¿Qué vamos a revisar?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Entrada de texto" })).toBeVisible();
 
   await gotoReviewWithDetections(page);
   await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
-  await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(4);
+  await expect(
+    page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+  ).toHaveCount(4);
   await expect(page.getByRole("complementary", { name: "Inspector del hallazgo" })).toBeVisible();
 
   await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
@@ -41,7 +44,9 @@ test("professional Spanish: entrada, revisión pendiente, comprobación y result
   await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
   await expect(checkpoint).toContainText("Preparado");
   await page.getByRole("button", { name: "Ir al resultado" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
   await expect(page.getByRole("heading", { name: "Listo para usar" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Descargar como TXT (.txt)" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Auditoría confidencial" })).toBeVisible();
@@ -68,7 +73,10 @@ test("professional Spanish: estructurado y celdas presentan decisiones y bloqueo
   const csv = path.resolve(__dirname, "fixtures", "structured-composed.csv");
   await createStructuredJob(page, csv);
   await expect(page.locator("html")).toHaveAttribute("lang", "es");
-  await expect(page.getByRole("heading", { name: "Preparar datos estructurados" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Protege la identidad. Conserva el dato clínico." })
+  ).toBeVisible();
+  await openAdvancedColumns(page);
   await expect(
     page.getByRole("table", { name: "Lista de clasificación de columnas" })
   ).toBeVisible();

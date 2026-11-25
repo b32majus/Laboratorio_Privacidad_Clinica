@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC12 #92 R6 RED user-approved visual contract on REAL production V4:
  * mobile decision-first 32-column synthetic CSV, one domain authority,
@@ -67,6 +68,7 @@ async function create32ColumnJob(page: Page): Promise<void> {
   await expect(
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
   ).toContainText("Columnas que requieren revisión: 19");
+  await openAdvancedColumns(page);
   await expect(
     page.getByRole("table", { name: "Lista de clasificación de columnas" }).locator("tbody tr")
   ).toHaveCount(32);
@@ -87,7 +89,7 @@ async function measurements(page: Page) {
       classSelect: rect(".sx-structured-inspector select[id^='structured-class-']"),
       table: rect(".sx-structured-table"),
       patient: rect('[aria-label="Autoridad de identificación del paciente"]'),
-      summary: rect('[aria-label="Resumen de la configuración estructurada"]'),
+      summary: rect('[aria-label="Resumen del análisis"]'),
     };
   });
 }

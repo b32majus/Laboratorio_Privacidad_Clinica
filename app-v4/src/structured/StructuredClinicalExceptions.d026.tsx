@@ -3,7 +3,7 @@ import {
   ClinicalPreservationPanel,
   type ClinicalPreservationControls,
 } from "./ClinicalPreservationPanel.d026";
-import { useMemo, useState, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement } from "react";
 
 import {
   deriveExceptionInventory,
@@ -100,6 +100,7 @@ export function StructuredClinicalExceptions({
   const [page, setPage] = useState(0);
   const [acknowledged, setAcknowledged] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const advancedRef = useRef<HTMLDivElement>(null);
 
   const [previousConfiguration, setPreviousConfiguration] = useState(configuration);
   const [previousPolicy, setPreviousPolicy] = useState(policyId);
@@ -223,7 +224,22 @@ export function StructuredClinicalExceptions({
       </section>
 
       {identityPanel}
-
+      {advancedPanel && (
+        <button
+          type="button"
+          className="sx-d026-button"
+          onClick={() => {
+            const details = advancedRef.current?.querySelector("details");
+            if (!details) return;
+            details.open = true;
+            const summary = details.querySelector("summary");
+            summary?.focus({ preventScroll: true });
+            summary?.scrollIntoView({ block: "start" });
+          }}
+        >
+          Ir a revisión avanzada
+        </button>
+      )}
       <div className="sx-d026-layout">
         <div className="sx-d026-main">
           <section className="sx-d026-card" aria-label="Campos detectados">
@@ -480,7 +496,7 @@ export function StructuredClinicalExceptions({
           {clinicalPreservation && (
             <ClinicalPreservationPanel controls={clinicalPreservation} excluded={manual} />
           )}
-          {advancedPanel}
+          {advancedPanel && <div ref={advancedRef}>{advancedPanel}</div>}
         </div>
         <aside className="sx-d026-aside" aria-label="Vista previa y comprobación">
           <section className="sx-d026-card">

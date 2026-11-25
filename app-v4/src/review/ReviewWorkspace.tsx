@@ -251,6 +251,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   // Transient UI state — never review authority.
   const [contextSession, setContextSession] = useState(session);
   const workspaceRef = useRef<HTMLElement>(null);
+  const lastClickButton = useRef<HTMLButtonElement | null>(null);
   const replacementRef = useRef<HTMLInputElement>(null);
   const shortcutHelpRef = useRef<HTMLButtonElement>(null);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
@@ -365,9 +366,9 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       // No state transition means no layout effect: focus the already-visible
       // destination immediately (including repeated visits to the same tab).
       focusAfterViewRef.current = null;
-      (focus === "inspector" ? inspectorRef.current : detectionListRef.current)?.focus({
-        preventScroll: true,
-      });
+      const target = focus === "inspector" ? inspectorRef.current : detectionListRef.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView?.({ block: "start" });
       return;
     }
     focusAfterViewRef.current = focus;
@@ -379,9 +380,11 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     if (focus === "inspector" && mobileView === "document") {
       focusAfterViewRef.current = null;
       inspectorRef.current?.focus({ preventScroll: true });
+      inspectorRef.current?.scrollIntoView?.({ block: "start" });
     } else if (focus === "findings" && mobileView === "findings") {
       focusAfterViewRef.current = null;
       detectionListRef.current?.focus({ preventScroll: true });
+      detectionListRef.current?.scrollIntoView?.({ block: "start" });
     }
   }, [mobileView, layout]);
 
@@ -697,6 +700,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       decisionReceipt ||
       groupReceipt ||
       (clinical &&
+        !(event.key.toLowerCase() === "f" && event.target === markRef.current && !event.altKey) &&
         !event.target.closest(
           '.sx-review-inspector, [aria-label="Texto del documento con hallazgos"]'
         )) ||
@@ -1134,6 +1138,17 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       className="sx-review-workspace"
       ref={workspaceRef}
       onKeyDown={handleShortcut}
+      onClickCapture={(event) => {
+        const button = event.target instanceof Element ? event.target.closest("button") : null;
+        // Chromium touch clicks can have detail=2 even after a different button.
+        // Only suppress repeated activation of the same protected decision control.
+        const repeated = event.detail >= 2 && button !== null && lastClickButton.current === button;
+        lastClickButton.current = button;
+        if (repeated && button?.hasAttribute("data-guard-repeated-decision")) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
       aria-labelledby="review-step-heading"
     >
       <h2 id="review-step-heading" className="font-display text-xl font-bold text-primary-dark">
@@ -1585,7 +1600,7 @@ function FilterProgressPane(props: {
           <button
             type="button"
             onClick={onJumpToInspector}
-            className={`mt-3 w-full rounded border border-primary-dark bg-primary-dark px-3 py-2 text-sm font-semibold text-white hover:bg-primary lg:hidden ${focusRing}`}
+            className={`mt-3 w-full rounded border border-primary-dark bg-primary-dark px-3 py-2 text-sm font-semibold text-white hover:bg-[#835852] lg:hidden ${focusRing}`}
           >
             Ir a los controles de decisión del hallazgo seleccionado
           </button>
@@ -1888,9 +1903,9 @@ function NarrativeTreatmentControl<T extends string | number>({
         type="button"
         className={`mt-2 w-full rounded border border-primary-dark px-3 py-2 text-sm font-semibold ${focusRing}`}
         disabled={!selected || blocked}
-        onClick={(event) => {
-          if (event.detail >= 2 || !selected || !choice || intent.current !== choice || blocked)
-            return;
+        data-guard-repeated-decision
+        onClick={() => {
+          if (!selected || !choice || intent.current !== choice || blocked) return;
           intent.current = null;
           onConfirm(session, id, selected.value, policyId, selected.label);
           setChoice(null);
@@ -2224,13 +2239,8 @@ function InspectorPane(props: {
           ) : (
             <button
               type="button"
-              onClick={(event) => {
-                // D-025 C2: the target changes after a successful Accept.
-                // Suppress the second click of the SAME double-click gesture:
-                // one inadvertent gesture must never decide two entities.
-                if (event.detail >= 2) return;
-                props.onDecide(selected.id, "accepted");
-              }}
+              data-guard-repeated-decision
+              onClick={() => props.onDecide(selected.id, "accepted")}
               onKeyDown={(event) => {
                 // Enter autorepeat can synthesize successive clicks on the
                 // newly selected entity without a second deliberate keypress.
@@ -2238,7 +2248,7 @@ function InspectorPane(props: {
                   event.preventDefault();
                 }
               }}
-              className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+              className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
             >
               Aceptar detección
             </button>
@@ -2403,10 +2413,8 @@ function InspectorPane(props: {
             />
             <button
               type="button"
-              onClick={(event) => {
-                if (!props.clinicalExceptions || event.detail < 2)
-                  props.onDecide(selected.id, "modified");
-              }}
+              data-guard-repeated-decision={props.clinicalExceptions || undefined}
+              onClick={() => props.onDecide(selected.id, "modified")}
               onKeyDown={(event) => {
                 if (
                   props.clinicalExceptions &&
@@ -2464,7 +2472,7 @@ function InspectorPane(props: {
                 <button
                   type="button"
                   onClick={props.onConfirmKeepOriginal}
-                  className={`rounded bg-primary-dark px-3 py-2 font-semibold text-white hover:bg-primary ${focusRing}`}
+                  className={`rounded bg-primary-dark px-3 py-2 font-semibold text-white hover:bg-[#835852] ${focusRing}`}
                 >
                   Sí, conservar original
                 </button>
@@ -2535,7 +2543,7 @@ function InspectorPane(props: {
           </button>
           <button
             type="submit"
-            className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+            className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
           >
             Añadir dato marcado
           </button>

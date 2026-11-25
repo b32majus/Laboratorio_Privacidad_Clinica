@@ -1,3 +1,4 @@
+import { openDetailedReview } from "./harness/flows";
 /**
  * REC-05 WU-D — composed rendered journey evidence (D-024, HPD V1, PDR-10/11).
  *
@@ -96,11 +97,15 @@ function buildLongRefusalText(): string {
  */
 async function expectOnReview(page: Page): Promise<void> {
   await expect(page.getByRole("region", { name: /espacio de revisión/i })).toBeVisible();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toHaveCount(0);
 }
 
 async function expectOnResult(page: Page): Promise<void> {
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
   await expect(page.getByRole("region", { name: /espacio de revisión/i })).toHaveCount(0);
 }
 
@@ -112,11 +117,13 @@ async function expectOnResult(page: Page): Promise<void> {
  * it never re-implements pending logic.
  */
 async function decideAllPendingThroughUi(page: Page): Promise<void> {
+  await openDetailedReview(page);
   await page
     .getByRole("group", { name: "Filtrar por estado" })
     .getByRole("button", { name: "Pendientes" })
     .click();
-  const detections = page.getByRole("list", { name: "Hallazgos" }).getByRole("button");
+  const detections = page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button");
+  await openDetailedReview(page);
   const progress = page.getByRole("status", { name: "Progreso de la revisión" });
 
   for (let guard = 0; guard < 200; guard += 1) {
@@ -159,6 +166,7 @@ test("high-volume pasted text reaches one ready Result and Copy + a secondary Sa
   await page.goto("/");
   await page.getByRole("textbox", { name: "Pegar texto" }).fill(HIGH_VOLUME_TEXT);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
+  await openDetailedReview(page);
 
   const progress = page.getByRole("status", { name: "Progreso de la revisión" });
   await expect(progress).toContainText(`Total: ${HIGH_VOLUME_TOTAL}`);
@@ -173,7 +181,9 @@ test("high-volume pasted text reaches one ready Result and Copy + a secondary Sa
   // Result workspace (witnessed by the two location probes around it).
   await expectOnReview(page);
   await page.getByRole("button", { name: "Ver resultado" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
   await expectOnResult(page);
 
   // --- Ready Result with a single visually primary prepared action ----------
@@ -224,13 +234,18 @@ test("a supported single document reaches a ready Result whose primary action do
     mimeType: "text/plain",
     buffer: Buffer.from(REVIEW_FIXTURE_TEXT),
   });
-  await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(4);
+  await openDetailedReview(page);
+  await expect(
+    page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+  ).toHaveCount(4);
   await completeReview(page);
 
   // --- Friction witness: last decision → Result is ONE explicit task action --
   await expectOnReview(page);
   await page.getByRole("button", { name: "Ver resultado" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
   await expectOnResult(page);
 
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
@@ -282,6 +297,9 @@ test("a needs-attention Result states what remains, returns to the pending revie
   // (a deliberate correction — HPD-07/HPD-14, never silent acceptance).
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
   await expectOnReview(page);
+  // D026: the factual progress lives inside the C1 detail; reopen it after the
+  // return navigation (approved composition, D026_C1_DISENO_TEXTO.md).
+  await openDetailedReview(page);
   const source = page.getByRole("group", { name: "Texto del documento con hallazgos" });
   const mark = page.getByRole("button", { name: "Marcar dato no detectado" });
   await mark.focus();
@@ -307,7 +325,9 @@ test("a needs-attention Result states what remains, returns to the pending revie
   // The Result remains reachable (already visited) but is now needs-attention:
   // ONE explicit task action.
   await page.getByRole("button", { name: "Ver resultado" }).click();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
   await expect(page.locator("[data-result-state]")).toHaveAttribute(
     "data-result-state",
     "needs-attention"
@@ -322,8 +342,9 @@ test("a needs-attention Result states what remains, returns to the pending revie
   // The correction path returns to the SAME pending review without losing work.
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
   await expectOnReview(page);
+  await openDetailedReview(page);
   await expect(progress).toContainText("Pendientes: 1");
-  await expect(progress).toContainText("Aceptadas: 2");
+  await expect(progress).toContainText("Aceptadas: 3");
 
   // Not-ready friction: ONE explicit task action into the not-ready Result and
   // ONE return action back to the SAME pending review (both witnessed above);
@@ -334,16 +355,19 @@ test("a needs-attention Result states what remains, returns to the pending revie
 // 4. Deliberately kept original → factual Result warning + present in Safe text
 // ---------------------------------------------------------------------------
 
-test("a deliberately kept original stays a factual Result warning and is present in the Safe text", async ({
+test("a deliberately kept identifier blocks Safe; correcting it permits identical canonical bytes in all formats", async ({
   page,
 }) => {
   await page.goto("/");
   await page.getByRole("textbox", { name: "Pegar texto" }).fill(REVIEW_FIXTURE_TEXT);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
-  // completeReview deliberately keeps the email original ("Keep original").
-  await completeReview(page);
+  // The negative half deliberately restores a direct identifier.
+  await completeReview(page, true);
   await page.getByRole("button", { name: "Ver resultado" }).click();
-  await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
+  await expect(page.locator("[data-result-state]")).not.toHaveAttribute(
+    "data-result-state",
+    "ready"
+  );
 
   const keptHeading = page.getByRole("heading", { name: "Originales conservados deliberadamente" });
   await expect(keptHeading).toBeVisible();
@@ -351,8 +375,24 @@ test("a deliberately kept original stays a factual Result warning and is present
   await expect(keptWarning).toContainText("por una decisión de revisión");
   await expect(keptWarning).toContainText("IDENTIFICADOR");
 
-  // The kept original is present in the canonical Safe text because the
-  // reviewed state deliberately contains it; accepted deletions are gone.
+  await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copiar texto preparado" })).toBeDisabled();
+  await expectNoDownload(page, async () => {
+    expect(await page.getByRole("button", { name: "Descargar como TXT (.txt)" }).count()).toBe(0);
+  });
+  await page.getByRole("button", { name: "Volver a la revisión" }).click();
+  await openDetailedReview(page);
+  await page
+    .getByRole("list", { name: "Hallazgos", exact: true })
+    .getByRole("button", { name: /paciente1@example\.com/ })
+    .click();
+  // D026: a recorded decision (the deliberately restored original) is corrected
+  // through the explicit undo — never silently overwritten (D026_C1_DISENO_TEXTO.md).
+  await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
+  await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
+  // Positive byte-exact oracle after correcting the incompatible decision.
   const [txtDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Descargar como TXT (.txt)" }).click(),
@@ -362,6 +402,7 @@ test("a deliberately kept original stays a factual Result warning and is present
   // Independent fixture oracle: a common wrong payload in all four formats
   // must NOT pass simply because the downloads agree with one another.
   const expectedSafe = REVIEW_FIXTURE_TEXT.replace(REVIEW_DNI, "[DNI-REVISADO]")
+    .replace(REVIEW_EMAIL, "")
     .replace(REVIEW_TELEFONO, "")
     .replace(REVIEW_NHC, "");
   expect(txt).toBe(expectedSafe);
@@ -410,7 +451,7 @@ test("a deliberately kept original stays a factual Result warning and is present
 
   for (const content of [txt, copied, docxText, pdfText]) {
     expect(content).toContain("[DNI-REVISADO]");
-    expect(content).toContain(REVIEW_EMAIL); // intentionally kept original
+    expect(content).not.toContain(REVIEW_EMAIL);
     expect(content).not.toContain(REVIEW_DNI);
     expect(content).not.toContain(REVIEW_TELEFONO);
     expect(content).not.toContain(REVIEW_NHC);
@@ -482,6 +523,7 @@ test("an unrepresentable PDF character fails the PDF action with zero download w
   const progress = page.getByRole("status", { name: "Progreso de la revisión" });
   // The long narrative itself carries realistic detected volume; decide it all
   // through the real review controls before reaching Result.
+  await openDetailedReview(page);
   await expect(progress).toContainText("Total:");
   await decideAllPendingThroughUi(page);
 

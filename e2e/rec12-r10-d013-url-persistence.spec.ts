@@ -1,3 +1,4 @@
+import { openDetailedReview } from "./harness/flows";
 /**
  * REC12 R10 / GAP-05+GAP-07: no clinical content in SPA URL, query/hash or
  * browser persistent storage in two real V4 workflows; session disappears
@@ -64,7 +65,8 @@ for (const mode of ["text", "structured"] as const) {
     }
     await page.getByRole("button", { name: "Crear trabajo" }).click();
     if (mode === "text") {
-      await expect(page.getByRole("list", { name: "Hallazgos" })).toBeVisible();
+      await openDetailedReview(page);
+      await expect(page.getByRole("list", { name: "Hallazgos", exact: true })).toBeVisible();
     } else {
       await expect(
         page.getByRole("status", { name: "Datos de la configuración estructurada" })

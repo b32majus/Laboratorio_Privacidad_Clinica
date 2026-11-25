@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-04 WU-D composed product journey: header detection → Configure
  * options → existing Review/Gate → CSV/XLSX Export on ONE synthetic
@@ -69,7 +70,7 @@ function loadGovernedXlsx(): XlsxAuthoringLib {
 const XLSX = loadGovernedXlsx();
 
 /** Deterministic synthetic hospital-style workbook bytes (no PHI). */
-function buildHospitalWorkbookBytes(): Buffer {
+function buildHospitalWorkbookBytes(formulaLike = false): Buffer {
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
     workbook,
@@ -102,7 +103,7 @@ function buildHospitalWorkbookBytes(): Buffer {
       "Paciente Carmen Ruiz atendida el 12/03/2024",
       34,
       true,
-      "=CMD(1)",
+      formulaLike ? "=CMD(1)" : "nota =CMD(1)",
     ],
     [
       "P-001",
@@ -131,10 +132,10 @@ function cellValues(workbook: WorkbookLike, sheet: string): unknown[] {
 }
 
 /** Materialize the synthetic workbook as an uploadable `.xlsx` temp file. */
-function materializeWorkbook(): string {
+function materializeWorkbook(formulaLike = false): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rec04-wud-"));
   const file = path.join(dir, "hospital-urgencias.xlsx");
-  fs.writeFileSync(file, buildHospitalWorkbookBytes());
+  fs.writeFileSync(file, buildHospitalWorkbookBytes(formulaLike));
   return file;
 }
 
@@ -151,8 +152,8 @@ async function selectColumn(page: Page, header: string): Promise<void> {
 }
 
 /** Upload the workbook, pick the sheet + header row explicitly, configure fully. */
-async function createAndConfigureComposedJob(page: Page): Promise<void> {
-  const xlsx = materializeWorkbook();
+async function createAndConfigureComposedJob(page: Page, formulaLike = false): Promise<void> {
+  const xlsx = materializeWorkbook(formulaLike);
   await page.goto("/");
   await selectFiles(page, xlsx);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
@@ -200,6 +201,7 @@ async function createAndConfigureComposedJob(page: Page): Promise<void> {
     page.getByRole("button", { name: "Comprobación de privacidad", exact: true })
   ).toHaveCount(1);
 
+  await openAdvancedColumns(page);
   await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
   await selectColumn(page, "Fecha_Visita");
   await page.getByLabel("Rol de fecha para Fecha_Visita").selectOption("visit");
@@ -207,13 +209,12 @@ async function createAndConfigureComposedJob(page: Page): Promise<void> {
   await page.getByLabel("Rol de fecha para Fecha_Nacimiento").selectOption("birth");
   await selectColumn(page, "Notas");
   await page.getByLabel("Acción del revisor para Notas").selectOption("process-as-text");
-  await selectColumn(page, "Edad_Num");
-  await page.getByLabel("Clasificación del revisor para Edad_Num").selectOption("insensitive");
+
   await selectColumn(page, "Atiende");
   await page.getByLabel("Clasificación del revisor para Atiende").selectOption("insensitive");
   await selectColumn(page, "Observaciones");
   await page.getByLabel("Clasificación del revisor para Observaciones").selectOption("insensitive");
-  await expect(summary).toContainText("Columnas que requieren revisión: 0");
+  await expect(summary).toContainText("Columnas que requieren revisión: 1");
 
   // Stronger authorities visibly lock their derived action.
   await expect(columnRow(page, "NHC")).toContainText("ID de estudio");
@@ -226,12 +227,16 @@ async function createAndConfigureComposedJob(page: Page): Promise<void> {
   // D025 C2: Output options are immediately visible in the approved
   // patient/ID/visits panel, not hidden behind a summary disclosure.
   // The same V4 domain callbacks and downstream Safe checks remain in force.
-  await expect(page.getByLabel("Prefijo de ID de estudio")).toBeVisible();
-  await page.getByLabel("Prefijo de ID de estudio").fill("hs1");
-  await expect(page.getByLabel("Numeración de visitas (Visita_Num)")).toBeChecked();
-  const facts = page.getByRole("status", { name: "Datos de salida estructurada" });
-  await expect(facts).toContainText("Pacientes:");
-  await expect(facts).not.toContainText("no disponible");
+  await expect(page.getByLabel("Prefijo personalizado")).toBeVisible();
+  await page.getByLabel("Prefijo personalizado").fill("hs1");
+  await expect(page.getByLabel("Añadir columna Visita_Num")).toBeChecked();
+  const facts = page.getByRole("group", {
+    name: "Ejemplo del formato de identificación (ficticio)",
+  });
+  await expect(facts).toContainText("2 pacientes");
+  await expect(facts).toContainText("HS1_001");
+  await page.getByRole("button", { name: "Conservar exacta Edad_Num" }).click();
+  await expect(summary).toContainText("Columnas que requieren revisión: 0");
 }
 
 /** Decide every pending detection of the active free-text cell workspace. */
@@ -244,7 +249,11 @@ async function decideActiveCell(page: Page): Promise<void> {
   const pendingCount = workspaceProgress.locator('dt:text-is("Pendientes:") + dd');
   for (let guard = 0; guard < 30; guard += 1) {
     if ((await pendingCount.innerText()).trim() === "0") break;
-    await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
+    await page
+      .getByRole("list", { name: "Hallazgos", exact: true })
+      .getByRole("button")
+      .first()
+      .click();
     const accept = page.getByRole("button", { name: "Aceptar detección" });
     if (await accept.isEnabled()) await accept.click();
     else await keepOriginalThroughUi(page);
@@ -252,7 +261,7 @@ async function decideActiveCell(page: Page): Promise<void> {
   await expect(pendingCount).toHaveText("0");
 }
 
-async function reviewComposedFreeText(page: Page): Promise<void> {
+async function reviewComposedFreeText(page: Page, blocked = false): Promise<void> {
   await page.getByRole("button", { name: "Continuar a la revisión" }).click();
   await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
   const progress = page.getByRole("status", { name: "Progreso de la revisión de texto libre" });
@@ -262,7 +271,9 @@ async function reviewComposedFreeText(page: Page): Promise<void> {
   await page.getByRole("button", { name: /Notas, fila 2/ }).click();
   await decideActiveCell(page);
   await expect(progress).toContainText("Decisiones pendientes: 0");
-  await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
+  await expect(progress).toContainText(
+    `Revisión de texto libre preparada: ${blocked ? "No" : "Sí"}`
+  );
 }
 
 async function openComposedGate(page: Page): Promise<void> {
@@ -302,7 +313,7 @@ test("composed hospital workbook traverses sheet/header → options → review �
   expect(lines[1].split(",")[1]).toBe("1");
   expect(lines[2].split(",")[1]).toBe("2");
   expect(lines[3].split(",")[1]).toBe("1");
-  // REC12-GAP-06 / human D-021: reviewed Keep on numeric Edad_Num preserves
+  // REC12-GAP-06 / D026: explicitly confirmed exact age in Standard preserves
   // exact original ages in Safe CSV; DOB-role age-at-visit is a separate rule.
   expect(lines.map((row) => row.split(",")[7]).slice(1)).toEqual(["34", "34", "41"]);
   expect(safeCsv).toContain("2023-01");
@@ -342,7 +353,7 @@ test("composed hospital workbook traverses sheet/header → options → review �
   expect(data["H4"]).toMatchObject({ t: "n", v: 41 });
   expect(data["I2"]).toMatchObject({ t: "b", v: true });
   expect(data["J2"]?.t).toBe("s");
-  expect(data["J2"]?.v).toBe("=CMD(1)");
+  expect(data["J2"]?.v).toBe("nota =CMD(1)");
   const seen = cellValues(safeWorkbook, "Data").concat(cellValues(safeWorkbook, "Summary"));
   for (const leaked of ["P-001", "P-002", "12345678A", "Carmen Ruiz", "Norte", "Sur"]) {
     expect(seen).not.toContain(leaked);
@@ -431,4 +442,19 @@ test("structured Confidential TXT/XLSX require the additional confirmation befor
   expect(table).not.toContain("Gripe A");
   expect(table).not.toContain("nota simple");
   expect(table).not.toContain("=CMD(1)");
+});
+
+// D026 residual gate supersedes the former Safe authorization of leading formula strings.
+// Keep the original fixture as a negative browser witness; the positive fixture retains
+// a literal formula-shaped substring, and the XLSX serializer's own tests retain =CMD(1).
+test("D026 composed workbook refuses formula-like Safe cell despite completed review", async ({
+  page,
+}) => {
+  await createAndConfigureComposedJob(page, true);
+  await reviewComposedFreeText(page, true);
+  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await expect(
+    page.getByText("Contenido con apariencia de fórmula · 1", { exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeDisabled();
 });

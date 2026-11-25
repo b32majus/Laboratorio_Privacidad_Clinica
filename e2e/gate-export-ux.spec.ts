@@ -27,6 +27,8 @@ import {
   createBatchJob,
   gotoExportComplete,
   gotoReviewWithDetections,
+  openDetailedReview,
+  REVIEW_EMAIL,
 } from "./harness/flows";
 import type { Locator, Page } from "@playwright/test";
 import path from "node:path";
@@ -141,7 +143,9 @@ for (const width of [375, 768, 1280]) {
     await assertNoHorizontalOverflow(page, `completed Gate @${width}px`);
 
     await page.getByRole("button", { name: "Ir al resultado" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page, `Export @${width}px`);
   });
 }
@@ -229,15 +233,29 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
   await expect(page.getByRole("alert")).toBeVisible();
   measured.push(await expectContrast(page.getByRole("alert"), "Gate pending blocked reason"));
 
-  // Completed Gate: checkpoint + availability + a kept-original attention fact.
+  // Completed Gate WITH a kept-original attention fact. Under the D026/E
+  // authority a deliberately restored direct identifier never authorizes Safe,
+  // so the attention-facts pairs are measured at the blocked completed Gate.
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
-  await completeReview(page);
+  await completeReview(page, true);
   await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
   await expect(page.getByRole("region", { name: "Punto de control de la decisión" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Avisos de originales conservados" })).toBeVisible();
   for (const pair of await gatePairs(page)) {
     measured.push(await expectContrast(pair.locator, `Gate ${pair.label}`));
   }
+
+  // Correct the kept original through the explicit D026 undo, then complete
+  // the review again to reach the ready Export for the remaining pairs.
+  await page.getByRole("button", { name: "Volver a la revisión" }).click();
+  await openDetailedReview(page);
+  await page
+    .getByRole("list", { name: "Hallazgos", exact: true })
+    .getByRole("button", { name: new RegExp(REVIEW_EMAIL.replace(".", "\.")) })
+    .click();
+  await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
+  await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
 
   // Export: both artifact zones, including the dark confidential band and the buttons.
   await page.getByRole("button", { name: "Ir al resultado" }).click();
@@ -246,6 +264,11 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
     measured.push(await expectContrast(pair.locator, `Export ${pair.label}`));
   }
 
+  const primary = page.getByRole("button", { name: "Copiar texto preparado" });
+  await primary.hover();
+  measured.push(await expectContrast(primary, "Export primary hover"));
+  await page.mouse.move(0, 0);
+  measured.push(await expectContrast(primary, "Export primary normal"));
   // The oracle is not vacuous: every changed pair was actually measured.
   expect(measured.length).toBeGreaterThanOrEqual(14);
 });

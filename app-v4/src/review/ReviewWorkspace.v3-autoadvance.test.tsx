@@ -101,6 +101,19 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
     expect(within(inspector()).getByText("DATOS_02", { selector: "code" })).toBeInTheDocument();
   });
 
+  it("permite activar otro botón con detail=2 sin confundirlo con un doble clic de aceptar", () => {
+    const ref = { current: session };
+    render(<Harness initial={session} current={ref} />);
+    const list = screen.getByRole("list", { name: /^Hallazgos$/ });
+    fireEvent.click(within(list).getByRole("button", { name: /DATOS_02/ }), { detail: 1 });
+    const accept = screen.getByRole("button", { name: "Aceptar detección" });
+    fireEvent.click(accept, { detail: 2 });
+    expect(getProgress(ref.current).accepted).toBe(1);
+    expect(ref.current.decisions[session.detections[1].id]?.status).toBe("accepted");
+    fireEvent.click(accept, { detail: 3 });
+    expect(getProgress(ref.current).accepted).toBe(1);
+  });
+
   it("no transforma la pulsación repetida de Enter en otra aceptación ni oculta el anuncio accesible", () => {
     const ref = { current: session };
     render(<Harness initial={session} current={ref} />);

@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * R6 real V4 production build screenshot witness. Only deterministic synthetic
  * 32-column input, no patient data or external network. Never touches R3 sources.
@@ -7,7 +8,7 @@ import path from "node:path";
 import { expect, test } from "./harness/fixtures";
 import { selectFiles } from "./harness/flows";
 
-const OUT = path.resolve("docs/evidence/issue92-r6-react-20261122/actual");
+const OUT = path.resolve("test-results/evidence/d026-r6");
 fs.mkdirSync(OUT, { recursive: true });
 const HEADERS = [
   "NHC",
@@ -65,6 +66,16 @@ for (const width of [375, 320, 1440]) {
     const stats = page.getByRole("status", { name: "Datos de la configuración estructurada" });
     await expect(stats).toContainText("Columnas: 32");
     await expect(stats).toContainText("Columnas que requieren revisión: 19");
+    const jump = page.getByRole("button", { name: "Ir a revisión avanzada" });
+    await expect(jump).toBeVisible();
+    await page.evaluate(() => scrollTo(0, 0));
+    await page.screenshot({ path: path.join(OUT, `structured-${width}-primary.png`) });
+    await jump.focus();
+    await jump.press("Enter");
+    const disclosure = page.getByText("Revisión avanzada", { exact: true });
+    await expect(disclosure).toBeFocused();
+    await expect(disclosure).toBeInViewport();
+    await openAdvancedColumns(page);
     await expect(
       page.getByRole("table", { name: "Lista de clasificación de columnas" }).locator("tbody tr")
     ).toHaveCount(32);
@@ -97,8 +108,12 @@ for (const width of [375, 320, 1440]) {
     expect(metrics.scrollWidth).toBeLessThanOrEqual(width);
     expect(metrics.pendingTableRows).toBe(32);
     if (width < 1024) {
-      expect(metrics.inspector?.y ?? 9999).toBeLessThan(660);
-      expect(metrics.classification?.y ?? 9999).toBeLessThan(height);
+      // D026 primary workflow supersedes the legacy first-screen advanced inspector.
+      // Its actual keyboard jump was witnessed above; verify controls remain usable.
+      const classification = page.getByLabel("Clasificación del revisor para Fecha_Visita");
+      await classification.scrollIntoViewIfNeeded();
+      await expect(classification).toBeInViewport();
+      expect(metrics.inspector?.y ?? 9999).toBeLessThan(metrics.table?.y ?? 0);
     } else {
       expect(metrics.table?.x ?? 10000).toBeLessThan(metrics.inspector?.x ?? 0);
       expect(Math.abs((metrics.table?.y ?? 10000) - (metrics.inspector?.y ?? 0))).toBeLessThan(25);

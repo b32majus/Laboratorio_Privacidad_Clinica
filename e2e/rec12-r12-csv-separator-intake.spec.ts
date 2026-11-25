@@ -1,3 +1,4 @@
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 STRUCT-003 (R12): real browser intake of synthetic valid CSV files
  * whose descriptive cell punctuation must NEVER choose the column delimiter.
@@ -41,6 +42,7 @@ for (const fixture of files) {
       name: "Datos de la configuración estructurada",
     });
     await expect(summary).toContainText("Columnas: 2");
+    await openAdvancedColumns(page);
     const table = page.getByRole("table", {
       name: "Lista de clasificación de columnas",
     });

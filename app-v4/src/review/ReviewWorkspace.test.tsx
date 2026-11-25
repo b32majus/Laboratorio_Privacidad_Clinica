@@ -425,6 +425,28 @@ describe("Review productivity — scoped shortcuts", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it("clinical exceptions permit F on the marking control only with a valid selection, without deciding the selected detection", () => {
+    const session = buildSession();
+    const decide = vi.fn(),
+      add = vi.fn();
+    render(
+      <ReviewWorkspace session={session} onDecide={decide} onAddManual={add} clinicalExceptions />
+    );
+    const mark = screen.getByRole("button", { name: "Marcar dato no detectado" });
+    mark.focus();
+    fireEvent.keyDown(mark, { key: "f" });
+    expect(screen.queryByRole("form", { name: "Marcar dato" })).not.toBeInTheDocument();
+    selectSource(WORD_START, WORD_END);
+    fireEvent.keyDown(mark, { key: "a" });
+    expect(decide).not.toHaveBeenCalled();
+    fireEvent.keyDown(mark, { key: "f" });
+    expect(screen.getByRole("region", { name: "Texto seleccionado" })).toHaveTextContent(
+      "Teléfono"
+    );
+    expect(add).not.toHaveBeenCalled();
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it("F requires valid original selection and invokes the unchanged manual capture; confirmation refuses shortcuts", () => {
     const session = buildSession();
     const ref = { current: session };

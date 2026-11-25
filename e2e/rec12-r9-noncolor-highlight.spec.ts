@@ -1,3 +1,4 @@
+import { openDetailedReview } from "./harness/flows";
 /**
  * REC-12 R9: GAP-04 material witness — visible type without relying exclusively
  * on highlight color. Only synthetic content; real V4 bundle and browser.
@@ -8,7 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "./harness/fixtures";
 
-const out = path.resolve("docs/evidence/issue92-r9-semantic-rows-20261122/capturas");
+const out = path.resolve("test-results/evidence/d026-r9");
 fs.mkdirSync(out, { recursive: true });
 
 for (const width of [375, 1280]) {
@@ -43,10 +44,16 @@ for (const width of [375, 1280]) {
     expect(annotation.ariaLabel).toContain("IDENTIFICADOR");
     expect(annotation.ariaLabel).toContain("estado de la decisión");
     expect(annotation.decorationLine).toContain("underline");
-    const list = page.getByRole("list", { name: "Hallazgos" });
+    await openDetailedReview(page);
+    const list = page.getByRole("list", { name: "Hallazgos", exact: true });
     await expect(list).toContainText("IDENTIFICADOR");
     // A sighted keyboard/mouse user can select the underlined item and read
     // its type in the same inspector without distinguishing the mark's color.
+    if (width === 375)
+      await page
+        .getByRole("group", { name: "Vista móvil de revisión" })
+        .getByRole("button", { name: "Documento", exact: true })
+        .click();
     await first.click();
     const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
     await expect(inspector).toContainText("IDENTIFICADOR");
