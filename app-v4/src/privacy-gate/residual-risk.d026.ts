@@ -1,9 +1,9 @@
+import { ageBandWidthAllowed } from "../engine/age-operator";
 import { isAdjudicatedTextFalsePositive } from "../review/text-false-positive.d026";
 import { confirmedExactTextTreatment } from "../review/text-exact-clinical.d026";
 /** E3a · bounded local evidence on the actual canonical Safe artifact.
  * Findings are value-free, factual, and not a quantitative risk score.
- * This stage is deliberately not an authorization switch. The existing
- * policy/decision and output authorities remain in place until integration.
+ * Used by the E4 output authority; findings do not certify anonymity.
  */
 import { canFinalize, getDecision, type ReviewSession } from "../review/review-domain";
 import { buildSafeOutput, isSafeOutput, type SafeOutput } from "../output/safe-output";
@@ -70,7 +70,7 @@ function originalMatcher(values: ReadonlySet<string>) {
   const charge = () => ++work <= MAX_COMPARISON;
   const word = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
   for (const value of values) {
-    if (value.length < 4) continue;
+    if (!value.length) continue;
     let node = root;
     for (const ch of value) {
       if (!charge()) return null;
@@ -118,6 +118,32 @@ function hasDirectSignal(s: string): boolean {
     /(?:^|[^\p{L}\p{N}])(?:nhc|n\.h\.c\.|historia clínica)\s*:\s*(?:[a-z]*\d{3,}[a-z\d/-]*)\b/iu.test(
       s
     )
+  );
+}
+// Recognize exact precision even if free edits change the original format
+// or insert it into a different type of finding. No date-role inference
+// from a replacement. Only an explicit receipt can authorize exactness.
+const FULL_EDIT_DATE =
+  /(?:^|[^\p{L}\p{N}])(?:\d{1,4}\s*[-/.]\s*\d{1,2}\s*[-/.]\s*\d{1,4}|\d{1,2}\s+(?:de\s+)?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|setiembre|octubre|noviembre|diciembre)\s+(?:(?:de|del)\s+)?\d{2,4})(?=$|[^\p{L}\p{N}])/iu;
+const AGE_BAND_LABEL = /^(\d{1,3})\s*[-–]\s*(\d{1,3})\s+años?$/iu;
+const AGE_WORD =
+  /(?:^|[^\p{L}\p{N}])(?:\d{1,3}|(?:un[oa]?|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|dieci\p{L}+|veinte|veinti\p{L}+|treinta|cuarenta|cincuenta|sesenta|setenta|ochenta|noventa|cien|ciento)(?:\s+y\s+\p{L}+)?)\s+(?:años?|meses?|semanas?|días?)(?=$|[^\p{L}\p{N}])/iu;
+function editedExactPrecision(value: string, type: string, policy: PrivacyPolicyId): boolean {
+  const normalized = normal(value);
+  if (FULL_EDIT_DATE.test(normalized)) return true;
+  if (type === "EDAD" && /^\d{1,3}$/u.test(normalized)) return true;
+  const band = AGE_BAND_LABEL.exec(normalized);
+  if (band) return !ageBandWidthAllowed(Number(band[2]) - Number(band[1]) + 1, policy);
+  return AGE_WORD.test(normalized);
+}
+// Only literal negative decimal quantities with a small fixed unit vocabulary
+// are exempt. No operators, exponents, cell references, arbitrary suffixes,
+// leading control characters, or whitespace other than ordinary spaces.
+function isFormulaLikeCell(raw: string): boolean {
+  if (/^[\t\r\n]/u.test(raw)) return true;
+  if (!/^[\s\uFEFF]*[=+@-]/u.test(raw)) return false;
+  return !/^ *-\d+(?:[.,]\d+)?(?: +(?:kg|g|mg|µg|μg|mcg|ng|ml|l|mm|cm|m|mmhg|%|°c))? *$/iu.test(
+    raw
   );
 }
 function report(
@@ -188,6 +214,15 @@ export function assessTextResidualRisk(
       add("unresolved-false-positive", "blocker");
     if (d.lowConfidence && decision.status === "restored")
       add("unresolved-false-positive", "blocker");
+    const editedExact =
+      decision.status === "modified" &&
+      typeof effective === "string" &&
+      editedExactPrecision(effective, d.type, policy);
+    if (editedExact && d.type !== "EDAD" && d.type !== "FECHA")
+      add(
+        policy === "standard" ? "exact-age-date-unconfirmed" : "exact-age-date-incompatible",
+        "blocker"
+      );
     if (direct(d.type)) {
       const original = normal(
         d.subtype === "nhc" ? (identityReferenceValue(d.original) ?? d.original) : d.original
@@ -203,13 +238,7 @@ export function assessTextResidualRisk(
       )
         add("direct-original-retained", "blocker");
     } else if (d.type === "EDAD" || d.type === "FECHA") {
-      const modifiedExact =
-        decision.status === "modified" &&
-        typeof effective === "string" &&
-        ((d.type === "EDAD" &&
-          /^\s*\d{1,3}\s*(?:años?|meses?|semanas?|días?)?\s*$/iu.test(effective)) ||
-          (d.type === "FECHA" && /\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b/u.test(effective)));
-      if (effective !== undefined && (normal(effective) === normal(d.original) || modifiedExact)) {
+      if (effective !== undefined && (normal(effective) === normal(d.original) || editedExact)) {
         if (policy !== "standard") add("exact-age-date-incompatible", "blocker");
         else if (confirmedExactTextTreatment(session, d.id, policy) !== null)
           add("quasi-values-retained", "warning");
@@ -358,8 +387,7 @@ export function assessStructuredResidualRisk(
       }
       if (matched) add("direct-original-retained", "blocker");
       if (hasDirectSignal(raw)) add("direct-signal", "blocker");
-      if (typeof value === "string" && (/^[\s\uFEFF]*[=+@-]/u.test(raw) || /^[\t\r\n]/.test(raw)))
-        add("formula-like-cell", "blocker");
+      if (typeof value === "string" && isFormulaLikeCell(raw)) add("formula-like-cell", "blocker");
     }
   return report("cells", total, inspected, true, findings);
 }
