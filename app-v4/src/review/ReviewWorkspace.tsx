@@ -1,3 +1,6 @@
+import type { PrivacyPolicyId } from "../domain/job";
+import type { AgeBandWidth } from "../engine/age-operator";
+import { availableTextAgeBands } from "./text-age.d026";
 import { TextExceptionCategories, TextExceptionTreatment } from "./TextExceptionPanels.d026";
 import {
   nextExceptionPending,
@@ -131,6 +134,13 @@ export type ReviewWorkspaceProps = {
   /** The frozen domain session; the single review authority (D-004). */
   readonly session: ReviewSession;
   readonly clinicalExceptions?: boolean;
+  readonly policyId?: PrivacyPolicyId;
+  readonly onConfirmAgeBand?: (
+    expected: ReviewSession,
+    id: string,
+    width: AgeBandWidth,
+    policy: PrivacyPolicyId
+  ) => void;
   readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
   readonly onResetDecision?: (expected: ReviewSession, id: string) => void;
   /** Apply an explicit decision through the domain state bridge. */
@@ -346,8 +356,8 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const nextPending = ordered
     .slice(selectedIndex + 1)
     .find((d) => decisionStatusOf(session, d.id) === "pending");
-  const currentContextRef = useRef({ session, selected });
-  currentContextRef.current = { session, selected };
+  const currentContextRef = useRef({ session, selected, policyId: props.policyId });
+  currentContextRef.current = { session, selected, policyId: props.policyId };
   const currentManual = manualCapture?.session === session ? manualCapture : null;
   if (manualCapture !== null && currentManual === null) {
     manualAuthorityRef.current = null;
@@ -811,6 +821,51 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         onSubmitManual={submitManual}
         reviewComplete={reviewComplete}
         clinicalExceptions={clinical}
+        policyId={props.policyId}
+        ageBandBlocked={Boolean(
+          replacementDraft ||
+          noteDraft ||
+          currentManual ||
+          keepOriginalPending ||
+          decisionReceipt ||
+          groupReceipt
+        )}
+        onConfirmAgeBand={
+          clinical && props.onConfirmAgeBand
+            ? (expected, id, width, policy, label) => {
+                const current = currentContextRef.current;
+                if (
+                  disposedRef.current ||
+                  current.session !== expected ||
+                  current.selected?.id !== id ||
+                  current.policyId !== policy ||
+                  replacementDraft ||
+                  noteDraft ||
+                  currentManual ||
+                  keepOriginalPending ||
+                  decisionReceipt ||
+                  groupReceipt
+                )
+                  return;
+                try {
+                  const choice = availableTextAgeBands(expected, id, policy).find(
+                    (x) => x.width === width
+                  );
+                  if (!choice || choice.label !== label) return;
+                  props.onConfirmAgeBand?.(expected, id, width, policy);
+                  setDecisionReceipt({
+                    session: expected,
+                    id,
+                    decision: "modified",
+                    replacement: choice.label,
+                    note: undefined,
+                  });
+                } catch {
+                  setError("No se pudo aplicar el intervalo de edad. Revisa el hallazgo actual.");
+                }
+              }
+            : undefined
+        }
         onResetDecision={
           props.onResetDecision
             ? (id) => {
@@ -1503,6 +1558,93 @@ function truncate(text: string): string {
   return text.length > 32 ? `${text.slice(0, 29)}…` : text;
 }
 
+/** A choice is a draft, not a review decision. Bind it to the exact context. */
+function NarrativeAgeBandControl({
+  session,
+  id,
+  policyId,
+  blocked,
+  onConfirm,
+}: {
+  session: ReviewSession;
+  id: string;
+  policyId: PrivacyPolicyId;
+  blocked: boolean;
+  onConfirm: (
+    expected: ReviewSession,
+    id: string,
+    width: AgeBandWidth,
+    policy: PrivacyPolicyId,
+    label: string
+  ) => void;
+}): ReactElement | null {
+  const [choice, setChoice] = useState<{
+    session: ReviewSession;
+    id: string;
+    policyId: PrivacyPolicyId;
+    width: AgeBandWidth;
+  } | null>(null);
+  const valid =
+    choice !== null &&
+    choice.session === session &&
+    choice.id === id &&
+    choice.policyId === policyId &&
+    !blocked;
+  if (choice && !valid) setChoice(null);
+  const options = availableTextAgeBands(session, id, policyId);
+  const selected = valid ? options.find((option) => option.width === choice.width) : undefined;
+  const intent = useRef<typeof choice>(null);
+  intent.current = selected ? choice : null;
+  if (!options.length) return null;
+  return (
+    <div className="rounded border border-primary bg-white p-3">
+      <label htmlFor="d026-text-age-band" className="block text-sm font-semibold text-neutral-800">
+        Intervalo de edad
+      </label>
+      <select
+        id="d026-text-age-band"
+        className={`mt-1 w-full rounded border border-primary bg-white px-2 py-2 text-sm ${focusRing}`}
+        value={selected?.width ?? ""}
+        disabled={blocked}
+        onChange={(event) => {
+          intent.current = null;
+          const next = options.find((option) => String(option.width) === event.target.value);
+          setChoice(next ? { session, id, policyId, width: next.width } : null);
+        }}
+      >
+        <option value="">Elegir intervalo</option>
+        {options.map((option) => (
+          <option key={option.width} value={option.width}>
+            {option.width} años
+          </option>
+        ))}
+      </select>
+      {selected && (
+        <p className="mt-2 text-xs" role="status">
+          Resultado propuesto: {selected.label}
+        </p>
+      )}
+      <button
+        type="button"
+        className={`mt-2 w-full rounded border border-primary-dark px-3 py-2 text-sm font-semibold ${focusRing}`}
+        disabled={!selected || blocked}
+        onClick={(event) => {
+          if (event.detail >= 2 || !selected || !choice || intent.current !== choice || blocked)
+            return;
+          intent.current = null;
+          onConfirm(session, id, selected.width, policyId, selected.label);
+          setChoice(null);
+        }}
+        onKeyDown={(event) => {
+          if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
+        }}
+      >
+        Aplicar intervalo
+      </button>
+    </div>
+  );
+}
+
 function InspectorPane(props: {
   error: string | null;
   onViewSource: () => void;
@@ -1547,6 +1689,15 @@ function InspectorPane(props: {
   /** D-025 UX-F01: single Review with findings and zero pending decisions. */
   reviewComplete: boolean;
   clinicalExceptions?: boolean;
+  policyId?: PrivacyPolicyId;
+  ageBandBlocked?: boolean;
+  onConfirmAgeBand?: (
+    expected: ReviewSession,
+    id: string,
+    width: AgeBandWidth,
+    policy: PrivacyPolicyId,
+    label: string
+  ) => void;
   onResetDecision?: (id: string) => void;
   onRemove?: (id: string) => void;
 }): ReactElement {
@@ -1797,6 +1948,15 @@ function InspectorPane(props: {
             >
               Aceptar detección
             </button>
+          )}
+          {props.clinicalExceptions && props.policyId && props.onConfirmAgeBand && (
+            <NarrativeAgeBandControl
+              session={session}
+              id={selected.id}
+              policyId={props.policyId}
+              blocked={Boolean(props.ageBandBlocked)}
+              onConfirm={props.onConfirmAgeBand}
+            />
           )}
           {props.clinicalExceptions &&
             props.onRemove &&

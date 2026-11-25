@@ -1714,3 +1714,39 @@ describe("useJobSession batch failure recovery (#78)", () => {
     expect(result.current.batchSessions).toBeNull();
   });
 });
+
+describe("D026 D1b narrative age authority", () => {
+  it("commits a compatible choice through the live job, refuses stale policy and reopens review", async () => {
+    const { result } = renderHook(() => useJobSession());
+    act(() => result.current.create({ type: "pasted-text", text: "Paciente de 47 años." }));
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const first = result.current.review!;
+    const id = first.detections.find((d) => d.type === "EDAD")!.id;
+    act(() => result.current.confirmNarrativeAgeBand(first, id, 5, "strict"));
+    expect(result.current.review).toBe(first);
+    act(() => result.current.confirmNarrativeAgeBand(first, id, 5, "standard"));
+    expect(result.current.review?.decisions[id]).toMatchObject({
+      status: "modified",
+      replacement: "45–49 años",
+    });
+    const confirmed = result.current.review!;
+    act(() => result.current.confirmNarrativeAgeBand(first, id, 20, "standard"));
+    expect(result.current.review).toBe(confirmed);
+    act(() => result.current.resetTextDecision(confirmed, id));
+    expect(result.current.review?.decisions[id]).toBeUndefined();
+    const reopened = result.current.review!;
+    act(() => result.current.updatePolicy("strict"));
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const strict = result.current.review!;
+    act(() => result.current.confirmNarrativeAgeBand(reopened, id, 5, "standard"));
+    expect(result.current.review).toBe(strict);
+  });
+});

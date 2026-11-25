@@ -118,7 +118,7 @@ export class AgeOperatorError extends Error {
 const COMPLETED_YEARS_PATTERN = /^(\d{1,3})[ \t]*(?:años?|anos?|a\.)$/i;
 
 /** Parses the completed-year integer, failing typed on any other content. */
-function parseCompletedYears(text: string): number {
+export function parseCompletedYears(text: string): number {
   const match = COMPLETED_YEARS_PATTERN.exec(text.trim());
   if (match === null) {
     throw new AgeOperatorError(

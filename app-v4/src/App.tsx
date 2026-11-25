@@ -1179,6 +1179,8 @@ export function App() {
             <ReviewWorkspace
               session={review}
               clinicalExceptions={job?.kind === "text"}
+              policyId={job?.kind === "text" ? job.policyId : undefined}
+              onConfirmAgeBand={job?.kind === "text" ? session.confirmNarrativeAgeBand : undefined}
               onConfirmDirectDeletions={
                 job?.kind === "text" ? session.confirmTextDirectDeletions : undefined
               }
