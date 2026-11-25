@@ -38,7 +38,12 @@
  */
 
 import { classifyDateRole, type DateRole } from "./date-semantics";
-import { resolveDateShiftOffset, shiftDateString, type DateShiftState } from "./date-shift";
+import {
+  expandNumericYear,
+  resolveDateShiftOffset,
+  shiftDateString,
+  type DateShiftState,
+} from "./date-shift";
 import {
   assertCoveredType,
   assertObservation,
@@ -286,8 +291,7 @@ function generalizeFullDate(text: string): string {
         "fecha_completa month is outside 1–12; failing closed instead of guessing a month precision."
       );
     }
-    let year = Number(numeric[5]);
-    if (year < 100) year += year > 50 ? 1900 : 2000;
+    const year = expandNumericYear(numeric[5]);
     return `${pad(month, 2)}${numeric[2]}${pad(year, 4)}`;
   }
 

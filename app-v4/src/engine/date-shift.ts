@@ -149,6 +149,54 @@ const NUMERIC_DATE_PATTERN = /^(\d{1,2})([/-])(\d{1,2})([/-])(\d{2,4})$/;
 const TEXTUAL_DATE_PATTERN =
   /^(\d{1,2})(\s+de\s+)([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)(\s+(?:de\s+|del\s+)?)(\d{4})$/i;
 
+/** Four-digit years are literal; preserve the legacy pivot for abbreviated years. */
+export function expandNumericYear(yearText: string): number {
+  const year = Number(yearText);
+  return yearText.length < 4 && year < 100 ? year + (year > 50 ? 1900 : 2000) : year;
+}
+
+/** Builds a literal UTC calendar day without Date.UTC's 0–99 remapping. */
+export function utcCalendarDay(year: number, month: number, day: number): Date {
+  const date = new Date(0);
+  date.setUTCHours(0, 0, 0, 0);
+  date.setUTCFullYear(year, month - 1, day);
+  return date;
+}
+
+/** Applies a finite integral day shift, rejecting invalid/out-of-range results. */
+export function shiftUtcCalendarDay(
+  year: number,
+  month: number,
+  day: number,
+  offsetDays: number
+): Date | null {
+  if (
+    !Number.isInteger(offsetDays) ||
+    !Number.isInteger(year) ||
+    !Number.isInteger(month) ||
+    !Number.isInteger(day) ||
+    year < 0 ||
+    year > 9999
+  )
+    return null;
+  const source = utcCalendarDay(year, month, day);
+  if (
+    source.getUTCFullYear() !== year ||
+    source.getUTCMonth() !== month - 1 ||
+    source.getUTCDate() !== day
+  )
+    return null;
+  const shifted = new Date(source.getTime() + offsetDays * 86_400_000);
+  if (
+    !Number.isFinite(shifted.getTime()) ||
+    shifted.getUTCFullYear() < 0 ||
+    shifted.getUTCFullYear() > 9999
+  ) {
+    return null;
+  }
+  return shifted;
+}
+
 /** One validated calendar point (month/day are 1-based). */
 type DatePoint = {
   readonly year: number;
@@ -190,7 +238,7 @@ function monthNameLike(original: string, month: number): string {
 /**
  * Validates a real calendar date (rejecting roll-over dates such as
  * `31/02/2024`) and applies the legacy 2-digit-year rule
- * (`< 100` → `+1900` when `> 50`, else `+2000`).
+ * (abbreviated year < 100 → +1900 when > 50, else +2000; four digits literal).
  */
 function validatePoint(
   year: number,
@@ -200,7 +248,7 @@ function validatePoint(
 ): DatePoint | null {
   if (!Number.isInteger(year) || !Number.isInteger(month) || !Number.isInteger(day)) return null;
   if (month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const date = new Date(Date.UTC(year, month - 1, day));
+  const date = utcCalendarDay(year, month, day);
   if (
     date.getUTCFullYear() !== year ||
     date.getUTCMonth() !== month - 1 ||
@@ -222,8 +270,7 @@ function parseDatePoint(dateText: string): DatePoint | null {
 
   const numericMatch = NUMERIC_DATE_PATTERN.exec(trimmed);
   if (numericMatch !== null) {
-    let year = Number(numericMatch[5]);
-    if (year < 100) year += year > 50 ? 1900 : 2000;
+    const year = expandNumericYear(numericMatch[5]);
     return validatePoint(year, Number(numericMatch[3]), Number(numericMatch[1]), false);
   }
 
@@ -428,10 +475,9 @@ export function resolveDateShiftOffset(state: DateShiftState, sourceDate: string
 }
 
 /** UTC-based calendar shift; never timezone/DST dependent. */
-function shiftPoint(point: DatePoint, offsetDays: number): DatePoint {
-  const shifted = new Date(
-    Date.UTC(point.year, point.month - 1, point.day) + offsetDays * 86_400_000
-  );
+function shiftPoint(point: DatePoint, offsetDays: number): DatePoint | null {
+  const shifted = shiftUtcCalendarDay(point.year, point.month, point.day, offsetDays);
+  if (shifted === null) return null;
   return {
     year: shifted.getUTCFullYear(),
     month: shifted.getUTCMonth() + 1,
@@ -472,20 +518,26 @@ export function shiftDateString(dateText: string, offsetDays: number): string | 
     const point = validatePoint(Number(yearMatch[1]), 1, 1, true);
     if (point === null) return null;
     const shifted = shiftPoint(point, offsetDays);
+    if (shifted === null) return null;
     return pad(shifted.year, 4);
   }
 
   const numericMatch = NUMERIC_DATE_PATTERN.exec(trimmed);
   if (numericMatch !== null) {
-    let year = Number(numericMatch[5]);
-    if (year < 100) year += year > 50 ? 1900 : 2000;
+    const year = expandNumericYear(numericMatch[5]);
     const point = validatePoint(year, Number(numericMatch[3]), Number(numericMatch[1]), false);
     if (point === null) return null;
     const shifted = shiftPoint(point, offsetDays);
+    if (shifted === null) return null;
     const day = padLike(numericMatch[1], shifted.day);
     const month = padLike(numericMatch[3], shifted.month);
     const shiftedYear =
-      numericMatch[5].length <= 2 ? pad(shifted.year % 100, 2) : pad(shifted.year, 4);
+      numericMatch[5].length <= 2
+        ? shifted.year === expandNumericYear(String(shifted.year % 100).padStart(2, "0"))
+          ? pad(shifted.year % 100, 2)
+          : ""
+        : pad(shifted.year, 4);
+    if (shiftedYear === "") return null;
     return `${day}${numericMatch[2]}${month}${numericMatch[4]}${shiftedYear}`;
   }
 
@@ -496,6 +548,7 @@ export function shiftDateString(dateText: string, offsetDays: number): string | 
     const point = validatePoint(Number(textualMatch[5]), month, Number(textualMatch[1]), false);
     if (point === null) return null;
     const shifted = shiftPoint(point, offsetDays);
+    if (shifted === null) return null;
     const day = padLike(textualMatch[1], shifted.day);
     const monthName = monthNameLike(textualMatch[3], shifted.month);
     return `${day}${textualMatch[2]}${monthName}${textualMatch[4]}${pad(shifted.year, 4)}`;

@@ -47,7 +47,13 @@
  * Worker-safe (no window/document access anywhere in its module graph).
  */
 
-import { createDateShiftState, shiftDateString, type DateShiftState } from "../engine/date-shift";
+import {
+  createDateShiftState,
+  shiftDateString,
+  shiftUtcCalendarDay,
+  utcCalendarDay,
+  type DateShiftState,
+} from "../engine/date-shift";
 import { isBlankCell, type StructuredCell, type StructuredGrid } from "./grid";
 
 /** Cell input accepted by the public semantics functions: a structured cell, or
@@ -115,19 +121,6 @@ const NUMERIC_DAY_FIRST_PATTERN = /^(\d{1,2})([/-])(\d{1,2})\2(\d{4})$/;
 /** Pads a value to `width` digits. */
 function pad(value: number, width: number): string {
   return String(value).padStart(width, "0");
-}
-
-/**
- * Builds the UTC calendar day without the `Date.UTC` / constructor year
- * remapping of 0–99 to 1900–1999. `setUTCFullYear` keeps the literal year, so
- * supported 4-digit years `0001`–`0099` are validated and shifted correctly
- * (STRUCT-010) instead of being misclassified as unparsed or remapped.
- */
-function utcCalendarDay(year: number, month: number, day: number): Date {
-  const date = new Date(0);
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCFullYear(year, month - 1, day);
-  return date;
 }
 
 /**
@@ -313,15 +306,17 @@ export function shiftStructuredDateCell(
   }
 
   if (parse.date.sourceFormat === "iso") {
-    const shifted = new Date(
-      utcCalendarDay(parse.date.year, parse.date.month, parse.date.day).getTime() +
-        offsetDays * 86_400_000
+    const shifted = shiftUtcCalendarDay(
+      parse.date.year,
+      parse.date.month,
+      parse.date.day,
+      offsetDays
     );
-    if (shifted.getUTCFullYear() < 0) {
+    if (shifted === null) {
       return {
         kind: "review-required",
         reason:
-          "the shifted ISO date would fall before year 0; failing closed instead of emitting a non-calendar year",
+          "the shifted ISO date would fall outside years 0000–9999; failing closed instead of emitting a non-calendar year",
       };
     }
     return {
