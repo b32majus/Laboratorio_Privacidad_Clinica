@@ -75,7 +75,10 @@ export type ExceptionInventory = {
 };
 
 /** Options of the structural scan; `maxCells` must be an integer >= 0. */
-export type ExceptionInventoryOptions = { readonly maxCells?: number };
+export type ExceptionInventoryOptions = {
+  readonly maxCells?: number;
+  readonly recognizeDecimalComma?: boolean;
+};
 
 /** Conservative temporary bound for one structural scan. */
 const DEFAULT_MAX_CELLS = 1_000_000;
@@ -364,7 +367,7 @@ type ColumnFlags = {
   signals: Set<ColumnContentSignal>;
 };
 
-function cellKind(cell: StructuredCell): CellKind | null {
+function cellKind(cell: StructuredCell, recognizeDecimalComma = false): CellKind | null {
   if (cell === null) return null;
   if (typeof cell === "number") return Number.isFinite(cell) ? "number" : "text";
   if (typeof cell === "boolean") return "boolean";
@@ -372,6 +375,14 @@ function cellKind(cell: StructuredCell): CellKind | null {
   if (trimmed === "") return "text";
   if (parseStructuredDateCell(cell).kind === "parsed") return "date";
   if (Number.isFinite(Number(trimmed))) return "number";
+  // Decimal-comma scalars in CSV are numeric evidence, not a KEEP decision.
+  // Only canonical decimal notation; no grouping separators or exponents.
+  if (
+    recognizeDecimalComma &&
+    /^(?:0|[1-9]\d*),\d+$/.test(trimmed) &&
+    Number.isFinite(Number(trimmed.replace(",", ".")))
+  )
+    return "number";
   return "text";
 }
 
@@ -560,7 +571,7 @@ export function deriveExceptionInventory(
       if (isBlankCell(cell)) continue;
       const columnFlags = flags[columnIndex];
       columnFlags.nonEmpty = true;
-      const kind = cellKind(cell);
+      const kind = cellKind(cell, options.recognizeDecimalComma === true);
       if (kind !== null) columnFlags[kind] = true;
       for (const signal of cellSignals(cell)) columnFlags.signals.add(signal);
     }
