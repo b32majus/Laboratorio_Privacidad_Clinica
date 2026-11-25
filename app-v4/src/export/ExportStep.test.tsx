@@ -402,8 +402,28 @@ describe("REC-05 WU-B single-item Result — needs attention and blocked", () =>
       expect(
         warning.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      // The canonical Safe text keeps the deliberately restored original exactly.
+      // The review retains the decision; only the out-of-scope document path
+      // still exports it. Text must not expose it in any Safe channel.
       expect(getFinalText(session)).toContain("612345678");
+      if (jobForSession === bridgeJob) {
+        expect(screen.getByRole("region", { name: "Bloqueado" })).toBeInTheDocument();
+        expect(
+          screen.queryByRole("region", { name: "Vista previa de salida Safe" })
+        ).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "Copiar texto preparado" })).toBeDisabled();
+        for (const name of [
+          "Descargar como TXT (.txt)",
+          "Descargar documento preparado (.docx)",
+          "Descargar como PDF (.pdf)",
+        ]) {
+          expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
+        }
+        expect(view.container.textContent).not.toContain("612345678");
+      } else {
+        expect(
+          screen.getByRole("region", { name: "Vista previa de salida Safe" })
+        ).toHaveTextContent("612345678");
+      }
     }
   );
 });

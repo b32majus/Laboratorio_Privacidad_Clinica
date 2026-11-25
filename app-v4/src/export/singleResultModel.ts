@@ -19,7 +19,6 @@
 import type { Job } from "../domain/job";
 import { buildSafeOutput, serializeSafeOutput } from "../output/safe-output";
 import { canFinalize, getProgress, type ReviewSession } from "../review/review-domain";
-import { hasStagedExactTextTreatment } from "../review/text-exact-clinical.d026";
 import { deriveOutputAuthorization } from "../privacy-gate/output-authorization.d026";
 
 /** The three human Result states, kept deliberately distinguishable (D-024/§8). */
@@ -135,8 +134,11 @@ export function deriveSingleResultView(job: Job, review: ReviewSession | null): 
     safeText: null,
     attentionMessage: null,
     blockedMessage:
-      job.kind === "text" && hasStagedExactTextTreatment(review)
-        ? "La conservación clínica exacta está pendiente de comprobación de privacidad. Vuelve a la revisión si necesitas cambiar el tratamiento."
+      job.kind === "text" &&
+      deriveOutputAuthorization(job, { kind: "text", review }).blockers.includes(
+        "residual-risk-unresolved"
+      )
+        ? "La comprobación de privacidad ha detectado hallazgos sin resolver. Vuelve a la revisión para corregir el tratamiento."
         : blockedMessageFor(job),
   };
 }

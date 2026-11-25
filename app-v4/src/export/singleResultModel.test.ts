@@ -128,18 +128,19 @@ describe("deriveSingleResultView", () => {
     expect(view.safeText).toBeNull();
   });
 
-  it("reports deliberately kept originals exactly as the ReviewSession records them", () => {
+  it("reports deliberately kept originals but denies a retained direct identifier", () => {
     const base = session();
     let review = applyDecision(base, base.detections[0].id, "accepted");
     review = applyDecision(review, base.detections[1].id, "restored");
     review = applyDecision(review, base.detections[2].id, "accepted");
     const view = deriveSingleResultView(jobFor(review), review);
-    expect(view.state).toBe("ready");
+    expect(view.state).toBe("blocked");
     expect(view.keptOriginals.map((k) => k.type)).toEqual(
       getProgress(review).restoredDetections.map((d) => d.type)
     );
-    // The restored original is legitimately present in the canonical payload.
-    expect(view.safeText).toContain("612345678");
+    // Review still retains the decision; the export must not expose that value.
+    expect(getFinalText(review)).toContain("612345678");
+    expect(view.safeText).toBeNull();
   });
 
   it("labels a document job as document material", () => {

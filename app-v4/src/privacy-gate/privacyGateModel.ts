@@ -161,7 +161,6 @@ export type PrivacyGateView = {
   readonly errors: readonly Job["errors"][number][];
   /** Output availability facts as written by the state bridge (D-005). */
   readonly safeOutputReady: boolean;
-  readonly exactClinicalPending?: boolean;
   readonly residualRisk?: ResidualRiskReport;
   readonly candidateAssessment?: ClinicalCandidateAssessment;
   readonly confidentialAuditReady: boolean;
@@ -499,9 +498,6 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
     errors: job.errors,
     safeOutputReady: authorization?.authorized ?? job.outputs.safeOutputReady,
     ...(authorization?.residualRisk ? { residualRisk: authorization.residualRisk } : {}),
-    ...(authorization?.blockers.includes("clinical-treatment-pending-validation")
-      ? { exactClinicalPending: true }
-      : {}),
     confidentialAuditReady:
       job.kind === "text"
         ? isConfidentialOutputAvailable(job, { kind: "text", review })

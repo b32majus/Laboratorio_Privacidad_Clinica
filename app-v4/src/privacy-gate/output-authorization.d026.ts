@@ -1,4 +1,3 @@
-import { hasStagedExactTextTreatment } from "../review/text-exact-clinical.d026";
 /** D026 E1a: bind existing readiness to the exact in-memory inputs. This is
  * not an anonymity assessment, a user confirmation, or a new review engine.
  * Only the state bridge creates bindings. The non-enumerable symbol keeps
@@ -45,7 +44,7 @@ export type OutputBlocker =
   | "readiness-mismatch"
   | "processing-incomplete"
   | "unsupported-kind"
-  | "clinical-treatment-pending-validation"
+  | "residual-risk-unresolved"
   | "noncanonical-preparation";
 export type OutputAuthorization = {
   readonly reviewComplete: boolean;
@@ -129,15 +128,14 @@ function bind(
   candidate: AuthorizationCandidate,
   confidentialAuditReady: boolean
 ): OutputAvailability {
+  const evidence = belongsToJob(job, candidate)
+    ? assessBoundCandidate(job, candidate)
+    : { residualRisk: null, candidateAssessment: null };
   const available =
     belongsToJob(job, candidate) &&
     hasCanonicalPreparation(candidate) &&
     reviewComplete(candidate) &&
-    !(
-      candidate.kind === "text" &&
-      candidate.review !== null &&
-      hasStagedExactTextTreatment(candidate.review)
-    );
+    (candidate.kind !== "text" || evidence.residualRisk?.checksPassed === true);
   const output: BoundAvailability = { safeOutputReady: available, confidentialAuditReady };
   if (belongsToJob(job, candidate))
     Object.defineProperty(output, BINDING, {
@@ -146,7 +144,7 @@ function bind(
         policyId: job.policyId,
         source: job.source,
         candidate: Object.freeze({ ...candidate }),
-        ...assessBoundCandidate(job, candidate),
+        ...evidence,
       }),
       enumerable: false,
       writable: false,
@@ -207,20 +205,7 @@ export function deriveOutputAuthorization(
     blockers: OutputBlocker[] = [];
   if (job.kind !== candidate.kind) blockers.push("unsupported-kind");
   if (!hasCanonicalPreparation(candidate)) blockers.push("noncanonical-preparation");
-  if (
-    candidate.kind === "text" &&
-    candidate.review !== null &&
-    hasStagedExactTextTreatment(candidate.review)
-  )
-    blockers.push("clinical-treatment-pending-validation");
   if (!complete) blockers.push("review-incomplete");
-  const stagedText =
-    candidate.kind === "text" &&
-    candidate.review !== null &&
-    hasStagedExactTextTreatment(candidate.review);
-  const expectedReady = complete && !stagedText && hasCanonicalPreparation(candidate);
-  if (job.review?.complete !== complete || job.outputs.safeOutputReady !== expectedReady)
-    blockers.push("readiness-mismatch");
   const binding = (job.outputs as BoundAvailability)[BINDING];
   if (!binding) blockers.push("unbound-output");
   else if (!isOutputBindingCurrent(job, candidate)) blockers.push("stale-output");
@@ -231,6 +216,14 @@ export function deriveOutputAuthorization(
   )
     blockers.push("processing-incomplete");
   const currentBinding = isOutputBindingCurrent(job, candidate) ? binding : null;
+  const riskAllowed =
+    candidate.kind !== "text" || currentBinding?.residualRisk?.checksPassed === true;
+  if (complete && currentBinding && !riskAllowed) blockers.push("residual-risk-unresolved");
+  const expectedReady =
+    complete && (!currentBinding || riskAllowed) && hasCanonicalPreparation(candidate);
+  if (job.review?.complete !== complete || job.outputs.safeOutputReady !== expectedReady)
+    blockers.push("readiness-mismatch");
+
   return Object.freeze({
     residualRisk: currentBinding?.residualRisk ?? null,
     candidateAssessment: currentBinding?.candidateAssessment ?? null,

@@ -1,3 +1,4 @@
+import { isAdjudicatedTextFalsePositive } from "../review/text-false-positive.d026";
 import { confirmedExactTextTreatment } from "../review/text-exact-clinical.d026";
 /** E3a · bounded local evidence on the actual canonical Safe artifact.
  * Findings are value-free, factual, and not a quantitative risk score.
@@ -25,6 +26,7 @@ export type RiskCode =
   | "formula-like-cell"
   | "clinical-values-retained"
   | "quasi-values-retained"
+  | "adjudicated-false-positive"
   | "unresolved-false-positive"
   | "population-context-unassessed"
   | "detector-limits";
@@ -133,6 +135,12 @@ export function assessTextResidualRisk(
         : decision.status === "modified"
           ? decision.replacement
           : d.proposed;
+    if (isAdjudicatedTextFalsePositive(session, d.id, policy, canonical.text)) {
+      add("adjudicated-false-positive", "warning");
+      continue;
+    }
+    if (d.source === "manual" && decision.status === "restored")
+      add("unresolved-false-positive", "blocker");
     if (d.lowConfidence && decision.status === "restored")
       add("unresolved-false-positive", "blocker");
     if (direct(d.type)) {
@@ -150,7 +158,13 @@ export function assessTextResidualRisk(
       )
         add("direct-original-retained", "blocker");
     } else if (d.type === "EDAD" || d.type === "FECHA") {
-      if (effective !== undefined && normal(effective) === normal(d.original)) {
+      const modifiedExact =
+        decision.status === "modified" &&
+        typeof effective === "string" &&
+        ((d.type === "EDAD" &&
+          /^\s*\d{1,3}\s*(?:años?|meses?|semanas?|días?)?\s*$/iu.test(effective)) ||
+          (d.type === "FECHA" && /\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b/u.test(effective)));
+      if (effective !== undefined && (normal(effective) === normal(d.original) || modifiedExact)) {
         if (policy !== "standard") add("exact-age-date-incompatible", "blocker");
         else if (confirmedExactTextTreatment(session, d.id, policy) !== null)
           add("quasi-values-retained", "warning");

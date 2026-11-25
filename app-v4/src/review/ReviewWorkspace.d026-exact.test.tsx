@@ -16,7 +16,7 @@ import { deriveSingleResultView } from "../export/singleResultModel";
 import { derivePrivacyGateView } from "../privacy-gate/privacyGateModel";
 afterEach(cleanup);
 describe("D026 E3b exact treatment visible and real session authority", () => {
-  it("requires an explicit choice and confirmation, retains the value, blocks Safe and reopens on undo", async () => {
+  it("requires an explicit choice and confirmation, retains the value, authorizes checked Safe and reopens on undo", async () => {
     const { result } = renderHook(() => useJobSession());
     act(() => result.current.create({ type: "pasted-text", text: "Paciente de 47 años." }));
     act(() => result.current.navigate("configure"));
@@ -44,7 +44,7 @@ describe("D026 E3b exact treatment visible and real session authority", () => {
     const select = () => inspector().getByRole("combobox", { name: "Conservación clínica exacta" });
     const confirm = () =>
       inspector().getByRole("button", {
-        name: "Confirmar conservación · pendiente de comprobación",
+        name: "Confirmar conservación clínica",
       });
     expect(select()).toHaveValue("");
     expect(confirm()).toBeDisabled();
@@ -54,14 +54,16 @@ describe("D026 E3b exact treatment visible and real session authority", () => {
     v.rerender(draw());
     const next = result.current.review!;
     expect(confirmedExactTextTreatment(next, id, "standard")).toBe("exact-age");
-    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
-    expect(deriveSingleResultView(result.current.job!, next).blockedMessage).toContain(
-      "pendiente de comprobación"
-    );
-    expect(derivePrivacyGateView(result.current.job!, next)).toMatchObject({
-      exactClinicalPending: true,
-      safeOutputReady: false,
+    expect(result.current.job?.outputs.safeOutputReady).toBe(true);
+    expect(deriveSingleResultView(result.current.job!, next)).toMatchObject({
+      state: "ready",
+      safeText: "Paciente de 47 años.",
     });
+    expect(derivePrivacyGateView(result.current.job!, next)).toMatchObject({
+      safeOutputReady: true,
+      residualRisk: { checksPassed: true },
+    });
+
     act(() => result.current.confirmNarrativeExactClinical(first, id, "exact-age", "standard"));
     expect(result.current.review).toBe(next);
     fireEvent.click(inspector().getByRole("button", { name: "Deshacer decisión" }));

@@ -1195,6 +1195,9 @@ export function App() {
               clinicalExceptions={job?.kind === "text"}
               policyId={job?.kind === "text" ? job.policyId : undefined}
               onConfirmAgeBand={job?.kind === "text" ? session.confirmNarrativeAgeBand : undefined}
+              onConfirmFalsePositive={
+                job?.kind === "text" ? session.confirmTextFalsePositive : undefined
+              }
               onConfirmExactClinical={
                 job?.kind === "text" ? session.confirmNarrativeExactClinical : undefined
               }

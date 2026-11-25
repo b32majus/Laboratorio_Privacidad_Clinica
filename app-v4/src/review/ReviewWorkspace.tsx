@@ -1,3 +1,4 @@
+import { canAdjudicateTextFalsePositive } from "./text-false-positive.d026";
 import {
   availableExactTextTreatment,
   type ExactClinicalTreatment,
@@ -150,6 +151,12 @@ export type ReviewWorkspaceProps = {
     id: string,
     width: AgeBandWidth,
     policy: PrivacyPolicyId
+  ) => void;
+  readonly onConfirmFalsePositive?: (
+    expected: ReviewSession,
+    id: string,
+    policy: PrivacyPolicyId,
+    reason: string
   ) => void;
   readonly onConfirmExactClinical?: (
     expected: ReviewSession,
@@ -917,6 +924,40 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                   });
                 } catch {
                   setError("No se pudo aplicar el intervalo de edad. Revisa el hallazgo actual.");
+                }
+              }
+            : undefined
+        }
+        onConfirmFalsePositive={
+          clinical && props.onConfirmFalsePositive
+            ? (expected, id, policy, reason) => {
+                const current = currentContextRef.current;
+                if (
+                  disposedRef.current ||
+                  current.session !== expected ||
+                  current.selected?.id !== id ||
+                  current.policyId !== policy ||
+                  replacementDraft ||
+                  currentManual ||
+                  keepOriginalPending ||
+                  decisionReceipt ||
+                  groupReceipt ||
+                  reason !== noteDraft.trim()
+                )
+                  return;
+                try {
+                  props.onConfirmFalsePositive?.(expected, id, policy, reason);
+                  setDecisionReceipt({
+                    session: expected,
+                    id,
+                    decision: "restored",
+                    replacement: "",
+                    note: reason,
+                  });
+                } catch {
+                  setError(
+                    "No se pudo adjudicar el falso positivo. Comprueba el contexto y la nota."
+                  );
                 }
               }
             : undefined
@@ -1895,6 +1936,12 @@ function InspectorPane(props: {
     policy: PrivacyPolicyId,
     label: string
   ) => void;
+  onConfirmFalsePositive?: (
+    expected: ReviewSession,
+    id: string,
+    policy: PrivacyPolicyId,
+    reason: string
+  ) => void;
   onConfirmExactClinical?: (
     expected: ReviewSession,
     id: string,
@@ -2174,6 +2221,38 @@ function InspectorPane(props: {
               Aceptar detección
             </button>
           )}
+          {props.clinicalExceptions &&
+            props.policyId &&
+            props.onConfirmFalsePositive &&
+            canAdjudicateTextFalsePositive(session, selected.id, props.policyId) && (
+              <div className="rounded border border-primary/40 p-3 text-sm">
+                <p>
+                  Solo si has comprobado que este hallazgo no corresponde a una persona ni
+                  identifica a nadie. Escribe el motivo contextual en la nota del hallazgo.
+                </p>
+                <button
+                  type="button"
+                  className="mt-2 w-full rounded border border-primary-dark px-3 py-2 font-semibold disabled:opacity-50"
+                  disabled={
+                    props.noteDraft.trim().length < 12 ||
+                    props.noteDraft.trim().length > 500 ||
+                    Boolean(
+                      props.replacementDraft || props.manualCapture || props.keepOriginalPending
+                    )
+                  }
+                  onClick={() =>
+                    props.onConfirmFalsePositive?.(
+                      session,
+                      selected.id,
+                      props.policyId!,
+                      props.noteDraft.trim()
+                    )
+                  }
+                >
+                  Confirmar falso positivo contextual
+                </button>
+              </div>
+            )}
           {props.clinicalExceptions && props.policyId && props.onConfirmAgeBand && (
             <NarrativeTreatmentControl
               key="age-band"
@@ -2216,7 +2295,7 @@ function InspectorPane(props: {
               controlId="d026-text-exact-clinical"
               controlLabel="Conservación clínica exacta"
               placeholder="Elegir conservación"
-              applyLabel="Confirmar conservación · pendiente de comprobación"
+              applyLabel="Confirmar conservación clínica"
               onConfirm={props.onConfirmExactClinical}
             />
           )}
@@ -2347,8 +2426,9 @@ function InspectorPane(props: {
                 Confirmar conservar original
               </h4>
               <p id="keep-original-consequence" className="mt-1 leading-relaxed">
-                El texto original, identificable, permanecerá sin cambios en el resultado preparado
-                para compartir.
+                {props.clinicalExceptions
+                  ? "El original permanece en la revisión. Si contiene un identificador directo o un dato incompatible con la finalidad, la comprobación de privacidad bloqueará la salida."
+                  : "El texto original, identificable, permanecerá sin cambios en el resultado preparado para compartir."}
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button

@@ -72,7 +72,7 @@ describe("D026 E3b exact clinical purpose evidence", () => {
     const invalid = session("Edad: ", "999 años", "EDAD", "anios");
     expect(availableExactTextTreatment(invalid, invalid.detections[0].id, "standard")).toBeNull();
   });
-  it("binds exact text to a canonical decision, not an arbitrary edit; keeps Safe blocked during E3", () => {
+  it("binds exact text to a canonical decision, not an arbitrary edit; authorizes exact text only after the residual check in E4", () => {
     const pending = age(),
       id = pending.detections[0].id;
     const confirmed = confirmExactTextTreatment(pending, pending, id, "exact-age", "standard");
@@ -91,10 +91,11 @@ describe("D026 E3b exact clinical purpose evidence", () => {
       { complete: true }
     );
     const bound = { ...job, outputs: bindSingleOutputAvailability(job, confirmed) };
-    expect(bound.outputs.safeOutputReady).toBe(false);
-    expect(
-      deriveOutputAuthorization(bound, { kind: "text", review: confirmed }).blockers
-    ).toContain("clinical-treatment-pending-validation");
+    expect(bound.outputs.safeOutputReady).toBe(true);
+    expect(deriveOutputAuthorization(bound, { kind: "text", review: confirmed })).toMatchObject({
+      authorized: true,
+      blockers: [],
+    });
     const reset = applyDecision(confirmed, id, "pending");
     expect(hasStagedExactTextTreatment(reset)).toBe(false);
     const edited = applyDecision(reset, id, "modified", { replacement: "45 años" });

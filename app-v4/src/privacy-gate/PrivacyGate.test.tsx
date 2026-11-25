@@ -212,9 +212,12 @@ describe("PrivacyGate (T08 U3)", () => {
     );
     expect(warnings.textContent).not.toMatch(/leak/i);
 
-    // The review is complete (restored counts as decided): no blocked state.
+    // The decision is complete, but direct original retention blocks Safe.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("Preparada")).toBeInTheDocument();
+    expect(screen.queryByText("Preparada")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Evaluación del resultado y riesgo residual" })
+    ).toHaveTextContent("Hallazgos que requieren resolución");
   });
 
   it("shows the privacy policy used", () => {

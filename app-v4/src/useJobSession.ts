@@ -1,3 +1,4 @@
+import { adjudicateTextFalsePositive } from "./review/text-false-positive.d026";
 import {
   confirmExactStructuredTreatment,
   validateExactStructuredTreatment,
@@ -1426,6 +1427,34 @@ export function useJobSession() {
     []
   );
 
+  const confirmTextFalsePositive = useCallback(
+    (expected: ReviewSession, id: string, policy: PrivacyPolicyId, reason: string) => {
+      const current = stateRef.current;
+      if (
+        !current.job ||
+        current.job.kind !== "text" ||
+        current.job.currentStep !== "review" ||
+        current.job.policyId !== policy ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const jobId = current.job.id;
+      const next = adjudicateTextFalsePositive(expected, expected, id, policy, reason);
+      setState((live) =>
+        live.job?.id === jobId &&
+        live.job.kind === "text" &&
+        live.job.policyId === policy &&
+        live.job.currentStep === "review" &&
+        live.review === expected &&
+        !live.batch
+          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
+          : live
+      );
+    },
+    []
+  );
+
   const confirmNarrativeExactClinical = useCallback(
     (
       expected: ReviewSession,
@@ -2249,6 +2278,7 @@ export function useJobSession() {
     confirmTextDirectDeletions,
     confirmNarrativeAgeBand,
     confirmNarrativeExactClinical,
+    confirmTextFalsePositive,
     confirmNarrativeLocationTreatment,
     confirmNarrativeIdentity,
     undoNarrativeIdentity,

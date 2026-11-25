@@ -239,6 +239,7 @@ const RISK_LABELS: Readonly<Record<RiskCode, string>> = {
   "formula-like-cell": "Contenido con apariencia de fórmula",
   "clinical-values-retained": "Variables clínicas conservadas",
   "quasi-values-retained": "Cuasiidentificadores conservados",
+  "adjudicated-false-positive": "Falso positivo adjudicado expresamente por el revisor",
   "unresolved-false-positive": "Detección de baja confianza sin adjudicación específica",
   "population-context-unassessed": "Contexto de población y destinatario no evaluado",
   "detector-limits": "La detección no es exhaustiva",
@@ -254,8 +255,9 @@ function ResidualEvidence({ view }: { view: PrivacyGateView }): ReactElement {
         Evaluación del resultado y riesgo residual
       </h3>
       <p className="mt-2 text-sm text-neutral-700">
-        Comprobaciones locales del contenido resultante. Esta evaluación todavía está en validación;
-        no demuestra que el contenido esté libre de datos personales ni autoriza nuevas salidas.
+        Comprobaciones locales del contenido resultante. En texto, los hallazgos sin resolver
+        bloquean la salida. En tablas, la evaluación sigue en validación. No demuestra que el
+        contenido esté libre de datos personales.
       </p>
       {view.candidateAssessment?.reasons.map((reason, i) => (
         <p key={i} className="mt-2 text-sm font-semibold">
@@ -529,12 +531,7 @@ function AvailabilityFacts({ view }: { view: PrivacyGateView }): ReactElement {
         <dt className="font-semibold">Auditoría confidencial:</dt>
         <dd> {view.confidentialAuditReady ? "Disponible" : "No disponible"}</dd>
       </dl>
-      {view.exactClinicalPending && (
-        <p className="mt-3 text-sm text-neutral-800">
-          La conservación clínica exacta está confirmada, pero pendiente de la comprobación de
-          privacidad. Vuelve a la revisión si necesitas cambiar el tratamiento.
-        </p>
-      )}
+
       {view.batch !== null && (
         <div className="mt-3 space-y-1 text-sm text-neutral-800">
           <p>{batchSafeSummaryAvailabilityMessage(view.safeOutputReady)}</p>
