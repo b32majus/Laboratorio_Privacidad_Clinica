@@ -202,7 +202,7 @@ function withDerivedReviewState(job: Job, review: ReviewSession): Job {
   return Object.freeze({
     ...withReviewState(job, { complete: safeOutputReady }),
     outputs:
-      job.kind === "text"
+      job.kind === "text" || job.kind === "document"
         ? bindSingleOutputAvailability(job, review)
         : Object.freeze({ safeOutputReady, confidentialAuditReady: true }),
   }) as Job;
@@ -1375,7 +1375,7 @@ export function useJobSession() {
       const current = stateRef.current;
       if (
         !current.job ||
-        current.job.kind !== "text" ||
+        (current.job.kind !== "text" && current.job.kind !== "document") ||
         current.job.currentStep !== "review" ||
         current.review !== expected ||
         current.batch
@@ -1387,7 +1387,7 @@ export function useJobSession() {
       setState((live) =>
         live.job?.id === jobId &&
         live.job.policyId === policyId &&
-        live.job.kind === "text" &&
+        (live.job.kind === "text" || live.job.kind === "document") &&
         live.job.currentStep === "review" &&
         live.review === expected &&
         !live.batch
@@ -1404,7 +1404,7 @@ export function useJobSession() {
       if (
         !current.job ||
         current.job.policyId !== expectedPolicy ||
-        current.job.kind !== "text" ||
+        (current.job.kind !== "text" && current.job.kind !== "document") ||
         current.job.currentStep !== "review" ||
         current.review !== expected ||
         current.batch
@@ -1416,7 +1416,7 @@ export function useJobSession() {
       setState((live) =>
         live.job?.id === jobId &&
         live.job.policyId === policyId &&
-        live.job.kind === "text" &&
+        (live.job.kind === "text" || live.job.kind === "document") &&
         live.job.currentStep === "review" &&
         live.review === expected &&
         !live.batch
@@ -1432,7 +1432,7 @@ export function useJobSession() {
       const current = stateRef.current;
       if (
         !current.job ||
-        current.job.kind !== "text" ||
+        (current.job.kind !== "text" && current.job.kind !== "document") ||
         current.job.currentStep !== "review" ||
         current.job.policyId !== policy ||
         current.review !== expected ||
@@ -1443,7 +1443,7 @@ export function useJobSession() {
       const next = adjudicateTextFalsePositive(expected, expected, id, policy, reason);
       setState((live) =>
         live.job?.id === jobId &&
-        live.job.kind === "text" &&
+        (live.job.kind === "text" || live.job.kind === "document") &&
         live.job.policyId === policy &&
         live.job.currentStep === "review" &&
         live.review === expected &&
@@ -1466,7 +1466,7 @@ export function useJobSession() {
       if (
         !current.job ||
         current.job.policyId !== expectedPolicy ||
-        current.job.kind !== "text" ||
+        (current.job.kind !== "text" && current.job.kind !== "document") ||
         current.job.currentStep !== "review" ||
         current.review !== expected ||
         current.batch
@@ -1478,7 +1478,7 @@ export function useJobSession() {
       setState((live) =>
         live.job?.id === jobId &&
         live.job.policyId === policyId &&
-        live.job.kind === "text" &&
+        (live.job.kind === "text" || live.job.kind === "document") &&
         live.job.currentStep === "review" &&
         live.review === expected &&
         !live.batch
@@ -1500,7 +1500,7 @@ export function useJobSession() {
       if (
         !current.job ||
         current.job.policyId !== expectedPolicy ||
-        current.job.kind !== "text" ||
+        (current.job.kind !== "text" && current.job.kind !== "document") ||
         current.job.currentStep !== "review" ||
         current.review !== expected ||
         current.batch
@@ -1512,7 +1512,7 @@ export function useJobSession() {
       setState((live) =>
         live.job?.id === jobId &&
         live.job.policyId === policyId &&
-        live.job.kind === "text" &&
+        (live.job.kind === "text" || live.job.kind === "document") &&
         live.job.currentStep === "review" &&
         live.review === expected &&
         !live.batch
@@ -1533,7 +1533,7 @@ export function useJobSession() {
       if (
         policy !== "standard" ||
         !current.job ||
-        current.job.kind !== "text" ||
+        (current.job.kind !== "text" && current.job.kind !== "document") ||
         current.job.currentStep !== "review" ||
         current.job.policyId !== policy ||
         current.review !== expected ||
@@ -1544,7 +1544,7 @@ export function useJobSession() {
       const next = change(expected);
       setState((live) =>
         live.job?.id === jobId &&
-        live.job.kind === "text" &&
+        (live.job.kind === "text" || live.job.kind === "document") &&
         live.job.currentStep === "review" &&
         live.job.policyId === policy &&
         live.review === expected &&
@@ -1574,7 +1574,7 @@ export function useJobSession() {
     const current = stateRef.current;
     if (
       !current.job ||
-      current.job.kind !== "text" ||
+      (current.job.kind !== "text" && current.job.kind !== "document") ||
       current.job.currentStep !== "review" ||
       current.review !== expected ||
       current.batch ||
@@ -1588,7 +1588,7 @@ export function useJobSession() {
     setState((live) =>
       live.job?.id === jobId &&
       live.job.policyId === policyId &&
-      live.job.kind === "text" &&
+      (live.job.kind === "text" || live.job.kind === "document") &&
       live.job.currentStep === "review" &&
       live.review === expected &&
       !live.batch

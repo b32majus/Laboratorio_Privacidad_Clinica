@@ -93,9 +93,8 @@ export function deriveSingleResultView(job: Job, review: ReviewSession | null): 
   // Job ↔ review correspondence is valid only while the Job's derived
   // readiness fact and the ReviewSession's own finalization fact agree.
   const correspondenceValid =
-    job.kind === "text"
-      ? deriveOutputAuthorization(job, { kind: "text", review }).authorized
-      : job.outputs.safeOutputReady === canFinalize(review);
+    (job.kind === "text" || job.kind === "document") &&
+    deriveOutputAuthorization(job, { kind: job.kind, review }).authorized;
 
   if (correspondenceValid && job.outputs.safeOutputReady && canFinalize(review)) {
     try {
@@ -134,8 +133,8 @@ export function deriveSingleResultView(job: Job, review: ReviewSession | null): 
     safeText: null,
     attentionMessage: null,
     blockedMessage:
-      job.kind === "text" &&
-      deriveOutputAuthorization(job, { kind: "text", review }).blockers.includes(
+      (job.kind === "text" || job.kind === "document") &&
+      deriveOutputAuthorization(job, { kind: job.kind, review }).blockers.includes(
         "residual-risk-unresolved"
       )
         ? "La comprobación de privacidad ha detectado hallazgos sin resolver. Vuelve a la revisión para corregir el tratamiento."

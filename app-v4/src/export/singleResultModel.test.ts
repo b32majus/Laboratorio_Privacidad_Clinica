@@ -145,22 +145,27 @@ describe("deriveSingleResultView", () => {
 
   it("labels a document job as document material", () => {
     const review = completed();
-    const documentJob = Object.freeze({
-      ...withReviewState(
-        createJob({
-          type: "files",
-          files: [
-            {
-              name: "informe.txt",
-              extension: "txt",
-              extraction: { status: "extracted", extractedText: SOURCE },
-            },
-          ],
-        }),
-        { complete: true }
+    const base = withReviewState(
+      completeProcessing(
+        beginProcessing(
+          createJob({
+            type: "files",
+            files: [
+              {
+                name: "informe.txt",
+                extension: "txt",
+                extraction: { status: "extracted", extractedText: review.originalText },
+              },
+            ],
+          })
+        )
       ),
-      outputs: Object.freeze({ safeOutputReady: true, confidentialAuditReady: true }),
-    }) as Job;
+      { complete: true }
+    );
+    const documentJob = Object.freeze({
+      ...base,
+      outputs: bindSingleOutputAvailability(base, review),
+    });
     const view = deriveSingleResultView(documentJob, review);
     expect(view.material).toBe("document");
     expect(view.state).toBe("ready");

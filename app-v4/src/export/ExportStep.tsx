@@ -1435,9 +1435,9 @@ function SingleItemResult({
   // (same authority as the document/structured paths), independent of whether
   // the prepared Safe result is ready — the audit is buildable during review.
   const confidentialAuditBlocked =
-    job.kind === "text"
-      ? !isConfidentialOutputAvailable(job, { kind: "text", review })
-      : !job.outputs.confidentialAuditReady;
+    job.kind === "text" || job.kind === "document"
+      ? !isConfidentialOutputAvailable(job, { kind: job.kind, review })
+      : true;
 
   const [feedback, setFeedback] = useState<SingleResultFeedback | null>(null);
   // REC-05 WU-C deliberate confirmation (H-42 single text/document slice,

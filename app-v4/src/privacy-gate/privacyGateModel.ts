@@ -480,7 +480,9 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
   const pending = getPendingDetections(review);
   const complete = canFinalize(review);
   const authorization =
-    job.kind === "text" ? deriveOutputAuthorization(job, { kind: "text", review }) : null;
+    job.kind === "text" || job.kind === "document"
+      ? deriveOutputAuthorization(job, { kind: job.kind, review })
+      : null;
 
   // Restored is a legitimate completed decision, never correspondence
   // leakage; each restored detection stays factually visible (SPEC §4).
@@ -509,8 +511,8 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
     safeOutputReady: authorization?.authorized ?? job.outputs.safeOutputReady,
     ...(authorization?.residualRisk ? { residualRisk: authorization.residualRisk } : {}),
     confidentialAuditReady:
-      job.kind === "text"
-        ? isConfidentialOutputAvailable(job, { kind: "text", review })
+      job.kind === "text" || job.kind === "document"
+        ? isConfidentialOutputAvailable(job, { kind: job.kind, review })
         : job.outputs.confidentialAuditReady,
     batch: null,
     structured: null,

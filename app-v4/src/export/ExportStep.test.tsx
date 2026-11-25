@@ -123,10 +123,13 @@ function unsupportedPdfSession(): ReviewSession {
  */
 function bridgeJobOn(base: Job, review: ReviewSession): Job {
   const safeOutputReady = canFinalize(review);
-  const processed = base.kind === "text" ? completeProcessing(beginProcessing(base)) : base;
+  const processed =
+    base.kind === "text" || base.kind === "document"
+      ? completeProcessing(beginProcessing(base))
+      : base;
   const current = withReviewState(processed, { complete: safeOutputReady });
   const availability: OutputAvailability =
-    base.kind === "text"
+    base.kind === "text" || base.kind === "document"
       ? bindSingleOutputAvailability(current, review)
       : Object.freeze({ safeOutputReady, confidentialAuditReady: true });
   return Object.freeze({ ...current, outputs: availability });
@@ -144,7 +147,7 @@ function documentBridgeJob(review: ReviewSession): Job {
         {
           name: "informe-clinico.txt",
           extension: "txt",
-          extraction: { status: "extracted", extractedText: SOURCE },
+          extraction: { status: "extracted", extractedText: review.originalText },
         },
       ],
     }),
@@ -385,7 +388,7 @@ describe("REC-05 WU-B single-item Result — needs attention and blocked", () =>
   });
 
   it.each([bridgeJob, documentBridgeJob])(
-    "renders the factual kept-original warning and the kept original in the Safe text (%#)",
+    "renders factual kept-original warning but denies Safe output (%#)",
     (jobForSession) => {
       const session = restoredSession();
       const kept = getProgress(session).restoredDetections[0];
@@ -402,28 +405,29 @@ describe("REC-05 WU-B single-item Result — needs attention and blocked", () =>
       expect(
         warning.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      // The review retains the decision; only the out-of-scope document path
-      // still exports it. Text must not expose it in any Safe channel.
+      // Both narrative materials deny Safe when a direct identifier is retained.
       expect(getFinalText(session)).toContain("612345678");
-      if (jobForSession === bridgeJob) {
-        expect(screen.getByRole("region", { name: "Bloqueado" })).toBeInTheDocument();
-        expect(
-          screen.queryByRole("region", { name: "Vista previa de salida Safe" })
-        ).not.toBeInTheDocument();
-        expect(screen.getByRole("button", { name: "Copiar texto preparado" })).toBeDisabled();
-        for (const name of [
-          "Descargar como TXT (.txt)",
-          "Descargar documento preparado (.docx)",
-          "Descargar como PDF (.pdf)",
-        ]) {
-          expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
-        }
-        expect(view.container.textContent).not.toContain("612345678");
-      } else {
-        expect(
-          screen.getByRole("region", { name: "Vista previa de salida Safe" })
-        ).toHaveTextContent("612345678");
+      expect(screen.getByRole("region", { name: "Bloqueado" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Vista previa de salida Safe" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name:
+            jobForSession === bridgeJob
+              ? "Copiar texto preparado"
+              : "Descargar documento preparado (.docx)",
+        })
+      ).toBeDisabled();
+      for (const name of [
+        "Descargar como TXT (.txt)",
+        "Descargar documento preparado (.docx)",
+        "Descargar como PDF (.pdf)",
+      ]) {
+        const action = screen.queryByRole("button", { name });
+        if (action) expect(action).toBeDisabled();
       }
+      expect(view.container.textContent).not.toContain("612345678");
     }
   );
 });

@@ -5,7 +5,7 @@
  * existing readiness booleans remain derived mirrors, never proof alone.
  * No new treatments or output channels are enabled here. */
 import type { Job, OutputAvailability } from "../domain/job";
-import { canFinalize, type ReviewSession } from "../review/review-domain";
+import { canFinalize, jobSourceText, type ReviewSession } from "../review/review-domain";
 import type { StructuredConfiguration } from "../structured/configuration";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
 import {
@@ -22,6 +22,7 @@ import {
 } from "./residual-risk.d026";
 export type AuthorizationCandidate =
   | { readonly kind: "text"; readonly review: ReviewSession | null }
+  | { readonly kind: "document"; readonly review: ReviewSession | null }
   | {
       readonly kind: "structured";
       readonly configuration: StructuredConfiguration;
@@ -55,7 +56,8 @@ export type OutputAuthorization = {
   readonly candidateAssessment: ClinicalCandidateAssessment | null;
 };
 function sameCandidate(a: AuthorizationCandidate, b: AuthorizationCandidate): boolean {
-  if (a.kind === "text" && b.kind === "text") return a.review === b.review;
+  if (a.kind !== "structured" && b.kind !== "structured")
+    return a.kind === b.kind && a.review === b.review;
   return (
     a.kind === "structured" &&
     b.kind === "structured" &&
@@ -66,16 +68,12 @@ function sameCandidate(a: AuthorizationCandidate, b: AuthorizationCandidate): bo
 }
 function belongsToJob(job: Job, candidate: AuthorizationCandidate): boolean {
   if (job.kind !== candidate.kind) return false;
-  if (candidate.kind === "text")
-    return (
-      job.source.type === "pasted-text" &&
-      candidate.review !== null &&
-      candidate.review.originalText === job.source.text
-    );
+  if (candidate.kind !== "structured")
+    return candidate.review !== null && candidate.review.originalText === jobSourceText(job);
   return candidate.plan.jobSeed === job.id && candidate.plan.policyId === job.policyId;
 }
 function reviewComplete(candidate: AuthorizationCandidate): boolean {
-  return candidate.kind === "text"
+  return candidate.kind !== "structured"
     ? candidate.review !== null && canFinalize(candidate.review)
     : candidate.preparation.status === "ready" &&
         (!candidate.plan.columns.some(
@@ -91,7 +89,7 @@ function reviewComplete(candidate: AuthorizationCandidate): boolean {
 }
 function hasCanonicalPreparation(candidate: AuthorizationCandidate): boolean {
   return (
-    candidate.kind === "text" ||
+    candidate.kind !== "structured" ||
     candidate.preparation.status !== "ready" ||
     isCanonicalStructuredPreparation(candidate.configuration, candidate.plan, candidate.preparation)
   );
@@ -103,7 +101,7 @@ function assessBoundCandidate(
   residualRisk: ResidualRiskReport | null;
   candidateAssessment: ClinicalCandidateAssessment | null;
 } {
-  if (candidate.kind === "text")
+  if (candidate.kind !== "structured")
     return {
       residualRisk:
         candidate.review && canFinalize(candidate.review)
@@ -159,7 +157,9 @@ function bind(
   return Object.freeze(output);
 }
 export function bindSingleOutputAvailability(job: Job, review: ReviewSession): OutputAvailability {
-  const candidate = { kind: "text" as const, review };
+  if (job.kind !== "text" && job.kind !== "document")
+    return Object.freeze({ safeOutputReady: false, confidentialAuditReady: false });
+  const candidate = { kind: job.kind, review };
   return bind(job, candidate, belongsToJob(job, candidate));
 }
 export function bindStructuredOutputAvailability(
@@ -194,7 +194,8 @@ export function isConfidentialOutputAvailable(
   candidate: AuthorizationCandidate
 ): boolean {
   if (!job.outputs.confidentialAuditReady || !isOutputBindingCurrent(job, candidate)) return false;
-  if (candidate.kind === "text") return job.processing === "succeeded" && candidate.review !== null;
+  if (candidate.kind !== "structured")
+    return job.processing === "succeeded" && candidate.review !== null;
   return (
     reviewComplete(candidate) &&
     job.review?.complete === true &&
@@ -202,7 +203,7 @@ export function isConfidentialOutputAvailable(
   );
 }
 /** No permission is cached: every read uses the current inputs and exact
- * binding. Documents/lots remain outside E1 until F. */
+ * binding. Single documents share the narrative authority; batches are next. */
 export function deriveOutputAuthorization(
   job: Job,
   candidate: AuthorizationCandidate
@@ -216,7 +217,7 @@ export function deriveOutputAuthorization(
   if (!binding) blockers.push("unbound-output");
   else if (!isOutputBindingCurrent(job, candidate)) blockers.push("stale-output");
   if (
-    candidate.kind === "text"
+    candidate.kind !== "structured"
       ? job.processing !== "succeeded"
       : !(job.processing === "idle" || job.processing === "succeeded")
   )

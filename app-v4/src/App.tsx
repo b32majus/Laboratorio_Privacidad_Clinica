@@ -1216,26 +1216,48 @@ export function App() {
           <div className="sx-review-task">
             <ReviewWorkspace
               session={review}
-              clinicalExceptions={job?.kind === "text"}
-              policyId={job?.kind === "text" ? job.policyId : undefined}
-              onConfirmAgeBand={job?.kind === "text" ? session.confirmNarrativeAgeBand : undefined}
+              clinicalExceptions={job?.kind === "text" || job?.kind === "document"}
+              policyId={job?.kind === "text" || job?.kind === "document" ? job.policyId : undefined}
+              onConfirmAgeBand={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeAgeBand
+                  : undefined
+              }
               onConfirmFalsePositive={
-                job?.kind === "text" ? session.confirmTextFalsePositive : undefined
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmTextFalsePositive
+                  : undefined
               }
               onConfirmExactClinical={
-                job?.kind === "text" ? session.confirmNarrativeExactClinical : undefined
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeExactClinical
+                  : undefined
               }
               onConfirmLocationTreatment={
-                job?.kind === "text" ? session.confirmNarrativeLocationTreatment : undefined
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeLocationTreatment
+                  : undefined
               }
               onConfirmDirectDeletions={
-                job?.kind === "text" ? session.confirmTextDirectDeletions : undefined
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmTextDirectDeletions
+                  : undefined
               }
               onConfirmIdentity={
-                job?.kind === "text" ? session.confirmNarrativeIdentity : undefined
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeIdentity
+                  : undefined
               }
-              onUndoIdentity={job?.kind === "text" ? session.undoNarrativeIdentity : undefined}
-              onResetDecision={job?.kind === "text" ? session.resetTextDecision : undefined}
+              onUndoIdentity={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.undoNarrativeIdentity
+                  : undefined
+              }
+              onResetDecision={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.resetTextDecision
+                  : undefined
+              }
               onDecide={session.decide}
               onAddManual={session.addManual}
             />
