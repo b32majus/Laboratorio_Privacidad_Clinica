@@ -1,3 +1,4 @@
+import type { ClinicalPreservationControls } from "./ClinicalPreservationPanel.d026";
 import { ageBandActionAllowed } from "./age-band.d026";
 /**
  * Structured comparative Configure workspace (issue #85; Work Order T20 #24;
@@ -158,6 +159,7 @@ const WORKSPACE_INTRO =
 export type StructuredConfigureWorkspaceProps = {
   /** D-026 advisory exception-first presentation; false preserves the prior surface. */
   readonly clinicalExceptions?: boolean;
+  readonly clinicalPreservation?: ClinicalPreservationControls;
   readonly policyId?: PrivacyPolicyId;
   readonly onExceptionTreatment?: (index: number, treatment: ExceptionTreatment) => void;
   /**
@@ -278,6 +280,7 @@ export function StructuredConfigureWorkspace(
     exportReadiness = null,
     outputOptions = null,
     clinicalExceptions = false,
+    clinicalPreservation,
     policyId,
     onExceptionTreatment,
   } = props;
@@ -351,6 +354,7 @@ export function StructuredConfigureWorkspace(
             configuration={configuration}
             policyId={policyId}
             onTreatment={onExceptionTreatment}
+            clinicalPreservation={clinicalPreservation}
             configurationSummary={
               <ConfigurationSummary
                 configuration={configuration}

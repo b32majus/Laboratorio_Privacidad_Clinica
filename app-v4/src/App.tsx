@@ -1134,6 +1134,16 @@ export function App() {
               onOverrideClass={session.overrideStructuredColumn}
               onOverrideAction={session.overrideStructuredColumnAction}
               onExceptionTreatment={session.chooseStructuredExceptionTreatment}
+              clinicalPreservation={
+                session.structured && session.structured.jobId === job.id
+                  ? {
+                      scope: session.structured,
+                      decision: session.clinicalPreservation,
+                      onConfirm: session.confirmClinicalPreservation,
+                      onInvalidate: session.invalidateClinicalPreservation,
+                    }
+                  : undefined
+              }
               onApplyBulkActions={session.applyStructuredBulkActions}
               onApplyBulkClasses={session.applyStructuredGroupClasses}
               onUndoBulkClasses={session.undoStructuredGroupClasses}

@@ -100,7 +100,13 @@ export function deriveClinicalPreservationCandidates(
     maxCells: Math.min(maxCells, 1_000_000),
     recognizeDecimalComma: true,
   });
-  const malformed = config.grid.rows.some((row) => row.length > config.grid.headers.length);
+  const malformed =
+    config.grid.rows.some((row) => row.length > config.grid.headers.length) ||
+    config.columns.length !== config.grid.headers.length ||
+    config.columns.some(
+      (column, index) =>
+        column.columnIndex !== index || column.header !== config.grid.headers[index]
+    );
   const coverage = malformed
     ? Object.freeze({ ...inventory.coverage, complete: false })
     : inventory.coverage;

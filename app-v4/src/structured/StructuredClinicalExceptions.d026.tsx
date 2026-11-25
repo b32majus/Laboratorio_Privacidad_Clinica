@@ -1,3 +1,7 @@
+import {
+  ClinicalPreservationPanel,
+  type ClinicalPreservationControls,
+} from "./ClinicalPreservationPanel.d026";
 import { useMemo, useState, type ReactElement } from "react";
 
 import {
@@ -72,6 +76,7 @@ type Props = {
   readonly identityPanel?: ReactElement;
   readonly configurationSummary?: ReactElement;
   readonly advancedPanel?: ReactElement;
+  readonly clinicalPreservation?: ClinicalPreservationControls;
 };
 
 export function StructuredClinicalExceptions({
@@ -81,6 +86,7 @@ export function StructuredClinicalExceptions({
   identityPanel,
   configurationSummary,
   advancedPanel,
+  clinicalPreservation,
 }: Props): ReactElement {
   const inventory = useMemo(() => deriveExceptionInventory(configuration), [configuration]);
   const treatments = useMemo(
@@ -129,10 +135,12 @@ export function StructuredClinicalExceptions({
   const visibleMatches = matches.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE);
 
   const add = (index: number): void => {
+    if (clinicalPreservation) clinicalPreservation.onInvalidate(clinicalPreservation.scope);
     setManual((current) => new Set(current).add(index));
     setAcknowledged(false);
   };
   const undo = (index: number): void => {
+    if (clinicalPreservation) clinicalPreservation.onInvalidate(clinicalPreservation.scope);
     setManual((current) => {
       const next = new Set(current);
       next.delete(index);
@@ -405,6 +413,9 @@ export function StructuredClinicalExceptions({
               privacidad.
             </p>
           </section>
+          {clinicalPreservation && (
+            <ClinicalPreservationPanel controls={clinicalPreservation} excluded={manual} />
+          )}
           {advancedPanel}
         </div>
         <aside className="sx-d026-aside" aria-label="Vista previa y comprobación">

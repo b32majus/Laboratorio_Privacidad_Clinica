@@ -1,4 +1,10 @@
 import {
+  confirmClinicalPreservationDecision,
+  currentClinicalPreservationDecision,
+  type ClinicalPreservationScope,
+  type ClinicalPreservationDecision,
+} from "./structured/clinical-preservation-decision.d026";
+import {
   confirmTextIdentityGroup,
   undoTextIdentityGroup,
   assertTextIdentityDecisionAllowed,
@@ -536,12 +542,57 @@ export function useJobSession() {
    * alongside the job — never React-local UI state. It is keyed by job id so
    * a stale configuration can never leak onto a different job.
    */
-  const [structured, setStructured] = useState<{
-    readonly jobId: string;
-    readonly configuration: StructuredConfiguration;
-    readonly plan: StructuredTransformPlan;
-    readonly preparation: StructuredOutputPreparation;
-  } | null>(null);
+  const [structured, setStructured] = useState<ClinicalPreservationScope | null>(null);
+  // The pending preservation decision is job-domain state, not a class override.
+  // Every new preparation revokes it synchronously, even before the next render.
+  const [clinicalPreservation, setClinicalPreservation] =
+    useState<ClinicalPreservationDecision | null>(null);
+  const clinicalScopeRef = useRef<ClinicalPreservationScope | null>(null);
+  const clinicalDecisionRef = useRef<ClinicalPreservationDecision | null>(null);
+  const replaceStructured = useCallback((next: ClinicalPreservationScope | null) => {
+    clinicalScopeRef.current = next;
+    clinicalDecisionRef.current = null;
+    setClinicalPreservation(null);
+    setStructured(next);
+  }, []);
+  const confirmClinicalPreservation = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      indices: readonly number[],
+      excluded: readonly number[]
+    ): boolean => {
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        job.currentStep !== "configure" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId ||
+        clinicalDecisionRef.current !== null
+      )
+        return false;
+      const decision = confirmClinicalPreservationDecision(
+        clinicalScopeRef.current,
+        expected,
+        indices,
+        excluded
+      );
+      if (!decision) return false;
+      clinicalDecisionRef.current = decision;
+      setClinicalPreservation(decision);
+      return true;
+    },
+    []
+  );
+  const invalidateClinicalPreservation = useCallback(
+    (expected: ClinicalPreservationScope) => {
+      if (clinicalScopeRef.current !== expected) return;
+      // Rotate only the intent scope, not the already-derived plan/preparation.
+      // A stale callback cannot re-confirm an excluded or undone selection.
+      replaceStructured(Object.freeze({ ...expected }));
+    },
+    [replaceStructured]
+  );
   const structuredRef = useRef(structured);
   structuredRef.current = structured;
 
@@ -599,19 +650,22 @@ export function useJobSession() {
    * caller keeps its current behaviour; an unknown id is refused by the domain
    * `setPolicy` before anything is written.
    */
-  const create = useCallback((input: JobInput, policyId: PrivacyPolicyId = "standard") => {
-    setStructured(null);
-    setStructuredOptions(null);
-    setFreeText(null);
-    setState({ job: setPolicy(createJob(input), policyId), review: null, batch: null });
-  }, []);
+  const create = useCallback(
+    (input: JobInput, policyId: PrivacyPolicyId = "standard") => {
+      replaceStructured(null);
+      setStructuredOptions(null);
+      setFreeText(null);
+      setState({ job: setPolicy(createJob(input), policyId), review: null, batch: null });
+    },
+    [replaceStructured]
+  );
 
   const clear = useCallback(() => {
-    setStructured(null);
+    replaceStructured(null);
     setStructuredOptions(null);
     setFreeText(null);
     setState(EMPTY_STATE);
-  }, []);
+  }, [replaceStructured]);
 
   const navigate = useCallback((step: FlowStep) => {
     setState((current) =>
@@ -654,7 +708,7 @@ export function useJobSession() {
         freeText: freeTextState,
         ...(outputOptions === undefined ? {} : { outputOptions }),
       });
-      setStructured({ jobId: job.id, configuration, plan, preparation });
+      replaceStructured(Object.freeze({ jobId: job.id, configuration, plan, preparation }));
       setState((current) =>
         current.job?.id === jobId &&
         current.job.policyId === policyId &&
@@ -667,7 +721,7 @@ export function useJobSession() {
           : current
       );
     },
-    []
+    [replaceStructured]
   );
 
   /**
@@ -746,17 +800,19 @@ export function useJobSession() {
         const preparation = prepareStructuredOutput(structuredState.configuration, plan, {
           ...(heldOptions === undefined ? {} : { outputOptions: heldOptions }),
         });
-        setStructured({
-          jobId: next.id,
-          configuration: structuredState.configuration,
-          plan,
-          preparation,
-        });
+        replaceStructured(
+          Object.freeze({
+            jobId: next.id,
+            configuration: structuredState.configuration,
+            plan,
+            preparation,
+          })
+        );
         job = withDerivedStructuredState(next, structuredState.configuration, plan, preparation);
       }
       setState({ job, review: null, batch: null });
     },
-    [optionsForJob]
+    [optionsForJob, replaceStructured]
   );
 
   /**
@@ -1920,6 +1976,9 @@ export function useJobSession() {
     batchSessions: state.batch ? state.batch.sessions : null,
     batchActiveIndex: state.batch ? state.batch.activeIndex : null,
     structured,
+    clinicalPreservation: currentClinicalPreservationDecision(structured, clinicalPreservation),
+    confirmClinicalPreservation,
+    invalidateClinicalPreservation,
     /**
      * Job-scoped structured output options (REC-04 WU-B, D-022), or `null`
      * while no structured job holds them. Domain state — never label-only —
