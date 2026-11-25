@@ -229,6 +229,7 @@ export type StructuredConfigureWorkspaceProps = {
   readonly exportReadiness?: {
     readonly ready: boolean;
     readonly reasons: readonly string[];
+    readonly pendingColumns?: number;
   } | null;
   /**
    * Job-scoped structured output options (REC-04 WU-B, D-022): the bounded
@@ -576,7 +577,11 @@ function ConfigurationView(props: {
   onOverrideAction?: (columnIndex: number, action: StructuredAction) => void;
   onSelectPatientId: (header: string | null) => void;
   onSetDateRole?: (columnIndex: number, role: StructuredDateRole) => void;
-  exportReadiness: { readonly ready: boolean; readonly reasons: readonly string[] } | null;
+  exportReadiness: {
+    readonly ready: boolean;
+    readonly reasons: readonly string[];
+    readonly pendingColumns?: number;
+  } | null;
   outputOptions: StructuredConfigureWorkspaceProps["outputOptions"];
   hideSummaryAndIdentity?: boolean;
 }): ReactElement {
@@ -703,10 +708,14 @@ function ConfigurationView(props: {
  */
 function ConfigurationSummary(props: {
   configuration: StructuredConfiguration;
-  exportReadiness: { readonly ready: boolean; readonly reasons: readonly string[] } | null;
+  exportReadiness: {
+    readonly ready: boolean;
+    readonly reasons: readonly string[];
+    readonly pendingColumns?: number;
+  } | null;
 }): ReactElement {
   const { configuration, exportReadiness } = props;
-  const pending = configuration.columnsRequiringReview.length;
+  const pending = exportReadiness?.pendingColumns ?? configuration.columnsRequiringReview.length;
   const ready = exportReadiness === null ? configuration.exportReady : exportReadiness.ready;
   const reasons = exportReadiness === null ? [] : exportReadiness.reasons;
   return (
@@ -747,6 +756,7 @@ function ConfigurationSummary(props: {
           ))}
         </ul>
       ) : (
+        !ready &&
         pending > 0 && (
           <p
             role="alert"

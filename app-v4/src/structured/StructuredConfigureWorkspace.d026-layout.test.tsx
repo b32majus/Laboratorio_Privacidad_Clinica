@@ -54,6 +54,29 @@ describe("D026 B2.1 visual fidelity contract", () => {
     ).toBeInTheDocument();
     expect(screen.queryByText("NOTA_FICTICIA")).not.toBeInTheDocument();
   });
+  it("does not show stale unknown-column warnings after canonical clinical preparation", () => {
+    const configuration = createStructuredConfiguration({
+      headers: ["DLQI", "Edad"],
+      rows: [[12, 45]],
+    });
+    expect(configuration.columnsRequiringReview.length).toBeGreaterThan(0);
+    render(
+      <StructuredConfigureWorkspace
+        clinicalExceptions
+        configuration={configuration}
+        onSelectSheet={() => {}}
+        onSelectPatientId={() => {}}
+        onOverrideClass={() => {}}
+        exportReadiness={{ ready: true, reasons: [], pendingColumns: 0 }}
+      />
+    );
+    const summary = screen.getByRole("region", {
+      name: "Resumen de la configuración estructurada",
+    });
+    expect(summary).toHaveTextContent(/Columnas que requieren revisión:\s*0/);
+    expect(summary).toHaveTextContent(/Exportación estructurada preparada:\s*Sí/);
+    expect(within(summary).queryByRole("alert")).toBeNull();
+  });
   it("uses comparable rows with separated field information and treatment, preserves the manual path", () => {
     const { container } = setup();
     const row = container.querySelector(".sx-d026-signal-row")!;

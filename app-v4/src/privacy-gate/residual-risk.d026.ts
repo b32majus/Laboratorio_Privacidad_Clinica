@@ -57,6 +57,51 @@ function wholeOccurrence(text: string, value: string): boolean {
     text
   );
 }
+/** Exact normalized whole-occurrence index. Only boundary starts are
+ * considered, with Unicode letters/numbers defining the same boundaries as
+ * wholeOccurrence. Work is charged per examined code point and trie edge,
+ * never as the Cartesian product of identifiers and cells. No retained cache.
+ */
+type OriginalTrie = { end: boolean; next: Map<string, OriginalTrie> };
+function originalMatcher(values: ReadonlySet<string>) {
+  const root: OriginalTrie = { end: false, next: new Map() };
+  let work = 0,
+    nodes = 1;
+  const charge = () => ++work <= MAX_COMPARISON;
+  const word = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}]/u.test(c);
+  for (const value of values) {
+    if (value.length < 4) continue;
+    let node = root;
+    for (const ch of value) {
+      if (!charge()) return null;
+      let child = node.next.get(ch);
+      if (!child) {
+        if (++nodes > 250_000) return null;
+        child = { end: false, next: new Map() };
+        node.next.set(ch, child);
+      }
+      node = child;
+    }
+    node.end = true;
+  }
+  return (value: string): boolean | null => {
+    if (values.has(value)) return true;
+    const points = Array.from(value);
+    for (let i = 0; i < points.length; i++) {
+      if (!charge()) return null;
+      if (i > 0 && word(points[i - 1])) continue;
+      let node = root;
+      for (let j = i; j < points.length; j++) {
+        if (!charge()) return null;
+        const child = node.next.get(points[j]);
+        if (!child) break;
+        node = child;
+        if (node.end && !word(points[j + 1])) return true;
+      }
+    }
+    return false;
+  };
+}
 // Narrow, high-signal shapes only: not a second NER engine, not a claim of
 // exhaustive detection. Reuse V4 scalar detectors for bounded text tokens.
 function hasDirectSignal(s: string): boolean {
@@ -281,8 +326,12 @@ export function assessStructuredResidualRisk(
         );
     }
   }
-  const embeddedOriginals = [...originalValues].filter((v) => v.length >= 4);
-  let comparisonBudget = 0;
+  const matchesOriginal = originalMatcher(originalValues);
+  if (!matchesOriginal) {
+    add("coverage-incomplete", "blocker");
+    return report("cells", total, 0, false, findings);
+  }
+
   let inspected = 0;
   for (const row of [artifact.headers, ...artifact.rows])
     for (const value of row) {
@@ -302,17 +351,12 @@ export function assessStructuredResidualRisk(
         return report("cells", total, inspected - 1, false, findings);
       }
       const normalized = normal(raw);
-      // Match embedded known originals too, within an explicit comparison budget.
-      comparisonBudget += normalized.length * embeddedOriginals.length;
-      if (comparisonBudget > MAX_COMPARISON) {
+      const matched = matchesOriginal(normalized);
+      if (matched === null) {
         add("coverage-incomplete", "blocker");
         return report("cells", total, inspected - 1, false, findings);
       }
-      if (
-        originalValues.has(normalized) ||
-        embeddedOriginals.some((v) => wholeOccurrence(normalized, v))
-      )
-        add("direct-original-retained", "blocker");
+      if (matched) add("direct-original-retained", "blocker");
       if (hasDirectSignal(raw)) add("direct-signal", "blocker");
       if (typeof value === "string" && (/^[\s\uFEFF]*[=+@-]/u.test(raw) || /^[\t\r\n]/.test(raw)))
         add("formula-like-cell", "blocker");
