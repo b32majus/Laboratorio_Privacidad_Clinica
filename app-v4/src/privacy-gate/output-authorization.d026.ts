@@ -1,0 +1,129 @@
+/** D026 E1a: bind existing readiness to the exact in-memory inputs. This is
+ * not an anonymity assessment, a user confirmation, or a new review engine.
+ * Only the state bridge creates bindings. The non-enumerable symbol keeps
+ * reference-only evidence outside the serializable Job/output shape; the
+ * existing readiness booleans remain derived mirrors, never proof alone.
+ * No new treatments or output channels are enabled here. */
+import type { Job, OutputAvailability } from "../domain/job";
+import { canFinalize, type ReviewSession } from "../review/review-domain";
+import type { StructuredConfiguration } from "../structured/configuration";
+import type { StructuredTransformPlan } from "../structured/transform-plan";
+import type { StructuredOutputPreparation } from "../structured/transformed-dataset";
+export type AuthorizationCandidate =
+  | { readonly kind: "text"; readonly review: ReviewSession | null }
+  | {
+      readonly kind: "structured";
+      readonly configuration: StructuredConfiguration;
+      readonly plan: StructuredTransformPlan;
+      readonly preparation: StructuredOutputPreparation;
+    };
+type Binding = {
+  readonly jobId: string;
+  readonly policyId: Job["policyId"];
+  readonly source: Job["source"];
+  readonly candidate: AuthorizationCandidate;
+};
+const BINDING: unique symbol = Symbol("d026-output-binding");
+type BoundAvailability = OutputAvailability & { readonly [BINDING]?: Binding };
+export type OutputBlocker =
+  | "review-incomplete"
+  | "unbound-output"
+  | "stale-output"
+  | "readiness-mismatch"
+  | "processing-incomplete"
+  | "unsupported-kind";
+export type OutputAuthorization = {
+  readonly reviewComplete: boolean;
+  readonly authorized: boolean;
+  readonly blockers: readonly OutputBlocker[];
+};
+function sameCandidate(a: AuthorizationCandidate, b: AuthorizationCandidate): boolean {
+  if (a.kind === "text" && b.kind === "text") return a.review === b.review;
+  return (
+    a.kind === "structured" &&
+    b.kind === "structured" &&
+    a.configuration === b.configuration &&
+    a.plan === b.plan &&
+    a.preparation === b.preparation
+  );
+}
+function belongsToJob(job: Job, candidate: AuthorizationCandidate): boolean {
+  if (job.kind !== candidate.kind) return false;
+  if (candidate.kind === "text")
+    return (
+      job.source.type === "pasted-text" &&
+      candidate.review !== null &&
+      candidate.review.originalText === job.source.text
+    );
+  return candidate.plan.jobSeed === job.id && candidate.plan.policyId === job.policyId;
+}
+function reviewComplete(candidate: AuthorizationCandidate): boolean {
+  return candidate.kind === "text"
+    ? candidate.review !== null && canFinalize(candidate.review)
+    : candidate.preparation.status === "ready";
+}
+function bind(
+  job: Job,
+  candidate: AuthorizationCandidate,
+  confidentialAuditReady: boolean
+): OutputAvailability {
+  const available = belongsToJob(job, candidate) && reviewComplete(candidate);
+  const output: BoundAvailability = { safeOutputReady: available, confidentialAuditReady };
+  if (belongsToJob(job, candidate))
+    Object.defineProperty(output, BINDING, {
+      value: Object.freeze({
+        jobId: job.id,
+        policyId: job.policyId,
+        source: job.source,
+        candidate: Object.freeze({ ...candidate }),
+      }),
+      enumerable: false,
+      writable: false,
+      configurable: false,
+    });
+  return Object.freeze(output);
+}
+export function bindSingleOutputAvailability(job: Job, review: ReviewSession): OutputAvailability {
+  const candidate = { kind: "text" as const, review };
+  return bind(job, candidate, belongsToJob(job, candidate));
+}
+export function bindStructuredOutputAvailability(
+  job: Job,
+  candidate: Extract<AuthorizationCandidate, { kind: "structured" }>
+): OutputAvailability {
+  return bind(job, candidate, belongsToJob(job, candidate) && reviewComplete(candidate));
+}
+/** No permission is cached: every read uses the current inputs and exact
+ * binding. Documents/lots remain outside E1 until F. */
+export function deriveOutputAuthorization(
+  job: Job,
+  candidate: AuthorizationCandidate
+): OutputAuthorization {
+  const complete = reviewComplete(candidate),
+    blockers: OutputBlocker[] = [];
+  if (job.kind !== candidate.kind) blockers.push("unsupported-kind");
+  if (!complete) blockers.push("review-incomplete");
+  if (job.review.complete !== complete || job.outputs.safeOutputReady !== complete)
+    blockers.push("readiness-mismatch");
+  const binding = (job.outputs as BoundAvailability)[BINDING];
+  if (!binding) blockers.push("unbound-output");
+  else if (
+    binding.jobId !== job.id ||
+    binding.policyId !== job.policyId ||
+    binding.source !== job.source ||
+    !sameCandidate(binding.candidate, candidate) ||
+    !belongsToJob(job, candidate)
+  )
+    blockers.push("stale-output");
+  if (
+    candidate.kind === "text"
+      ? job.processing !== "succeeded"
+      : ["running", "failed", "unknown"].includes(job.processing)
+  )
+    blockers.push("processing-incomplete");
+  return Object.freeze({
+    reviewComplete: complete,
+    authorized: blockers.length === 0,
+    blockers: Object.freeze(blockers),
+  });
+}
