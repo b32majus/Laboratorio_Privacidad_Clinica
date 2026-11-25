@@ -161,7 +161,7 @@ export function TextExceptionTreatment({
           Tratamiento permitido: eliminar identificadores directos confirmados.
         </p>
       )}
-      <ul aria-label="Hallazgos de la categoría" className="mt-2">
+      <ul aria-label="Fragmentos de la categoría" className="mt-2">
         {group.detections.map((d) => {
           const status = decisionStatusOf(session, d.id);
           return (

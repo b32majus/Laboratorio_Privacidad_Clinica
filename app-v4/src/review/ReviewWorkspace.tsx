@@ -752,6 +752,46 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       ? ["document", "findings", "inspector"]
       : ["document", "inspector", "findings"];
 
+  const category = selected
+    ? textExceptionCategory(selected)
+    : (textExceptionGroups(session)[0]?.category ?? null);
+  const categoryProps = {
+    session,
+    category,
+    selectedId,
+    onSelect: (id: string) => {
+      if (selectDetection(id)) {
+        setMobileView("findings");
+      } else revealWithFocus("document", "inspector");
+    },
+  };
+  const groupBlocked = Boolean(
+    replacementDraft ||
+    noteDraft ||
+    currentManual ||
+    keepOriginalPending ||
+    decisionReceipt ||
+    groupReceipt
+  );
+
+  const secondaryTreatment = layout !== "single" && clinical && props.onConfirmDirectDeletions && (
+    <div className="min-w-0">
+      <TextExceptionTreatment
+        {...categoryProps}
+        blocked={groupBlocked}
+        onConfirm={(expected, ids) => {
+          if (groupBlocked || currentContextRef.current.session !== expected || disposedRef.current)
+            return;
+          try {
+            props.onConfirmDirectDeletions?.(expected, ids);
+            setGroupReceipt({ session: expected, ids });
+          } catch {
+            setError("No se pudo confirmar la selección. Revisa los hallazgos actuales.");
+          }
+        }}
+      />
+    </div>
+  );
   const paneElements: Record<ReviewPane, ReactElement> = {
     document: (
       <DocumentPane
@@ -774,6 +814,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     findings: (
       <FilterProgressPane
         key="findings"
+        secondaryTreatment={secondaryTreatment}
         detectionListRef={detectionListRef}
         session={session}
         filters={filters}
@@ -1078,27 +1119,6 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     ),
   };
 
-  const category = selected
-    ? textExceptionCategory(selected)
-    : (textExceptionGroups(session)[0]?.category ?? null);
-  const categoryProps = {
-    session,
-    category,
-    selectedId,
-    onSelect: (id: string) => {
-      if (selectDetection(id)) {
-        setMobileView("findings");
-      } else revealWithFocus("document", "inspector");
-    },
-  };
-  const groupBlocked = Boolean(
-    replacementDraft ||
-    noteDraft ||
-    currentManual ||
-    keepOriginalPending ||
-    decisionReceipt ||
-    groupReceipt
-  );
   // Factual pending status: inside the single V3 review region (two-column
   // composition) and above the accepted batch/cells grid, which is unchanged.
   const pendingStatus = (
@@ -1256,31 +1276,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
             </div>
           </>
         ) : (
-          <>
-            {paneOrder.map((pane) => paneElements[pane])}
-            {clinical && props.onConfirmDirectDeletions && (
-              <div className="min-w-0" style={{ gridColumn: "1 / -1" }}>
-                <TextExceptionTreatment
-                  {...categoryProps}
-                  blocked={groupBlocked}
-                  onConfirm={(expected, ids) => {
-                    if (
-                      groupBlocked ||
-                      currentContextRef.current.session !== expected ||
-                      disposedRef.current
-                    )
-                      return;
-                    try {
-                      props.onConfirmDirectDeletions?.(expected, ids);
-                      setGroupReceipt({ session: expected, ids });
-                    } catch {
-                      setError("No se pudo confirmar la selección. Revisa los hallazgos actuales.");
-                    }
-                  }}
-                />
-              </div>
-            )}
-          </>
+          <>{paneOrder.map((pane) => paneElements[pane])}</>
         )}
       </div>
     </section>
@@ -1407,6 +1403,7 @@ function boundaryOffset(node: Node, offset: number, source: HTMLDivElement): num
 }
 
 function FilterProgressPane(props: {
+  secondaryTreatment?: React.ReactNode;
   detectionListRef: Ref<HTMLElement>;
   session: ReviewSession;
   filters: WorkspaceFilters;
@@ -1594,6 +1591,7 @@ function FilterProgressPane(props: {
           </button>
         )}
       </section>
+      {props.secondaryTreatment}
     </div>
   );
 }

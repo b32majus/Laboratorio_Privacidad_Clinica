@@ -54,6 +54,9 @@ async function selectColumn(page: Page, header: string): Promise<void> {
 /** Fully configure the composed job: patient ID, date roles, free-text action. */
 async function configureComposedJob(page: Page): Promise<void> {
   await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+  const advanced = page.getByText("Revisión avanzada", { exact: true });
+  if (!(await page.getByRole("table", { name: "Lista de clasificación de columnas" }).isVisible()))
+    await advanced.click();
   await selectColumn(page, "Fecha_Visita");
   await page.getByLabel("Rol de fecha para Fecha_Visita").selectOption("visit");
   await selectColumn(page, "Fecha_Nacimiento");

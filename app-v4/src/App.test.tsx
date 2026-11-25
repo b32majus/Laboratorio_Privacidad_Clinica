@@ -1363,14 +1363,18 @@ describe("App document batch (T17 #21 WU-C2)", () => {
   }
 
   /** Complete the ACTIVE document's mandatory decisions via restored. */
-  function completeActiveDocument() {
+  function completeActiveDocument(restore = true) {
     fireEvent.click(screen.getByRole("button", { name: "Pendientes" }));
     for (;;) {
       const lists = screen.queryAllByRole("list", { name: "Hallazgos" });
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: /^Conservar original$/ }));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: restore ? /^Conservar original$/ : /^Aceptar detección$/,
+        })
+      );
       const confirm = screen.queryByRole("button", { name: "Sí, conservar original" });
       if (confirm) fireEvent.click(confirm);
     }
@@ -1658,15 +1662,15 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     ]);
     await waitForReviewWorkspace();
 
-    // Complete BOTH documents → batch review complete, zero error items.
-    completeActiveDocument();
+    // Accept transformations in BOTH documents; review completion alone does not authorize Safe.
+    completeActiveDocument(false);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Todos (2)" })).toBeInTheDocument()
     );
     fireEvent.click(screen.getByRole("button", { name: "Todos (2)" }));
     expect(documentSelector()).toHaveTextContent(/doc-a\.txt — Completado/);
     fireEvent.click(within(documentSelector()).getByRole("button", { name: /doc-b\.txt/ }));
-    completeActiveDocument();
+    completeActiveDocument(false);
     await waitFor(() => expect(documentSelector()).toHaveTextContent(/doc-b\.txt — Completado/));
 
     // Privacy Gate: review is complete and the exact current batch-session
