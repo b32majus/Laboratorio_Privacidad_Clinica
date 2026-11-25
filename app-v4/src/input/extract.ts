@@ -34,23 +34,13 @@ export const PDF_NO_TEXT_LAYER_MESSAGE =
   "The PDF contains no extractable text; it is likely a scan or has no text layer.";
 
 /**
- * Operator families that PAINT an image onto a page (RC-B 01, F-001): regular
- * and repeated image XObjects, inline images (single and grouped), image masks
- * (single, repeated and grouped), solid-color image masks and JPEG XObjects.
- *
- * A page carrying any of them holds visual content the text layer cannot
- * describe, so extractable text is not evidence of complete coverage. The
- * policy is deliberately conservative: letterhead logos, stamps and decorative
- * images are refused exactly like a scanned signature page, because the
- * adapter cannot tell them apart without inspecting the pixels, and a false
- * "complete" result would hide clinical content.
- *
- * Deliberate non-goal (documented, not inferred): vector path painting,
- * embedded font programs and form-XObject structure are NOT classified here.
- * The guarantee this enables is "no unverified image content", never universal
- * semantic integrity of the document.
+ * Non-text paint operations. The text layer cannot establish the meaning
+ * of images, vector drawings, charts, or annotation appearances. Reject
+ * these conservatively until a separately verified local visual workflow
+ * exists; even decorative artwork can trigger the refusal.
+ * This is not a guarantee of semantic completeness or visible-text order.
  */
-const IMAGE_PAINT_OPERATOR_NAMES: readonly string[] = [
+const NON_TEXT_PAINT_OPERATOR_NAMES: readonly string[] = [
   "paintImageXObject",
   "paintImageXObjectRepeat",
   "paintInlineImageXObject",
@@ -60,23 +50,33 @@ const IMAGE_PAINT_OPERATOR_NAMES: readonly string[] = [
   "paintImageMaskXObjectGroup",
   "paintSolidColorImageMask",
   "paintJpegXObject",
+  "stroke",
+  "closeStroke",
+  "fill",
+  "eoFill",
+  "fillStroke",
+  "eoFillStroke",
+  "closeFillStroke",
+  "closeEOFillStroke",
+  "shadingFill",
+  "beginAnnotation",
 ];
 
 /**
- * Whether one page's operator list paints an image, or cannot be verified.
+ * Whether one page paints non-text content, or cannot be verified.
  *
  * Returns `true` (unverifiable) when the operator vocabulary is absent, or
- * when none of {@link IMAGE_PAINT_OPERATOR_NAMES} resolves to a code in it:
- * an unknown vocabulary is indistinguishable from an image, and a doubt must
+ * when none of {@link NON_TEXT_PAINT_OPERATOR_NAMES} resolves to a code in it:
+ * an unknown vocabulary cannot establish coverage, and doubt must
  * never be read as coverage.
  */
-export function hasImagePaintOperator(
+export function hasNonTextPaintOperator(
   fnArray: readonly number[],
   ops: Readonly<Record<string, number>> | undefined
 ): boolean {
   if (!ops) return true;
   const codes = new Set<number>();
-  for (const name of IMAGE_PAINT_OPERATOR_NAMES) {
+  for (const name of NON_TEXT_PAINT_OPERATOR_NAMES) {
     const code = ops[name];
     if (typeof code === "number") codes.add(code);
   }
@@ -93,7 +93,7 @@ function partialCoverageMessage(pages: readonly number[]): string {
   return (
     `The PDF has extractable text, but ${list} ` +
     `${pages.length === 1 ? "contains" : "contain"} visual content that cannot be verified ` +
-    `(an image or image mask). Part of the document may hold clinical content ` +
+    `(images, drawings or annotations). Part of the document may hold clinical content ` +
     `outside the text layer. Use the original document with a complete text layer, ` +
     `or convert it to text locally before creating a job.`
   );
@@ -261,10 +261,9 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
  * evidence that the whole document is text. Each page is classified from its
  * text items and its operator list:
  *
- *  - a page with text and no image painting is covered;
- *  - a page with no text and no image painting is authentically empty (only
- *    accepted because the absence of painting operators was verified);
- *  - a page that paints an image or an image mask, WITH or WITHOUT text, holds
+ *  - a page with text and no detected non-text painting is provisionally covered;
+ *  - a page with no text and no detected non-text painting may be blank;
+ *  - a page with non-text painting, WITH or WITHOUT text, may hold
  *    content the text layer cannot describe → the document is refused with
  *    the typed `pdf-partial-text-coverage` failure naming those pages;
  *  - a page whose operator list cannot be read is unverifiable → refused the
@@ -333,9 +332,9 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
 
 /**
  * Whether this page may hold content outside the text layer. `true` means
- * unverifiable (painted image/mask, missing `getOperatorList`, failed or
+ * unverifiable (non-text painting, missing `getOperatorList`, failed or
  * malformed operator list); `false` means the page was verified to paint no
- * image at all.
+ * recognized non-text operation.
  */
 async function pagePaintsUnverifiableContent(
   page: PdfJsPage,
@@ -346,7 +345,7 @@ async function pagePaintsUnverifiableContent(
     const operatorList = await page.getOperatorList();
     const fnArray = operatorList?.fnArray;
     if (!Array.isArray(fnArray)) return true;
-    return hasImagePaintOperator(fnArray, ops);
+    return hasNonTextPaintOperator(fnArray, ops);
   } catch {
     return true;
   }

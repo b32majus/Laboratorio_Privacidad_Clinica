@@ -18,7 +18,7 @@ import {
   extractFromPastedText,
   extractPdf,
   extractTxt,
-  hasImagePaintOperator,
+  hasNonTextPaintOperator,
   oversizeFailureFor,
 } from "./extract";
 import type { SourceFormat } from "./extracted-source";
@@ -253,6 +253,27 @@ describe("extractPdf page coverage (RC-B 01, F-001)", () => {
     }
   });
 
+  it.each([false, true])(
+    "refuses visible vector content outside the text layer (same page: %s)",
+    async (samePage) => {
+      await seedRealPdfJs();
+      const { PDFDocument } = await import("pdf-lib");
+      const pdf = await PDFDocument.create();
+      const first = pdf.addPage();
+      first.drawText("Informe sintetico. Control estable.");
+      const drawn = samePage ? first : pdf.addPage();
+      drawn.drawRectangle({ x: 30, y: 60, width: 40, height: 12 });
+      drawn.drawLine({ start: { x: 30, y: 90 }, end: { x: 150, y: 110 }, thickness: 2 });
+      const bytes = new Uint8Array(await pdf.save());
+      const result = await extractPdf(new File([bytes], "sintetico-vector.pdf"));
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") {
+        expect(result.error.code).toBe("pdf-partial-text-coverage");
+        expect(result.error.pages).toEqual([samePage ? 1 : 2]);
+      }
+    }
+  );
+
   it("accepts an authentically empty page followed by a digital page", async () => {
     await seedRealPdfJs();
     const result = await extractPdf(fixtureFile("sample-blank-and-text.pdf"));
@@ -321,7 +342,7 @@ describe("extractPdf page coverage (RC-B 01, F-001)", () => {
       paintJpegXObject: 93,
     };
     // Text/state/path operators are not painting operators.
-    expect(hasImagePaintOperator([10, 11, 12, 44, 66, 67], OPS)).toBe(false);
+    expect(hasNonTextPaintOperator([10, 11, 12, 44, 66, 67], OPS)).toBe(false);
     for (const name of [
       "paintImageXObject",
       "paintImageXObjectRepeat",
@@ -333,10 +354,10 @@ describe("extractPdf page coverage (RC-B 01, F-001)", () => {
       "paintSolidColorImageMask",
       "paintJpegXObject",
     ]) {
-      expect(hasImagePaintOperator([10, OPS[name], 44], OPS)).toBe(true);
+      expect(hasNonTextPaintOperator([10, OPS[name], 44], OPS)).toBe(true);
     }
     // Without the operator vocabulary nothing can be verified.
-    expect(hasImagePaintOperator([44], undefined)).toBe(true);
+    expect(hasNonTextPaintOperator([44], undefined)).toBe(true);
   });
 });
 

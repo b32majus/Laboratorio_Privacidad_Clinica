@@ -44,7 +44,8 @@ const REPLACEMENT_CHAR_REFUSAL_EN =
 const INVALID_WORKSHEET_RANGE_EN =
   "The selected Excel sheet declares an invalid used range: its coordinates must be whole, non-negative and ordered inside the Excel limits of 1048576 rows × 16384 columns. The sheet is refused instead of being read partially. Re-export the sheet or correct its used range.";
 
-export function localizeDomainErrorMessage(message: string): string {  // ── Pasted text (input/extract) ────────────────────────────────────────
+export function localizeDomainErrorMessage(message: string): string {
+  // ── Pasted text (input/extract) ────────────────────────────────────────
   if (message === "Pasted text is empty; provide text before creating a job.") {
     return "El texto pegado está vacío; escribe o pega texto antes de crear el trabajo.";
   }
@@ -86,7 +87,7 @@ export function localizeDomainErrorMessage(message: string): string {  // ──
   // RC-B 01 (F-001): a partially covered PDF is refused, never a partial
   // success. The page numbers are structural facts and are preserved.
   match =
-    /^The PDF has extractable text, but (page(?:s)? [\d, ]+) (contains|contain) visual content that cannot be verified \(an image or image mask\)\. Part of the document may hold clinical content outside the text layer\. Use the original document with a complete text layer, or convert it to text locally before creating a job\.$/.exec(
+    /^The PDF has extractable text, but (page(?:s)? [\d, ]+) (contains|contain) visual content that cannot be verified \((?:an image or image mask|images, drawings or annotations)\)\. Part of the document may hold clinical content outside the text layer\. Use the original document with a complete text layer, or convert it to text locally before creating a job\.$/.exec(
       message
     );
   if (match) {
@@ -98,8 +99,7 @@ export function localizeDomainErrorMessage(message: string): string {  // ──
   // decoder never guessed an encoding, so the copy never claims one was found.
   if (message === UTF32_REFUSAL_EN) {
     return (
-      "El archivo está codificado en UTF-32, que esta versión no admite. " +
-      ENCODING_REFUSAL_ES
+      "El archivo está codificado en UTF-32, que esta versión no admite. " + ENCODING_REFUSAL_ES
     );
   }
   if (message === INVALID_ENCODING_REFUSAL_EN) {
