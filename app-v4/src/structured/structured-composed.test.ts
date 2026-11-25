@@ -1,9 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { FLOW_STEPS, type Job } from "../domain/job";
+import { FLOW_STEPS, createJob, type Job } from "../domain/job";
 import type { RegistryEngineInput } from "../engine/registry-engine";
 import type { EngineOutcome } from "../engine/types";
 import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "../output/confidential-audit-serializer";
+import {
+  bindStructuredOutputAvailability,
+  type AuthorizationCandidate,
+} from "../privacy-gate/output-authorization.d026";
 import { derivePrivacyGateView } from "../privacy-gate/privacyGateModel";
 import {
   applyDecision,
@@ -137,14 +141,21 @@ async function reviewedState(policyId: "standard" | "external-ai" = "standard") 
   };
 }
 
-function structuredJob(policyId: Job["policyId"], ready: boolean): Job {
-  return {
-    kind: "structured",
+function structuredJob(
+  policyId: Job["policyId"],
+  ready: boolean,
+  input: Omit<Extract<AuthorizationCandidate, { kind: "structured" }>, "kind">
+): Job {
+  const base = Object.freeze({
+    ...createJob({ type: "files", files: [{ name: "synthetic.csv", extension: "csv" }] }),
     id: JOB_SEED,
     policyId,
-    outputs: { safeOutputReady: ready, confidentialAuditReady: ready },
-    errors: [],
-  } as unknown as Job;
+    review: Object.freeze({ complete: ready }),
+  });
+  return Object.freeze({
+    ...base,
+    outputs: bindStructuredOutputAvailability(base, { kind: "structured", ...input }),
+  });
 }
 
 describe("WU-D — composed effective Action table (D-021, no seam gaps)", () => {
@@ -276,11 +287,16 @@ describe("WU-D — Gate and Export stay closed on unresolved state (falsificatio
     expect(preparation.output).toBeNull();
     expect(preparation.reasons.join(" ")).toMatch(/requires review/);
 
-    const view = derivePrivacyGateView(structuredJob("standard", false), null, null, {
-      configuration: unresolved,
-      plan,
-      preparation,
-    });
+    const view = derivePrivacyGateView(
+      structuredJob("standard", false, { configuration: unresolved, plan, preparation }),
+      null,
+      null,
+      {
+        configuration: unresolved,
+        plan,
+        preparation,
+      }
+    );
     expect(view.complete).toBe(false);
     expect(view.safeOutputReady).toBe(false);
     expect(view.structured?.ready).toBe(false);
@@ -325,11 +341,16 @@ describe("WU-D — Gate and Export stay closed on unresolved state (falsificatio
     expect(preparation.reasons.join(" ")).toMatch(/failed/i);
     expect(preparation.reasons.join("\n")).not.toContain("Paciente Carmen");
 
-    const view = derivePrivacyGateView(structuredJob("standard", false), null, null, {
-      configuration: config,
-      plan,
-      preparation,
-    });
+    const view = derivePrivacyGateView(
+      structuredJob("standard", false, { configuration: config, plan, preparation }),
+      null,
+      null,
+      {
+        configuration: config,
+        plan,
+        preparation,
+      }
+    );
     expect(view.complete).toBe(false);
     expect(view.structured?.ready).toBe(false);
   });
@@ -340,11 +361,16 @@ describe("WU-D — Gate and Export stay closed on unresolved state (falsificatio
     const preparation = prepareStructuredOutput(config, plan, { freeText: state });
     expect(preparation.status).toBe("ready");
     if (preparation.status !== "ready") return;
-    const view = derivePrivacyGateView(structuredJob("standard", true), null, null, {
-      configuration: config,
-      plan,
-      preparation,
-    });
+    const view = derivePrivacyGateView(
+      structuredJob("standard", true, { configuration: config, plan, preparation }),
+      null,
+      null,
+      {
+        configuration: config,
+        plan,
+        preparation,
+      }
+    );
     expect(view.complete).toBe(true);
     expect(view.pendingCount).toBe(0);
     expect(view.safeOutputReady).toBe(true);
