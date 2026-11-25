@@ -1178,6 +1178,11 @@ export function App() {
           <div className="sx-review-task">
             <ReviewWorkspace
               session={review}
+              clinicalExceptions={job?.kind === "text"}
+              onConfirmDirectDeletions={
+                job?.kind === "text" ? session.confirmTextDirectDeletions : undefined
+              }
+              onResetDecision={job?.kind === "text" ? session.resetTextDecision : undefined}
               onDecide={session.decide}
               onAddManual={session.addManual}
             />

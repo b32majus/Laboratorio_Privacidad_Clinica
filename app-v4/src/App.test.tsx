@@ -340,7 +340,12 @@ describe("App shell", () => {
 
     createTextJob();
     await waitForReviewWorkspace();
-    expect(screen.getByRole("heading", { level: 2, name: "Revisión" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Protege la identidad. Conserva el dato clínico.",
+      })
+    ).toBeInTheDocument();
 
     fireEvent.click(taskButton("Comprobación de privacidad"));
     expect(

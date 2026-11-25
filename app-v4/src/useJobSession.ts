@@ -1,3 +1,4 @@
+import { confirmDirectDeletions } from "./review/text-exceptions.d026";
 import { ageBandActionAllowed } from "./structured/age-band.d026";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -1098,6 +1099,61 @@ export function useJobSession() {
     [installStructured, optionsForJob]
   );
 
+  /** D026: one atomic update, guarded against stale session and policy/job navigation. */
+  const confirmTextDirectDeletions = useCallback(
+    (expected: ReviewSession, ids: readonly string[]) => {
+      const current = stateRef.current;
+      if (
+        !current.job ||
+        current.job.kind !== "text" ||
+        current.job.currentStep !== "review" ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const jobId = current.job.id,
+        policyId = current.job.policyId;
+      const next = confirmDirectDeletions(expected, expected, ids);
+      setState((live) =>
+        live.job?.id === jobId &&
+        live.job.policyId === policyId &&
+        live.job.kind === "text" &&
+        live.job.currentStep === "review" &&
+        live.review === expected &&
+        !live.batch
+          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
+          : live
+      );
+    },
+    []
+  );
+
+  const resetTextDecision = useCallback((expected: ReviewSession, id: string) => {
+    const current = stateRef.current;
+    if (
+      !current.job ||
+      current.job.kind !== "text" ||
+      current.job.currentStep !== "review" ||
+      current.review !== expected ||
+      current.batch ||
+      !expected.decisions[id]
+    )
+      return;
+    const jobId = current.job.id,
+      policyId = current.job.policyId;
+    const next = applyDecision(expected, id, "pending");
+    setState((live) =>
+      live.job?.id === jobId &&
+      live.job.policyId === policyId &&
+      live.job.kind === "text" &&
+      live.job.currentStep === "review" &&
+      live.review === expected &&
+      !live.batch
+        ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
+        : live
+    );
+  }, []);
+
   const addManual = useCallback(
     (detection: ManualDetectionInput) => {
       const current = stateRef.current;
@@ -1761,6 +1817,8 @@ export function useJobSession() {
     recordBatchItemRead,
     startReview,
     decide,
+    confirmTextDirectDeletions,
+    resetTextDecision,
     addManual,
     selectDocument,
     /**

@@ -1,3 +1,9 @@
+import { TextExceptionCategories, TextExceptionTreatment } from "./TextExceptionPanels.d026";
+import {
+  nextExceptionPending,
+  textExceptionCategory,
+  textExceptionGroups,
+} from "./text-exceptions.d026";
 /**
  * Review workspace (Work Order T07; SPEC_V4_APP_AND_REVIEW.md §4/§5/§9).
  *
@@ -124,6 +130,9 @@ type DecisionReceipt = {
 export type ReviewWorkspaceProps = {
   /** The frozen domain session; the single review authority (D-004). */
   readonly session: ReviewSession;
+  readonly clinicalExceptions?: boolean;
+  readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
+  readonly onResetDecision?: (expected: ReviewSession, id: string) => void;
   /** Apply an explicit decision through the domain state bridge. */
   readonly onDecide: (
     id: string,
@@ -174,6 +183,8 @@ function useReviewStacked(layout: ReviewLayout): boolean {
 export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const { session, onDecide, onAddManual } = props;
   const layout = props.layout ?? "single";
+  const clinical = props.clinicalExceptions === true && layout === "single";
+  const firstException = () => nextExceptionPending(session, "");
   const stacked = useReviewStacked(layout);
 
   const ordered = useMemo(
@@ -193,7 +204,9 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const replacementRef = useRef<HTMLInputElement>(null);
   const shortcutHelpRef = useRef<HTMLButtonElement>(null);
   const [shortcutHelpOpen, setShortcutHelpOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState<string | null>(() => pending[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(() =>
+    clinical ? firstException() : (pending[0]?.id ?? null)
+  );
   const [filters, setFilters] = useState<WorkspaceFilters>({ status: "all", type: null });
   // D-025 C1: which accepted V3 mobile pane is visible on small screens.
   // Presentation only; it never selects, filters or decides anything.
@@ -230,6 +243,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   }, [session]);
   const [error, setError] = useState<string | null>(null);
   const [decisionReceipt, setDecisionReceipt] = useState<DecisionReceipt | null>(null);
+  const [groupReceipt, setGroupReceipt] = useState<{
+    session: ReviewSession;
+    ids: readonly string[];
+  } | null>(null);
   const [keepOriginalIntent, setKeepOriginalIntent] = useState<KeepOriginalIntent | null>(null);
   // Canonical decisions retain detection identity; manual appends retain the
   // existing prefix. A new session with repeated IDs/text is NOT continuity.
@@ -243,13 +260,14 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
           contextSession.detections.every((d, i) => session.detections[i] === d))));
   if (!sameContext) {
     setContextSession(session);
-    setSelectedId(pending[0]?.id ?? null);
+    setSelectedId(clinical ? firstException() : (pending[0]?.id ?? null));
     setReplacementDraft("");
     setNoteDraft("");
     setError(null);
     setNavigationError(null);
     setKeepOriginalIntent(null);
     setDecisionReceipt(null);
+    setGroupReceipt(null);
     setShortcutHelpOpen(false);
     setMobileView("document");
     setManualPopover(null);
@@ -421,7 +439,9 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       // selected, reveal the next pending detection in text order. This moves
       // transient navigation only (selectedId): it never decides, so the next
       // detection stays pending until the reviewer acts on it explicitly.
-      if (
+      if (clinical && selectedId === decisionReceipt.id) {
+        setSelectedId(nextExceptionPending(session, decisionReceipt.id));
+      } else if (
         layout === "single" &&
         decisionReceipt.decision === "accepted" &&
         selectedId === decisionReceipt.id
@@ -438,7 +458,22 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     } else {
       setError("No se pudo aplicar la decisión. El borrador se conserva; vuelve a intentarlo.");
     }
-  }, [decisionReceipt, session, sameContext, layout, selectedId, ordered]);
+  }, [decisionReceipt, session, sameContext, layout, selectedId, ordered, clinical]);
+
+  useEffect(() => {
+    if (!groupReceipt) return;
+    setGroupReceipt(null);
+    if (
+      sameContext &&
+      session !== groupReceipt.session &&
+      groupReceipt.ids.every((id) => session.decisions[id]?.status === "accepted")
+    ) {
+      setSelectedId(nextExceptionPending(session, groupReceipt.ids[groupReceipt.ids.length - 1]));
+      setError(null);
+    } else {
+      setError("No se pudo confirmar la selección. Revisa los hallazgos actuales.");
+    }
+  }, [groupReceipt, session, sameContext]);
 
   /**
    * Single coherent detection-selection transition used by every selection
@@ -594,6 +629,11 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       currentManual ||
       keepOriginalPending ||
       decisionReceipt ||
+      groupReceipt ||
+      (clinical &&
+        !event.target.closest(
+          '.sx-review-inspector, [aria-label="Texto del documento con hallazgos"]'
+        )) ||
       event.ctrlKey ||
       event.metaKey ||
       event.shiftKey
@@ -656,6 +696,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         typedChoice={chooseManualType}
         contextualPopover={manualPopover}
         showStatusLegend={layout === "single"}
+        hidePreview={clinical}
       />
     ),
     findings: (
@@ -769,10 +810,67 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
         onManualType={setManualType}
         onSubmitManual={submitManual}
         reviewComplete={reviewComplete}
+        clinicalExceptions={clinical}
+        onResetDecision={
+          props.onResetDecision
+            ? (id) => {
+                if (
+                  replacementDraft ||
+                  noteDraft ||
+                  currentManual ||
+                  keepOriginalPending ||
+                  decisionReceipt ||
+                  groupReceipt
+                )
+                  return;
+                props.onResetDecision?.(session, id);
+              }
+            : undefined
+        }
+        onRemove={
+          clinical
+            ? (id) => {
+                clearKeepOriginal();
+                try {
+                  onDecide(id, "modified", { replacement: "" });
+                  setDecisionReceipt({
+                    session,
+                    id,
+                    decision: "modified",
+                    replacement: "",
+                    note: undefined,
+                  });
+                } catch {
+                  setError("No se pudo eliminar el fragmento.");
+                }
+              }
+            : undefined
+        }
       />
     ),
   };
 
+  const category = selected
+    ? textExceptionCategory(selected)
+    : (textExceptionGroups(session)[0]?.category ?? null);
+  const categoryProps = {
+    session,
+    category,
+    selectedId,
+    onSelect: (id: string) => {
+      if (selectDetection(id)) {
+        setMobileView("findings");
+      } else revealWithFocus("document", "inspector");
+    },
+  };
+  const groupBlocked = Boolean(
+    replacementDraft ||
+    noteDraft ||
+    currentManual ||
+    keepOriginalPending ||
+    decisionReceipt ||
+    groupReceipt
+  );
   // Factual pending status: inside the single V3 review region (two-column
   // composition) and above the accepted batch/cells grid, which is unchanged.
   const pendingStatus = (
@@ -791,10 +889,12 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       aria-labelledby="review-step-heading"
     >
       <h2 id="review-step-heading" className="font-display text-xl font-bold text-primary-dark">
-        Revisión
+        {clinical ? "Protege la identidad. Conserva el dato clínico." : "Revisión"}
       </h2>
       <p className="mt-1 max-w-3xl text-sm">
-        Revisa cada dato y decide explícitamente qué conservar o sustituir.
+        {clinical
+          ? "Revisa las categorías detectadas y confirma únicamente los cambios que quieras aplicar."
+          : "Revisa cada dato y decide explícitamente qué conservar o sustituir."}
       </p>
       {layout !== "single" && pendingStatus}
       <div
@@ -804,7 +904,24 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       >
         {layout === "single" ? (
           <>
-            {pendingStatus}
+            {clinical ? (
+              <div className="sx-d026-text-stats" role="status" aria-label="Resumen de hallazgos">
+                <div>
+                  <strong>{session.detections.length}</strong>
+                  <span>Hallazgos detectados</span>
+                </div>
+                <div>
+                  <strong>{pending.length}</strong>
+                  <span>Pendientes de revisión</span>
+                </div>
+                <div>
+                  <strong>{session.detections.length - pending.length}</strong>
+                  <span>Decisiones aplicadas</span>
+                </div>
+              </div>
+            ) : (
+              pendingStatus
+            )}
             <div role="group" aria-label="Vista móvil de revisión" className="sx-v3-review-tabs">
               <button
                 type="button"
@@ -823,11 +940,40 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                 Hallazgos {pending.length}
               </button>
             </div>
-            <div className="sx-v3-review-layout" data-mobile-view={mobileView}>
-              <div className="sx-v3-review-aside">{paneElements.findings}</div>
+            <div
+              className={`sx-v3-review-layout${clinical ? " sx-d026-text-layout" : ""}`}
+              data-mobile-view={mobileView}
+            >
+              <div className="sx-v3-review-aside">
+                {clinical ? (
+                  <TextExceptionCategories {...categoryProps}>
+                    {paneElements.findings}
+                  </TextExceptionCategories>
+                ) : (
+                  paneElements.findings
+                )}
+              </div>
               <div className="sx-v3-review-main">
                 {paneElements.document}
+                {clinical && props.onConfirmDirectDeletions && (
+                  <TextExceptionTreatment
+                    {...categoryProps}
+                    blocked={groupBlocked}
+                    onConfirm={(expected, ids) => {
+                      if (groupBlocked || expected !== session) return;
+                      try {
+                        props.onConfirmDirectDeletions?.(expected, ids);
+                        setGroupReceipt({ session: expected, ids });
+                      } catch {
+                        setError(
+                          "No se pudo confirmar la selección. Revisa los hallazgos actuales."
+                        );
+                      }
+                    }}
+                  />
+                )}
                 {paneElements.inspector}
+                {clinical && <PreviewPane session={session} clinical />}
               </div>
             </div>
           </>
@@ -1167,6 +1313,7 @@ function DocumentPane(props: {
   contextualPopover: ManualPopoverAnchor | null;
   /** D-025 UX-F01: the V3 status legend is part of the single Review only. */
   showStatusLegend: boolean;
+  hidePreview?: boolean;
 }): ReactElement {
   const { session, segments, selectedId, onSelect, onUseSelection } = props;
   return (
@@ -1291,19 +1438,45 @@ function DocumentPane(props: {
         )}
       </section>
 
-      <section
-        aria-label="Vista previa"
-        className="rounded border border-primary bg-surface-light p-3"
-      >
-        <h3 className="font-display text-base font-bold text-primary-dark">Vista previa</h3>
-        <p
-          aria-label="Vista previa derivada de la sesión de revisión"
-          className="mt-2 max-h-[32rem] overflow-y-auto whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-neutral-900"
-        >
-          {previewOf(session)}
-        </p>
-      </section>
+      {!props.hidePreview && <PreviewPane session={session} />}
     </div>
+  );
+}
+
+function PreviewPane({
+  session,
+  clinical = false,
+}: {
+  session: ReviewSession;
+  clinical?: boolean;
+}): ReactElement {
+  return (
+    <section
+      aria-label="Vista previa"
+      className="rounded border border-primary bg-surface-light p-3 min-w-0"
+    >
+      {clinical && <p className="sx-d026-eyebrow">3 · Vista previa</p>}
+      <h3 className="font-display text-base font-bold text-primary-dark">
+        {clinical ? "Tu texto protegido" : "Vista previa"}
+      </h3>
+      {clinical && (
+        <p className="text-xs">
+          Borrador local. Los pendientes conservan su original en esta vista.
+        </p>
+      )}
+      <p
+        aria-label="Vista previa derivada de la sesión de revisión"
+        className="mt-2 max-h-[32rem] overflow-y-auto whitespace-pre-wrap break-words font-mono text-sm leading-relaxed text-neutral-900"
+      >
+        {previewOf(session)}
+      </p>
+      {clinical && (
+        <p className="mt-2 rounded border border-primary p-2 text-xs">
+          Seudonimizar no equivale a anonimizar. La salida sigue sujeta a la comprobación de
+          privacidad.
+        </p>
+      )}
+    </section>
   );
 }
 
@@ -1373,6 +1546,9 @@ function InspectorPane(props: {
   onSubmitManual: (event: { preventDefault(): void }) => void;
   /** D-025 UX-F01: single Review with findings and zero pending decisions. */
   reviewComplete: boolean;
+  clinicalExceptions?: boolean;
+  onResetDecision?: (id: string) => void;
+  onRemove?: (id: string) => void;
 }): ReactElement {
   const { session, selected } = props;
   // Replaces ONLY the Accept control; modification, restore, notes, manual
@@ -1622,6 +1798,45 @@ function InspectorPane(props: {
               Aceptar detección
             </button>
           )}
+          {props.clinicalExceptions &&
+            props.onRemove &&
+            decisionStatusOf(session, selected.id) === "pending" && (
+              <button
+                type="button"
+                className={`w-full rounded border border-primary-dark px-3 py-2 text-sm font-semibold ${focusRing}`}
+                onClick={(e) => {
+                  if (e.detail < 2) props.onRemove?.(selected.id);
+                }}
+                onKeyDown={(e) => {
+                  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+                }}
+                disabled={Boolean(
+                  props.replacementDraft ||
+                  props.noteDraft ||
+                  props.manualCapture ||
+                  props.keepOriginalPending
+                )}
+              >
+                Eliminar fragmento
+              </button>
+            )}
+          {props.clinicalExceptions &&
+            props.onResetDecision &&
+            decisionStatusOf(session, selected.id) !== "pending" && (
+              <button
+                type="button"
+                className={`w-full rounded border border-primary-dark px-3 py-2 text-sm font-semibold ${focusRing}`}
+                onClick={() => props.onResetDecision?.(selected.id)}
+                disabled={Boolean(
+                  props.replacementDraft ||
+                  props.noteDraft ||
+                  props.manualCapture ||
+                  props.keepOriginalPending
+                )}
+              >
+                Deshacer decisión
+              </button>
+            )}
           <div>
             <label
               htmlFor="replacement-input"
@@ -1639,7 +1854,18 @@ function InspectorPane(props: {
             />
             <button
               type="button"
-              onClick={() => props.onDecide(selected.id, "modified")}
+              onClick={(event) => {
+                if (!props.clinicalExceptions || event.detail < 2)
+                  props.onDecide(selected.id, "modified");
+              }}
+              onKeyDown={(event) => {
+                if (
+                  props.clinicalExceptions &&
+                  event.repeat &&
+                  (event.key === "Enter" || event.key === " ")
+                )
+                  event.preventDefault();
+              }}
               className={`mt-1 w-full rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
             >
               Aplicar modificación
