@@ -225,6 +225,13 @@ export function structuredBlockReasons(
   } else if (plan.columns.some((c) => c.disposition.kind === "reuse-study-id")) {
     reasons.push("La reutilización de identidad no tiene una fuente principal válida.");
   }
+  const pendingClinical = plan.columns.filter(
+    (column) => column.disposition.kind === "preserve-clinical-pending"
+  );
+  if (pendingClinical.length > 0)
+    reasons.push(
+      `Conservación clínica confirmada de ${pendingClinical.length} variables, pendiente de comprobación de finalidad y riesgo residual.`
+    );
   const unsupported = plan.columns.filter((column) => column.disposition.kind === "unsupported");
 
   const unknown = unsupported.filter(
@@ -462,7 +469,10 @@ export function computeStructuredOutput(
   freeText?: StructuredFreeTextState | null,
   outputOptions?: StructuredOutputOptions
 ): StructuredOutput {
-  if (!plan.dispositionsReady) {
+  if (
+    !plan.dispositionsReady ||
+    plan.columns.some((c) => c.disposition.kind === "preserve-clinical-pending")
+  ) {
     throw new Error(
       "computeStructuredOutput requires a structurally-ready plan; failing closed instead of producing a partial Safe dataset."
     );
@@ -710,7 +720,7 @@ export function computeStructuredOutput(
       continue;
     }
 
-    if (disposition.kind === "unsupported") {
+    if (disposition.kind === "unsupported" || disposition.kind === "preserve-clinical-pending") {
       // Unreachable for a ready plan; keep the guard explicit and fail closed.
       throw new Error(
         `computeStructuredOutput received an unsupported disposition for column ${column.columnIndex}; failing closed.`

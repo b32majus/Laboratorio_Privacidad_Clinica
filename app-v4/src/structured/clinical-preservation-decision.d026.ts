@@ -62,3 +62,67 @@ export function currentClinicalPreservationDecision(
 ): ClinicalPreservationDecision | null {
   return scope !== null && decision !== null && scopes.get(decision) === scope ? decision : null;
 }
+
+/** Revocation removes the receipt itself, not just its React visibility. */
+export function revokeClinicalPreservationDecision(
+  decision: ClinicalPreservationDecision | null
+): void {
+  if (decision !== null) scopes.delete(decision);
+}
+/** The pending plan replaces the original preparation without changing its
+ * input or policy. Transfer is allowed only to the exact confirmed members.
+ * No ready output is accepted by this transition. */
+export function transferClinicalPreservationDecision(
+  previous: ClinicalPreservationScope,
+  next: ClinicalPreservationScope,
+  decision: ClinicalPreservationDecision
+): boolean {
+  if (
+    currentClinicalPreservationDecision(previous, decision) === null ||
+    previous === next ||
+    previous.configuration !== next.configuration ||
+    previous.jobId !== next.jobId ||
+    previous.plan.policyId !== next.plan.policyId ||
+    next.plan.jobSeed !== next.jobId ||
+    next.preparation.status !== "blocked" ||
+    next.plan.dispositionsReady
+  )
+    return false;
+  const pending = next.plan.columns.filter(
+    (c) => c.disposition.kind === "preserve-clinical-pending"
+  );
+  if (
+    pending.length !== decision.columns.length ||
+    !decision.columns.every((m) =>
+      pending.some(
+        (c) =>
+          c.columnIndex === m.columnIndex &&
+          c.disposition.kind === "preserve-clinical-pending" &&
+          c.disposition.schemaId === m.schemaId
+      )
+    )
+  )
+    return false;
+  scopes.set(decision, next);
+  return true;
+}
+export function validatedClinicalPreservationMembers(
+  scope: ClinicalPreservationScope,
+  decision: ClinicalPreservationDecision
+): ReadonlyMap<number, string> | null {
+  if (currentClinicalPreservationDecision(scope, decision) === null) return null;
+  const evidence = deriveClinicalPreservationCandidates(scope.configuration);
+  if (!evidence.coverage.complete) return null;
+  const members = new Map<number, string>();
+  for (const member of decision.columns) {
+    const candidate = evidence.columns[member.columnIndex];
+    if (
+      !candidate?.eligible ||
+      candidate.schemaId !== member.schemaId ||
+      members.has(member.columnIndex)
+    )
+      return null;
+    members.set(member.columnIndex, member.schemaId);
+  }
+  return members.size > 0 ? members : null;
+}

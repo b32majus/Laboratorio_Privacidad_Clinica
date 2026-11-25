@@ -73,6 +73,7 @@ const STRUCTURED_DISPOSITION_LABELS: Record<PrivacyGateStructuredColumn["disposi
   "study-id": "ID de estudio",
   "reuse-study-id": "Mismo ID de estudio",
   "free-text": "Texto libre",
+  "preserve-clinical-pending": "Conservación confirmada · pendiente de comprobación",
   unsupported: "No compatible",
 };
 

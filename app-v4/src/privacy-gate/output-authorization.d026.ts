@@ -60,7 +60,8 @@ function belongsToJob(job: Job, candidate: AuthorizationCandidate): boolean {
 function reviewComplete(candidate: AuthorizationCandidate): boolean {
   return candidate.kind === "text"
     ? candidate.review !== null && canFinalize(candidate.review)
-    : candidate.preparation.status === "ready";
+    : candidate.preparation.status === "ready" &&
+        !candidate.plan.columns.some((c) => c.disposition.kind === "preserve-clinical-pending");
 }
 function bind(
   job: Job,
@@ -117,7 +118,7 @@ export function isConfidentialOutputAvailable(
   if (!job.outputs.confidentialAuditReady || !isOutputBindingCurrent(job, candidate)) return false;
   if (candidate.kind === "text") return job.processing === "succeeded" && candidate.review !== null;
   return (
-    candidate.preparation.status === "ready" &&
+    reviewComplete(candidate) &&
     job.review?.complete === true &&
     job.outputs.safeOutputReady &&
     (job.processing === "idle" || job.processing === "succeeded")

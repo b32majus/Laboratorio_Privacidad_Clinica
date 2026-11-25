@@ -59,10 +59,19 @@ describe("D026 E2b production bridge and visible preservation selection", () => 
     ]);
     expect(panel.getByRole("status")).toHaveTextContent("pendiente de comprobación");
     expect(result.current.structured?.configuration.columns[0].effectiveClass).toBe("unknown");
+    expect(result.current.structured?.plan.columns[0].disposition.kind).toBe(
+      "preserve-clinical-pending"
+    );
+    expect(result.current.structured?.plan.columns[1].disposition.kind).toBe("unsupported");
+    expect(result.current.structured?.preparation.reasons.join(" ")).toContain(
+      "Conservación clínica confirmada"
+    );
+
     expect(result.current.job?.outputs.safeOutputReady).toBe(false);
     fireEvent.click(panel.getByRole("button", { name: "Deshacer conservación clínica" }));
     view.rerender(draw());
     expect(result.current.clinicalPreservation).toBeNull();
+    expect(result.current.structured?.plan.columns[0].disposition.kind).toBe("unsupported");
     expect(confirm()).toBeDisabled();
   });
   it("invalidates manual marks, source, options and policy; stale callbacks cannot confirm", () => {

@@ -1,6 +1,8 @@
 import {
   confirmClinicalPreservationDecision,
   currentClinicalPreservationDecision,
+  revokeClinicalPreservationDecision,
+  transferClinicalPreservationDecision,
   type ClinicalPreservationScope,
   type ClinicalPreservationDecision,
 } from "./structured/clinical-preservation-decision.d026";
@@ -549,50 +551,15 @@ export function useJobSession() {
     useState<ClinicalPreservationDecision | null>(null);
   const clinicalScopeRef = useRef<ClinicalPreservationScope | null>(null);
   const clinicalDecisionRef = useRef<ClinicalPreservationDecision | null>(null);
+  const clinicalBaseRef = useRef<ClinicalPreservationScope | null>(null);
   const replaceStructured = useCallback((next: ClinicalPreservationScope | null) => {
+    revokeClinicalPreservationDecision(clinicalDecisionRef.current);
+    clinicalBaseRef.current = null;
     clinicalScopeRef.current = next;
     clinicalDecisionRef.current = null;
     setClinicalPreservation(null);
     setStructured(next);
   }, []);
-  const confirmClinicalPreservation = useCallback(
-    (
-      expected: ClinicalPreservationScope,
-      indices: readonly number[],
-      excluded: readonly number[]
-    ): boolean => {
-      const job = stateRef.current.job;
-      if (
-        !job ||
-        job.kind !== "structured" ||
-        job.currentStep !== "configure" ||
-        job.id !== expected.jobId ||
-        job.policyId !== expected.plan.policyId ||
-        clinicalDecisionRef.current !== null
-      )
-        return false;
-      const decision = confirmClinicalPreservationDecision(
-        clinicalScopeRef.current,
-        expected,
-        indices,
-        excluded
-      );
-      if (!decision) return false;
-      clinicalDecisionRef.current = decision;
-      setClinicalPreservation(decision);
-      return true;
-    },
-    []
-  );
-  const invalidateClinicalPreservation = useCallback(
-    (expected: ClinicalPreservationScope) => {
-      if (clinicalScopeRef.current !== expected) return;
-      // Rotate only the intent scope, not the already-derived plan/preparation.
-      // A stale callback cannot re-confirm an excluded or undone selection.
-      replaceStructured(Object.freeze({ ...expected }));
-    },
-    [replaceStructured]
-  );
   const structuredRef = useRef(structured);
   structuredRef.current = structured;
 
@@ -734,6 +701,117 @@ export function useJobSession() {
     const held = structuredOptionsRef.current;
     return held !== null && held.jobId === jobId ? held.options : undefined;
   }, []);
+
+  // Confirmation replaces the canonical plan, while the original is held
+  // only for an exact undo. Pending clinical dispositions cannot emit bytes.
+  const confirmClinicalPreservation = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      indices: readonly number[],
+      excluded: readonly number[]
+    ): boolean => {
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        job.currentStep !== "configure" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId ||
+        clinicalDecisionRef.current !== null
+      )
+        return false;
+      const decision = confirmClinicalPreservationDecision(
+        clinicalScopeRef.current,
+        expected,
+        indices,
+        excluded
+      );
+      if (!decision) return false;
+      try {
+        const plan = buildStructuredTransformPlan(expected.configuration, {
+          policyId: job.policyId,
+          jobSeed: job.id,
+          clinicalPreservation: { scope: expected, decision },
+        });
+        const held = freeTextRef.current;
+        const outputOptions = optionsForJob(job.id);
+        const preparation = prepareStructuredOutput(expected.configuration, plan, {
+          freeText: held?.jobId === job.id ? held.state : null,
+          ...(outputOptions === undefined ? {} : { outputOptions }),
+        });
+        const next = Object.freeze({
+          jobId: job.id,
+          configuration: expected.configuration,
+          plan,
+          preparation,
+        });
+        if (!transferClinicalPreservationDecision(expected, next, decision)) {
+          revokeClinicalPreservationDecision(decision);
+          return false;
+        }
+        clinicalBaseRef.current = expected;
+        clinicalScopeRef.current = next;
+        clinicalDecisionRef.current = decision;
+        setStructured(next);
+        setClinicalPreservation(decision);
+        setState((current) =>
+          current.job?.id === job.id &&
+          current.job.source === job.source &&
+          current.job.policyId === job.policyId &&
+          current.job.kind === "structured"
+            ? {
+                ...current,
+                job: withDerivedStructuredState(
+                  current.job,
+                  next.configuration,
+                  next.plan,
+                  next.preparation
+                ),
+              }
+            : current
+        );
+        return true;
+      } catch {
+        revokeClinicalPreservationDecision(decision);
+        return false;
+      }
+    },
+    [optionsForJob]
+  );
+  const invalidateClinicalPreservation = useCallback(
+    (expected: ClinicalPreservationScope) => {
+      const job = stateRef.current.job;
+      if (
+        clinicalScopeRef.current !== expected ||
+        !job ||
+        job.kind !== "structured" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId
+      )
+        return;
+      const base = clinicalBaseRef.current ?? expected;
+      const restored = Object.freeze({ ...base });
+      replaceStructured(restored);
+      if (base !== expected)
+        setState((current) =>
+          current.job?.id === job.id &&
+          current.job.source === job.source &&
+          current.job.policyId === job.policyId &&
+          current.job.kind === "structured"
+            ? {
+                ...current,
+                job: withDerivedStructuredState(
+                  current.job,
+                  restored.configuration,
+                  restored.plan,
+                  restored.preparation
+                ),
+              }
+            : current
+        );
+    },
+    [replaceStructured]
+  );
 
   /**
    * Recompute the canonical structured plan + exact preparation from a

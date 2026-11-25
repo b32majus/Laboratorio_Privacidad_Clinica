@@ -1,3 +1,8 @@
+import {
+  validatedClinicalPreservationMembers,
+  type ClinicalPreservationScope,
+  type ClinicalPreservationDecision,
+} from "./clinical-preservation-decision.d026";
 /**
  * Structured transformation plan (HARDEN-01 WU-A, issue #47 §A / BATCH-003;
  * REC-03 WU-B D-021 Class→Action authority).
@@ -59,6 +64,7 @@ export type StructuredColumnDisposition =
   | { readonly kind: "generalize-entity"; readonly category: "center" | "locality" }
   | { readonly kind: "free-text" }
   | { readonly kind: "keep" }
+  | { readonly kind: "preserve-clinical-pending"; readonly schemaId: string }
   | { readonly kind: "remove" }
   | { readonly kind: "age-band"; readonly width: AgeBandWidth }
   | { readonly kind: "unsupported"; readonly reason: StructuredUnsupportedReason };
@@ -77,6 +83,10 @@ export type StructuredTransformPlanColumn = {
 export type StructuredTransformPlanOptions = {
   readonly policyId: PrivacyPolicyId;
   readonly jobSeed: string;
+  readonly clinicalPreservation?: {
+    readonly scope: ClinicalPreservationScope;
+    readonly decision: ClinicalPreservationDecision;
+  };
 };
 
 /** Frozen, structural transformation plan for one structured job. */
@@ -159,6 +169,19 @@ export function buildStructuredTransformPlan(
   }
   const profile = resolveStructuredDateAgePolicy(options.policyId);
 
+  const receipt = options.clinicalPreservation;
+  const members =
+    receipt === undefined
+      ? null
+      : validatedClinicalPreservationMembers(receipt.scope, receipt.decision);
+  if (
+    receipt !== undefined &&
+    (members === null ||
+      receipt.scope.configuration !== configuration ||
+      receipt.scope.jobId !== options.jobSeed ||
+      receipt.scope.plan.policyId !== options.policyId)
+  )
+    throw new Error("La conservación clínica no corresponde a la configuración vigente.");
   const inventory = deriveExceptionInventory(configuration);
   const entityPrefixes = ["MED", "CENTRO", "CIUDAD"] as const;
   const columns: StructuredTransformPlanColumn[] = configuration.columns.map((column) => ({
@@ -167,8 +190,12 @@ export function buildStructuredTransformPlan(
     effectiveClass: column.effectiveClass,
     effectiveAction: column.effectiveAction,
     dateRole: column.dateRole,
-    disposition:
-      column.effectiveAction === "generalize-entity"
+    disposition: members?.has(column.columnIndex)
+      ? Object.freeze({
+          kind: "preserve-clinical-pending" as const,
+          schemaId: members.get(column.columnIndex)!,
+        })
+      : column.effectiveAction === "generalize-entity"
         ? column.effectiveClass === "quasi-identifier" &&
           !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
           column.dateRole === "none" &&
@@ -206,6 +233,7 @@ export function buildStructuredTransformPlan(
     .filter(
       (column) =>
         column.disposition.kind === "unsupported" ||
+        column.disposition.kind === "preserve-clinical-pending" ||
         (column.disposition.kind === "age-band" &&
           !ageBandActionAllowed(`age-band-${column.disposition.width}`, options.policyId))
     )
@@ -220,7 +248,9 @@ export function buildStructuredTransformPlan(
     policyId: profile.policyId,
     jobSeed: options.jobSeed,
     patientIdColumn,
-    columns: Object.freeze(columns),
+    columns: Object.freeze(
+      columns.map((c) => Object.freeze({ ...c, disposition: Object.freeze(c.disposition) }))
+    ),
     blockingColumns: Object.freeze(blockingColumns),
     requiresPatientIdForShift,
     missingPatientId,

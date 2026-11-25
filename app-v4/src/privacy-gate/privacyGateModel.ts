@@ -100,6 +100,7 @@ export type PrivacyGateStructuredColumn = {
     | "pseudonymize"
     | "generalize-entity"
     | "keep"
+    | "preserve-clinical-pending"
     | "remove"
     | "study-id"
     | "reuse-study-id"
@@ -425,7 +426,7 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
   );
   return Object.freeze({
     policyId: job.policyId,
-    complete: preparation.status === "ready",
+    complete: authorization.reviewComplete,
     pendingCount: configuration.columnsRequiringReview.length,
     reviewedAccepted: 0,
     reviewedModified: 0,
