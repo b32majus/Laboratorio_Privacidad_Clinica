@@ -1,3 +1,7 @@
+import {
+  bindBatchOutputAvailability,
+  type BatchSessions,
+} from "./privacy-gate/batch-authorization.d026";
 import { adjudicateTextFalsePositive } from "./review/text-false-positive.d026";
 import {
   confirmExactStructuredTreatment,
@@ -68,7 +72,6 @@ import {
   failProcessing,
   goToStep,
   isBatchItemRetryable,
-  batchSafeSummaryReady,
   recordItemFailed,
   recordItemProcessed,
   recordItemRead,
@@ -230,16 +233,12 @@ function withDerivedReviewState(job: Job, review: ReviewSession): Job {
  * Audit. Single-document/text behavior is owned by
  * {@link withDerivedReviewState} and unchanged.
  */
-function withDerivedBatchReviewState(job: Job): Job {
-  const complete = batchReviewComplete(job);
-  const withReview = withReviewState(job, { complete });
+function withDerivedBatchReviewState(job: Job, sessions: BatchSessions | null = null): Job {
+  const withReview = withReviewState(job, { complete: batchReviewComplete(job) });
   return Object.freeze({
     ...withReview,
-    outputs: Object.freeze({
-      safeOutputReady: batchSafeSummaryReady(withReview),
-      confidentialAuditReady: batchSafeSummaryReady(withReview),
-    }),
-  }) as Job;
+    outputs: bindBatchOutputAvailability(withReview, sessions),
+  });
 }
 
 /**
@@ -454,7 +453,7 @@ export async function runBatchReviewAsync(
     }
     return {
       ok: true,
-      job: withDerivedBatchReviewState(completeProcessing(working)),
+      job: withDerivedBatchReviewState(completeProcessing(working), Object.freeze(sessions)),
       sessions,
       activeIndex,
       // #78: the carried context survives the attempt so a failed item can be
@@ -1089,7 +1088,10 @@ export function useJobSession() {
       setState((state) =>
         jobStillCurrent() && state.job !== null
           ? {
-              job: rebaseRunOutcomeFiles(run.job, begun, state.job),
+              job: withDerivedBatchReviewState(
+                rebaseRunOutcomeFiles(run.job, begun, state.job),
+                sessions
+              ),
               review: null,
               batch: {
                 sessions,
@@ -1346,11 +1348,12 @@ export function useJobSession() {
           activeIndex,
           canFinalize(review)
         );
+        const sessions = Object.freeze({ ...current.batch.sessions, [activeIndex]: review });
         setState({
-          job: withDerivedBatchReviewState(updatedJob),
+          job: withDerivedBatchReviewState(updatedJob, sessions),
           review: null,
           batch: {
-            sessions: Object.freeze({ ...current.batch.sessions, [activeIndex]: review }),
+            sessions,
             activeIndex,
             sharedContext: current.batch.sharedContext,
           },
@@ -1634,11 +1637,12 @@ export function useJobSession() {
           activeIndex,
           canFinalize(review)
         );
+        const sessions = Object.freeze({ ...current.batch.sessions, [activeIndex]: review });
         setState({
-          job: withDerivedBatchReviewState(updatedJob),
+          job: withDerivedBatchReviewState(updatedJob, sessions),
           review: null,
           batch: {
-            sessions: Object.freeze({ ...current.batch.sessions, [activeIndex]: review }),
+            sessions,
             activeIndex,
             sharedContext: current.batch.sharedContext,
           },
@@ -1800,7 +1804,7 @@ export function useJobSession() {
         setState((state) =>
           jobStillCurrent() && state.batch !== null
             ? {
-                job: derivedJob,
+                job: withDerivedBatchReviewState(derivedJob, nextSessions),
                 review: null,
                 batch: {
                   sessions: nextSessions,
@@ -1833,7 +1837,10 @@ export function useJobSession() {
       if (current.job === null || current.job.id !== jobId || current.job.policyId !== policyId) {
         return;
       }
-      const job = withDerivedBatchReviewState(removeBatchItem(current.job, index));
+      const job = withDerivedBatchReviewState(
+        removeBatchItem(current.job, index),
+        current.batch?.sessions ?? null
+      );
       setState((state) =>
         state.job !== null && state.job.id === jobId && state.job.policyId === policyId
           ? { ...state, job }
@@ -1855,7 +1862,10 @@ export function useJobSession() {
       if (current.job === null || current.job.id !== jobId || current.job.policyId !== policyId) {
         return;
       }
-      const job = withDerivedBatchReviewState(acknowledgeBatchItemError(current.job, index));
+      const job = withDerivedBatchReviewState(
+        acknowledgeBatchItemError(current.job, index),
+        current.batch?.sessions ?? null
+      );
       setState((state) =>
         state.job !== null && state.job.id === jobId && state.job.policyId === policyId
           ? { ...state, job }

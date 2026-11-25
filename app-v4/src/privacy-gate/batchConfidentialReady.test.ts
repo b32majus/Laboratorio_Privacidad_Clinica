@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "./batch-test-fixtures.d026";
 /**
  * CORA-89-01 unit evidence for the ONE shared batch-Confidential availability
  * authority (`batchConfidentialAuditReady`).
@@ -81,9 +82,12 @@ function derivedBatch(job: Job): Job {
 }
 
 /** A finalizable per-item session (zero pending mandatory detections). */
-function finalizableSession(sessionId: string): ReviewSession {
+function finalizableSession(
+  sessionId: string,
+  originalText = "Contenido sintético del documento."
+): ReviewSession {
   return createReviewSession({
-    originalText: "Contenido sintético del documento.",
+    originalText,
     detections: [],
     sessionId,
   });
@@ -115,20 +119,19 @@ function readyBatchWithRemovedItem(): { job: Job; sessions: Record<number, Revie
   let job = failItemRead(buildBatchJob(["informe-a.txt", "informe-b.txt"]), 1);
   job = completeItem(job, 0, SOURCE_A);
   job = removeBatchItem(job, 1);
-  return { job: derivedBatch(job), sessions: { 0: finalizableSession("lote-0") } };
+  const sessions = { 0: finalizableSession("lote-0", SOURCE_A) };
+  return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
 }
 
 /** Two completed items, both with finalizable sessions. */
 function readyTwoItemBatch(): { job: Job; sessions: Record<number, ReviewSession> } {
   let job = completeItem(buildBatchJob(["informe-a.txt", "informe-b.txt"]), 0, SOURCE_A);
   job = completeItem(job, 1, "Contenido sintético B.");
-  return {
-    job: derivedBatch(job),
-    sessions: {
-      0: finalizableSession("lote-0"),
-      1: finalizableSession("lote-1"),
-    },
+  const sessions = {
+    0: finalizableSession("lote-0", SOURCE_A),
+    1: finalizableSession("lote-1", "Contenido sintético B."),
   };
+  return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
 }
 
 // ---------------------------------------------------------------------------

@@ -594,7 +594,7 @@ describe("useJobSession batch review state (T17 #21 WU-B)", () => {
     expect(batchItemStatus(result.current.job!, 0)).toBe("completed");
     expect(batchItemStatus(result.current.job!, 1)).toBe("completed");
     expect(result.current.job!.review.complete).toBe(true);
-    expect(result.current.job!.outputs.safeOutputReady).toBe(true);
+    expect(result.current.job!.outputs.safeOutputReady).toBe(false);
     expect(result.current.job!.outputs.confidentialAuditReady).toBe(true);
 
     // A later mandatory manual detection re-opens A only and re-derives the gate.
@@ -978,7 +978,7 @@ describe("useJobSession zero-pending batch completion (T17 #21 CORR-A)", () => {
  * batch-wide audit.
  */
 describe("useJobSession batch output authority (CORA-87-02)", () => {
-  it("keeps review.complete true and mirrors Safe-summary readiness while Confidential mirrors the same fact", async () => {
+  it("keeps review.complete true but blocks Safe for restored originals; Confidential remains available", async () => {
     const { result } = renderHook(() => useJobSession());
     reviewedBatch(result);
     await act(async () => {
@@ -988,7 +988,7 @@ describe("useJobSession batch output authority (CORA-87-02)", () => {
     completeItem(result, 1);
 
     expect(result.current.job!.review.complete).toBe(true);
-    expect(result.current.job!.outputs.safeOutputReady).toBe(true);
+    expect(result.current.job!.outputs.safeOutputReady).toBe(false);
     // #89: the synchronized availability mirror; the Confidential builder
     // alone authorizes bytes (current session set + finalizability).
     expect(result.current.job!.outputs.confidentialAuditReady).toBe(true);
@@ -1501,7 +1501,7 @@ describe("useJobSession batch failure recovery (#78)", () => {
     // Removal resolves the active blocker: with no active failure and every
     // remaining item completed, the Safe summary is now authorized
     // (CORA-87-02) while the removed item stays error history.
-    expect(result.current.job!.outputs.safeOutputReady).toBe(true);
+    expect(result.current.job!.outputs.safeOutputReady).toBe(false);
     // Same preservation class for the removal (correction F4b): identity AND
     // decisions of both unrelated sessions survive.
     expect(result.current.batchSessions![0]).toBe(sessionsBeforeRemove[0]);

@@ -1,3 +1,8 @@
+import {
+  batchClinicalOutputReady,
+  currentBatchEvidence,
+  type BatchSessions,
+} from "../privacy-gate/batch-authorization.d026";
 /**
  * Batch Result readiness model + Safe summary CSV (REC-07 #87).
  *
@@ -107,7 +112,10 @@ function blockedMessageFor(activeFailedCount: number): string {
  * authoritative batch state that drives gate/recovery facts drives this
  * Result state; no second state machine is introduced.
  */
-export function deriveBatchResultView(job: Job): BatchResultView {
+export function deriveBatchResultView(
+  job: Job,
+  sessions: BatchSessions | null = null
+): BatchResultView {
   const facts = deriveBatchFacts(job);
   const removedCount = facts.items.filter((item) => item.removed === true).length;
   const failedNames = Object.freeze(
@@ -145,6 +153,19 @@ export function deriveBatchResultView(job: Job): BatchResultView {
       blockedMessage: null,
     };
   }
+  if (!batchClinicalOutputReady(job, sessions)) {
+    const evidence = currentBatchEvidence(job, sessions);
+    return {
+      ...base,
+      state: "blocked",
+      attentionMessage: null,
+      blockedMessage: evidence?.blockedIndices.length
+        ? "La comprobación de privacidad requiere corregir los documentos " +
+          evidence.blockedIndices.map((i) => i + 1).join(", ") +
+          ". Vuelve a la revisión."
+        : "La comprobación de privacidad del lote no está disponible.",
+    };
+  }
   return {
     ...base,
     state: "ready",
@@ -174,12 +195,12 @@ function escapeCsvField(value: string): string {
  * batch is never serializable, and the UI precondition is never the only
  * guard (CORA-87-01).
  */
-export function serializeBatchSummaryCsv(job: Job): string {
+export function serializeBatchSummaryCsv(job: Job, sessions: BatchSessions | null = null): string {
   const facts = deriveBatchFacts(job);
-  if (!batchSafeSummaryReady(job)) {
+  if (!batchClinicalOutputReady(job, sessions)) {
     throw new BatchSummaryError(
       "serializeBatchSummaryCsv refuses to serialize: the batch Safe summary is not authorized " +
-        "while the review is incomplete, the derived completeness disagrees, or an active batch error remains."
+        "while the current batch authorization is absent or residual findings remain."
     );
   }
   const lines = [BATCH_SUMMARY_CSV_HEADER];

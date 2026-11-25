@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "./batch-test-fixtures.d026";
 import { bindSingleOutputAvailability } from "./output-authorization.d026";
 import { beginProcessing, completeProcessing } from "../domain/job";
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -525,10 +526,11 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
     // batch-Confidential availability authority, so this oracle must supply
     // the COMPLETE current finalizable session set — a ready Job alone no
     // longer presents the batch Confidential artifact as available.
-    renderGate(withBatchOutputs(completedBatchJob()), null, {
-      0: completedBatchSession("batch-ready-0"),
-      1: completedBatchSession("batch-ready-1"),
-    });
+    const sessions = {
+      0: createReviewSession({ originalText: "Contenido sintético A.", detections: [] }),
+      1: createReviewSession({ originalText: "Contenido sintético B.", detections: [] }),
+    };
+    renderGate(boundBatchFixture(completedBatchJob(), sessions), null, sessions);
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(

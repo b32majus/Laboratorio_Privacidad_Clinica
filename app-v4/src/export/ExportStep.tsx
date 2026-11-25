@@ -1,3 +1,4 @@
+import { batchClinicalOutputReady } from "../privacy-gate/batch-authorization.d026";
 /**
  * Export step (Work Order T08 U4; SPEC_V4_APP_AND_REVIEW.md §7, D-005).
  *
@@ -843,7 +844,7 @@ function BatchResult({
   batchSessions: Readonly<Record<number, ReviewSession>> | null;
   onReturnToReview: (() => void) | undefined;
 }): ReactElement {
-  const view = deriveBatchResultView(job);
+  const view = deriveBatchResultView(job, batchSessions);
   const includedSessions = deriveBatchFacts(job).items.flatMap((item, index) => {
     const session = batchSessions?.[index];
     return item.removed !== true && session !== undefined ? [session] : [];
@@ -904,17 +905,22 @@ function BatchResult({
   // still current and still ready, and the Result has not been disposed by
   // unmount. Evaluated after every awaited generation window and immediately
   // before any download begins.
-  const isBatchAuthorityCurrent = (requested: {
-    readonly jobId: string;
-    readonly job: Job;
-    readonly sessions: Readonly<Record<number, ReviewSession>> | null;
-  }): boolean => {
+  const isBatchAuthorityCurrent = (
+    requested: {
+      readonly jobId: string;
+      readonly job: Job;
+      readonly sessions: Readonly<Record<number, ReviewSession>> | null;
+    },
+    confidential = false
+  ): boolean => {
     if (disposedRef.current) {
       return false;
     }
     const current = authorityRef.current;
     return (
-      current.ready &&
+      (confidential
+        ? batchConfidentialAuditReady(current.job, current.sessions)
+        : current.ready && batchClinicalOutputReady(current.job, current.sessions)) &&
       current.jobId === requested.jobId &&
       current.job === requested.job &&
       current.sessions === requested.sessions
@@ -929,9 +935,13 @@ function BatchResult({
         : "Bloqueado";
 
   const handleDownloadSummary = () => {
-    if (view.state !== "ready") return;
+    if (
+      view.state !== "ready" ||
+      !isBatchAuthorityCurrent({ jobId: job.id, job, sessions: batchSessions })
+    )
+      return;
     try {
-      downloadTextFile(BATCH_SUMMARY_CSV_FILENAME, serializeBatchSummaryCsv(job));
+      downloadTextFile(BATCH_SUMMARY_CSV_FILENAME, serializeBatchSummaryCsv(job, batchSessions));
       setDiagnostic(null);
       setFeedback({
         action: "csv",
@@ -1112,7 +1122,7 @@ function BatchResult({
     });
     try {
       const text = await buildBatchConfidentialAuditText(requested.job, requested.sessions);
-      if (!isBatchAuthorityCurrent(requested)) {
+      if (!isBatchAuthorityCurrent(requested, true)) {
         if (disposedRef.current) return; // unmounted: no visible surface to report to
         setDiagnostic("BATCH_CONFIDENTIAL_NOT_CURRENT");
         setFeedback({

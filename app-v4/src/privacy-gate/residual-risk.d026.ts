@@ -249,6 +249,51 @@ export function assessTextResidualRisk(
   if (hasDirectSignal(canonical.text)) add("direct-signal", "blocker");
   return report("characters", total, total, true, findings);
 }
+/** Bounded whole-occurrence scan across a work's narrative sessions.
+ * This is evidence of repeated original material, NOT an identity linkage.
+ * A contextual false positive is not added to the protected-original index.
+ * Other actual direct detections of the same value still take precedence.
+ */
+export function assessNarrativeCollectionOriginals(
+  sessions: readonly ReviewSession[],
+  policy: PrivacyPolicyId
+): { readonly complete: boolean; readonly blocked: readonly number[] } {
+  const originals = new Set<string>();
+  const prepared: string[] = [];
+  let chars = 0,
+    sourceChars = 0;
+  try {
+    for (const session of sessions) {
+      if (!canFinalize(session)) return { complete: false, blocked: [] };
+      const artifact = buildSafeOutput(session);
+      chars += artifact.text.length;
+      sourceChars += session.originalText.length;
+      if (chars > MAX_COMPARISON || sourceChars > MAX_COMPARISON)
+        return { complete: false, blocked: [] };
+      prepared.push(normal(artifact.text));
+      for (const d of session.detections) {
+        if (!direct(d.type) || isAdjudicatedTextFalsePositive(session, d.id, policy, artifact.text))
+          continue;
+        const value = normal(
+          d.subtype === "nhc" ? (identityReferenceValue(d.original) ?? d.original) : d.original
+        );
+        if (value) originals.add(value);
+      }
+    }
+    if (!originals.size) return { complete: true, blocked: [] };
+    const matcher = originalMatcher(originals);
+    if (!matcher) return { complete: false, blocked: [] };
+    const blocked: number[] = [];
+    for (const [i, text] of prepared.entries()) {
+      const match = matcher(text);
+      if (match === null) return { complete: false, blocked };
+      if (match) blocked.push(i);
+    }
+    return { complete: true, blocked };
+  } catch {
+    return { complete: false, blocked: [] };
+  }
+}
 export function assessStructuredResidualRisk(
   configuration: StructuredConfiguration,
   plan: StructuredTransformPlan,

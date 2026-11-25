@@ -34,7 +34,8 @@
 import JSZip from "jszip";
 import { PDFDocument, PageSizes, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 
-import { batchSafeSummaryReady, type Job } from "../domain/job";
+import type { Job } from "../domain/job";
+import { batchClinicalOutputReady } from "../privacy-gate/batch-authorization.d026";
 import { deriveBatchFacts } from "../privacy-gate/privacyGateModel";
 import { getFinalText, type ReviewSession } from "../review/review-domain";
 import { buildSafePdfBytes } from "../output/pdf-builder";
@@ -99,7 +100,7 @@ export function deriveBatchSafeDocuments(
   job: Job,
   sessionsByIndex: Readonly<Record<number, ReviewSession>> | null
 ): readonly BatchSafeDocument[] {
-  if (!batchSafeSummaryReady(job)) {
+  if (!batchClinicalOutputReady(job, sessionsByIndex)) {
     throw new BatchSafeDeliverablesError(
       "deriveBatchSafeDocuments refuses to derive: the batch Safe deliverables are not " +
         "authorized while the review is incomplete, the derived completeness disagrees, " +

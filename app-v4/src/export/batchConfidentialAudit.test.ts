@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Writer-phase evidence for the REC-07 #89 batch Confidential Audit builder.
  *
@@ -222,7 +223,7 @@ function realisticBatch(): {
           : plainSession(index);
   }
   job = removeBatchItem(job, 5);
-  return { job: derivedBatch(job), sessions };
+  return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
 }
 
 // ---------------------------------------------------------------------------
@@ -276,7 +277,7 @@ describe("batch Confidential Audit builder (REC-07 #89)", () => {
     expect(BATCH_CONFIDENTIAL_AUDIT_FILENAME).toBe("auditoria-confidencial-lote.txt");
   });
 
-  it("keeps a deliberately removed failure bounded and the Safe CSV manifest intact", async () => {
+  it("keeps a deliberately removed failure bounded while unresolved originals block the Safe manifest", async () => {
     const { job, sessions } = realisticBatch();
     const text = await buildBatchConfidentialAuditText(job, sessions);
 
@@ -286,13 +287,8 @@ describe("batch Confidential Audit builder (REC-07 #89)", () => {
     expect(text).toContain("Estado: error (retirado del lote; sin cuerpo de auditoría).");
     expect(text).not.toContain("Session: ui-lote-5");
 
-    // The #87 Safe summary CSV is untouched: the removed failed item stays
-    // `error,retirado` and completed rows stay `completado`.
-    const csv = serializeBatchSummaryCsv(job);
-    expect(csv).toContain("indice_lote,estado,disposicion");
-    expect(csv).toContain("1,completado,");
-    expect(csv).toContain("6,error,retirado");
-    expect(csv).toContain("12,completado,");
+    // Restored direct identifiers block all Safe artifacts, even the manifest.
+    expect(() => serializeBatchSummaryCsv(job, sessions)).toThrow();
     expect(sessions[5]).toBeUndefined();
   });
 

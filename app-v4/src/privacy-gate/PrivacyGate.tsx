@@ -134,7 +134,8 @@ export function PrivacyGate(props: PrivacyGateProps): ReactElement {
   // operative checkpoint blocker is the active failed count (a deliberately
   // removed item is retained history); the Safe summary's own readiness is the
   // shared authority fact shown in the Output availability copy below.
-  const outputBlocked = view.batch === null ? !safeOutputReady : batchFailed;
+  const outputBlocked =
+    view.batch === null ? !safeOutputReady : batchFailed || (view.complete && !safeOutputReady);
   const actionRequired = view.pendingCount > 0 || batchFailed || hasJobErrors || outputBlocked;
   // #78 correction F1: the "Review complete" assertion is gated on the
   // authoritative `view.complete` fact (the Job's derived review completeness,

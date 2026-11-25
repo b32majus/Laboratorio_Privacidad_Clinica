@@ -1,3 +1,4 @@
+import { plainBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
 import { beginProcessing, completeProcessing } from "../domain/job";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -1010,8 +1011,11 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       expect(warning).toHaveTextContent("IDENTIFICADOR: 1");
       expect(warning).not.toHaveTextContent("612345678");
       expect(warning).not.toHaveTextContent("Carmen Sánchez");
-      const primary = screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" });
-      expect(primary).toBeEnabled();
+      const primary = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      expect(primary).toBeDisabled();
+      expect(
+        screen.queryByRole("button", { name: "Descargar documentos seguros (.zip)" })
+      ).toBeNull();
       expect(
         warning.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
@@ -1118,7 +1122,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("enables exactly one Safe CSV download when the batch is ready", async () => {
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={completedBatchJob()} review={null} />);
+      render(<ExportStep {...plainBatchFixture(completedBatchJob())} review={null} />);
 
       expect(RESULT_STATE("ready")).not.toBeNull();
       expect(screen.getByRole("heading", { name: "Listo para usar" })).toBeInTheDocument();
@@ -1140,7 +1144,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("becomes ready after an accepted removal while the manifest keeps the error history", async () => {
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={removedBatchJob()} review={null} />);
+      render(<ExportStep {...plainBatchFixture(removedBatchJob())} review={null} />);
 
       expect(RESULT_STATE("ready")).not.toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
@@ -1189,7 +1193,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
 
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={job} review={null} />);
+      render(<ExportStep {...plainBatchFixture(job)} review={null} />);
 
       // Hierarchy: Resultado heading, primary state, exactly one primary action.
       expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();

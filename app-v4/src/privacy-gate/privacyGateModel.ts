@@ -1,3 +1,8 @@
+import {
+  batchClinicalOutputReady,
+  batchBoundConfidentialReady,
+  currentBatchEvidence,
+} from "./batch-authorization.d026";
 import type { ResidualRiskReport } from "./residual-risk.d026";
 import type { ClinicalCandidateAssessment } from "../structured/transformed-dataset";
 /**
@@ -25,7 +30,6 @@ import {
   batchActiveFailedItems,
   batchFailedItems,
   batchItemStatus,
-  batchSafeSummaryReady,
   type BatchItemStatus,
   type Job,
 } from "../domain/job";
@@ -342,28 +346,7 @@ export function batchConfidentialAuditReady(
   job: Job,
   sessionsByIndex: Readonly<Record<number, ReviewSession>> | null
 ): boolean {
-  // 1. the accepted batch-ready prerequisite (shared with Safe readiness).
-  if (!batchSafeSummaryReady(job)) return false;
-  // 2. the current batch session authority must exist.
-  if (sessionsByIndex === null) return false;
-  const facts = deriveBatchFacts(job);
-  let auditedSections = 0;
-  for (let position = 0; position < facts.items.length; position += 1) {
-    const item = facts.items[position];
-    if (item.status === "completed") {
-      // 3. the item's exact current session, by original batch index.
-      const session = sessionsByIndex[position];
-      // 4. the session must still be finalizable.
-      if (session === undefined || !canFinalize(session)) return false;
-      auditedSections += 1;
-      continue;
-    }
-    // 6. only a deliberately removed failed item may remain unaudited;
-    //    any other item state (active failure, pending work) refuses.
-    if (item.status !== "error" || item.removed !== true) return false;
-  }
-  // 5. at least one auditable completed section.
-  return auditedSections > 0;
+  return batchBoundConfidentialReady(job, sessionsByIndex);
 }
 
 /**
@@ -616,7 +599,10 @@ function deriveBatchView(
     // CORA-87-02: the gate reflects the ONE shared Safe-summary readiness
     // authority, never a competing/mirror flag, so it cannot disagree with
     // the batch Result or the serializer about the same artifact.
-    safeOutputReady: batchSafeSummaryReady(job),
+    safeOutputReady: batchClinicalOutputReady(job, batchSessions),
+    ...(currentBatchEvidence(job, batchSessions)
+      ? { residualRisk: currentBatchEvidence(job, batchSessions)!.report }
+      : {}),
     // CORA-89-01: the batch Confidential Audit availability is the ONE shared
     // batch-Confidential availability authority (batch-ready prerequisite +
     // exact current finalizable per-item session set + at least one audited
