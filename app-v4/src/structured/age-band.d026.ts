@@ -1,14 +1,22 @@
-import { generalizeCompletedYears as generalizeDecade } from "../engine/age-operator";
+import {
+  AGE_BAND_WIDTHS,
+  ageBandWidthAllowed,
+  generalizeCompletedYears as generalizeShared,
+  type AgeBandWidth,
+} from "../engine/age-operator";
 import { isBlankCell, type StructuredCell } from "./grid";
 import type { PrivacyPolicyId } from "../domain/job";
 
-/** D026 provisional policy matrix: narrow bands only under Standard. */
+export { AGE_BAND_WIDTHS, type AgeBandWidth } from "../engine/age-operator";
+
+/** D026 policy eligibility; legacy UI calls without a policy remain accepted. */
 export function ageBandActionAllowed(action: string, policyId?: PrivacyPolicyId): boolean {
-  return action !== "age-band-5" || policyId === undefined || policyId === "standard";
+  if (!action.startsWith("age-band-")) return true;
+  const width = Number(action.slice("age-band-".length));
+  if (!AGE_BAND_WIDTHS.includes(width as AgeBandWidth)) return false;
+  return policyId === undefined || ageBandWidthAllowed(width, policyId);
 }
 
-export const AGE_BAND_WIDTHS = [5, 10, 15, 20] as const;
-export type AgeBandWidth = (typeof AGE_BAND_WIDTHS)[number];
 export type AgeBandOutcome =
   | { readonly kind: "transformed"; readonly value: string }
   | { readonly kind: "absent" }
@@ -27,7 +35,5 @@ export function generalizeCompletedYears(
   else return { kind: "review-required", reason: "invalid-age" };
   if (!Number.isSafeInteger(years) || years < 0)
     return { kind: "review-required", reason: "invalid-age" };
-  if (width === 10 || years >= 90) return { kind: "transformed", value: generalizeDecade(years) };
-  const start = Math.floor(Math.min(years, 89) / width) * width;
-  return { kind: "transformed", value: `${start}–${Math.min(start + width - 1, 89)} años` };
+  return { kind: "transformed", value: generalizeShared(years, width) };
 }

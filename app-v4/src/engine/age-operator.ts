@@ -17,9 +17,8 @@
  * - pediatric `meses`/`semanas` collapse to `"<1 año"`;
  * - `standard` and `strict` share this identical mapping: `strictMode` is
  *   validated but does NOT change AGE banding;
- * - `external-ai` and `longitudinal-research` intentionally have NO AGE
- *   mapping (they fail typed in `./policy`); this operator is never cloned
- *   onto them.
+ * - the same accepted AGE mapping is available across the four V4 profiles;
+ *   profile-specific width eligibility is checked by {@link ageBandWidthAllowed}.
  *
  * The bands are DATA/CONFIG, not branch spaghetti: {@link AGE_DECADE_BANDS},
  * {@link AGE_TOP_CODE}, {@link AGE_TOP_MIN_YEARS} and
@@ -89,6 +88,10 @@ export const AGE_TOP_CODE = "90+ años";
 /** Lowest completed-year value that maps to {@link AGE_TOP_CODE}. */
 export const AGE_TOP_MIN_YEARS = 90;
 
+/** Supported completed-year band widths shared by text and structured paths. */
+export const AGE_BAND_WIDTHS = Object.freeze([5, 10, 15, 20] as const);
+export type AgeBandWidth = (typeof AGE_BAND_WIDTHS)[number];
+
 /** Label for pediatric month/week observations (always under one year). */
 export const AGE_PEDIATRIC_LABEL = "<1 año";
 
@@ -156,14 +159,34 @@ function labelForCompletedYears(years: number): string {
  * Fail-closed (D-009): a non-integer, negative or out-of-band value raises
  * the typed {@link AgeOperatorError} — never a guessed label.
  */
-export function generalizeCompletedYears(years: number): string {
-  if (!Number.isInteger(years) || years < 0) {
+export function generalizeCompletedYears(years: number, width: AgeBandWidth = 10): string {
+  if (!AGE_BAND_WIDTHS.includes(width)) {
+    throw new AgeOperatorError(
+      "invalid-age-observation",
+      "generalizeCompletedYears requires a supported age-band width."
+    );
+  }
+  if (!Number.isSafeInteger(years) || years < 0) {
     throw new AgeOperatorError(
       "invalid-age-observation",
       "generalizeCompletedYears requires a non-negative integer completed-year count; failing closed instead of guessing an age band."
     );
   }
-  return labelForCompletedYears(years);
+  if (width === 10 || years >= AGE_TOP_MIN_YEARS) return labelForCompletedYears(years);
+  const start = Math.floor(years / width) * width;
+  const end = Math.min(start + width - 1, AGE_TOP_MIN_YEARS - 1);
+  return `${start}–${end} años`;
+}
+
+/** Whether a band width is accepted by a current V4 privacy profile. */
+export function ageBandWidthAllowed(width: unknown, policyId: unknown): boolean {
+  const supported = AGE_BAND_WIDTHS.includes(width as AgeBandWidth);
+  const knownPolicy =
+    policyId === "standard" ||
+    policyId === "strict" ||
+    policyId === "external-ai" ||
+    policyId === "longitudinal-research";
+  return supported && knownPolicy && (width !== 5 || policyId === "standard");
 }
 
 /**
@@ -195,7 +218,7 @@ export class AgeGeneralizeOperator implements Operator {
     }
 
     if (observation.subtype === AGE_YEAR_SUBTYPE) {
-      return labelForCompletedYears(parseCompletedYears(observation.text));
+      return generalizeCompletedYears(parseCompletedYears(observation.text));
     }
     if (observation.subtype !== undefined && AGE_PEDIATRIC_SUBTYPES.includes(observation.subtype)) {
       return AGE_PEDIATRIC_LABEL;
