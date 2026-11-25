@@ -114,6 +114,14 @@ function hasDirectSignal(s: string): boolean {
   const tokens = s.match(/[\p{L}\p{N}.+_%@-]+/gu) ?? [];
   const separatedPhones =
     s.match(/(?:^|[^\p{L}\p{N}])(?:\+34[ .-]?)?[6789](?:[ .-]?\d){8}(?=$|[^\p{L}\p{N}])/gu) ?? [];
+  // Explicit document/record labels with a bounded code: high-signal shapes
+  // the detector may have missed. The value is never retained or reported.
+  const labelledDocument =
+    /(?:^|[^\p{L}\p{N}])(?:documento|dni|nif|nie)\s*:?\s*(?:[a-z]{0,3}[\s.\-]?)?\d(?:[\s.\-]?\d){6,}[a-z0-9/.\-]*/iu;
+  const labelledRecord =
+    /(?:^|[^\p{L}\p{N}])(?:nhc|n\.?h\.?c\.?|n[º°]?\s*historia(?:\s+cl[ií]nica)?|historia\s+cl[ií]nica|h\.?c\.?)\s*[:.\-]?\s*[a-z]{0,4}\d(?:[\s.\-]?\d){2,}[a-z0-9/.\-]*/iu;
+  const labelledCard =
+    /(?:^|[^\p{L}\p{N}])(?:cip|sip|tis|tsi|ts|tarjeta\s+sanitaria)\s*[:.\-]?\s*[a-z]{0,4}[\s.\-]?\d(?:[\s.\-]?\d){5,15}[a-z0-9/.\-]*/iu;
   return (
     separatedPhones.length > 0 ||
     tokens.some((t) =>
@@ -121,9 +129,9 @@ function hasDirectSignal(s: string): boolean {
         (k) => k === "dni-nie-like" || k === "email-like" || k === "phone-like"
       )
     ) ||
-    /(?:^|[^\p{L}\p{N}])(?:nhc|n\.h\.c\.|historia clínica)\s*:\s*(?:[a-z]*\d{3,}[a-z\d/-]*)\b/iu.test(
-      s
-    )
+    labelledDocument.test(s) ||
+    labelledRecord.test(s) ||
+    labelledCard.test(s)
   );
 }
 // Recognize exact precision even if free edits change the original format

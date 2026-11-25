@@ -83,12 +83,18 @@ export function detectIdentificadores(text) {
         });
     }
 
-    // DNI después de etiqueta
-    const docLabelRegex = /(?:Documento|DNI|NIF)\s*:\s*([^\n\r]+?)(?=\s*$|\s*\n|\r)/gmi;
+    // DNI/NIF/NIE después de etiqueta: formatos documentales acotados.
+    // Se captura SOLO el valor (compacto, con guiones/espacios admitidos),
+    // nunca el resto de la línea ni la frase clínica que siga.
+    const docValuePattern = '(?:(?:[XYZxyz][\\s\\-]?\\d{7}|\\d{4}[\\s\\-]?\\d{4})[\\s\\-]?[A-Za-z]|[A-Za-z]{0,3}[\\s\\-]?\\d{4,}[A-Za-z0-9/\\-]*)';
+    const docLabelRegex = new RegExp(
+        `\\b(?:Documento|DNI|NIF|NIE)\\s*:?\\s*(${docValuePattern})(?=$|[^\\p{L}\\p{N}])`,
+        'giu'
+    );
     while ((match = docLabelRegex.exec(text)) !== null) {
         const doc = match[1].trim();
         if (doc.length > 0) {
-            const startPos = match.index + match[0].indexOf(doc);
+            const startPos = match.index + match[0].lastIndexOf(doc);
             addEntity({
                 type: 'IDENTIFICADOR',
                 subtype: 'dni',
@@ -100,21 +106,30 @@ export function detectIdentificadores(text) {
         }
     }
 
-    // NHC (Historia Clínica)
-    const nhcRegex = /\b(?:NHC|Historia|H\.?C\.?)\s*:?\s*(\d+)/gi;
+    // NHC (Historia Clínica). Separadores admitidos entre etiqueta y valor
+    // (dos puntos, guion, espacios) y dentro del código; se captura solo el
+    // código alfanumérico acotado, no texto clínico posterior.
+    const nhcLabelPattern = '(?:NHC|N\\.H\\.C\\.|N[º°]?\\s*Historia(?:\\s+Cl[ií]nica)?|Historia(?:\\s+Cl[ií]nica)?|H\\.?C\\.?)';
+    const nhcCodePattern = '([A-Z0-9][A-Z0-9/.\\-]*\\d[A-Z0-9/.\\-]*)';
+    const nhcRegex = new RegExp(`\\b${nhcLabelPattern}\\s*[:.\\-]?\\s*${nhcCodePattern}\\b`, 'giu');
     while ((match = nhcRegex.exec(text)) !== null) {
+        const code = match[1].trim();
+        const startPos = match.index + match[0].lastIndexOf(code);
         addEntity({
             type: 'IDENTIFICADOR',
             subtype: 'nhc',
-            text: match[0],
-            original: match[0],
-            position: { start: match.index, end: match.index + match[0].length },
+            text: code,
+            original: code,
+            position: { start: startPos, end: startPos + code.length },
             confidence: 0.95
         });
     }
 
     // NHC con separadores: "2024/089756", "2023-456789", etc.
-    const nhcFormatRegex = /\b(?:NHC|N[º°]?\s*Historia|H\.?C\.?)\s*:?\s*([A-Z0-9]{2,}[\/\-][A-Z0-9]{3,}|\d{4}[\/\-]\d{5,8})\b/gi;
+    const nhcFormatRegex = new RegExp(
+        `\\b${nhcLabelPattern}\\s*[:.\\-]?\\s*([A-Z0-9]{2,}[/\\-][A-Z0-9]{3,}|\\d{4}[/\\-]\\d{5,8})\\b`,
+        'giu'
+    );
     while ((match = nhcFormatRegex.exec(text)) !== null) {
         const code = match[1];
         const startPos = match.index + match[0].lastIndexOf(code);
@@ -141,8 +156,14 @@ export function detectIdentificadores(text) {
         });
     }
 
-    // Tarjeta sanitaria: CIP/SIP/TIS/TSI con etiqueta
-    const tarjetaSanitariaRegex = /\b(?:CIP|SIP|TIS|TSI|Tarjeta\s+Sanitaria|N[úu]mero\s+de\s+Tarjeta\s+Sanitaria)\s*:?\s*([A-Z]{0,4}\d{6,16}[A-Z0-9]{0,4})\b/gi;
+    // Tarjeta sanitaria: CIP/SIP/TIS/TSI/TS con etiqueta. Separadores
+    // admitidos entre etiqueta y valor y dentro del código; solo variantes
+    // alfanuméricas acotadas con dígitos.
+    const tarjetaSanitariaRegex = new RegExp(
+        '\\b(?:CIP|SIP|TIS|TSI|TS|Tarjeta\\s+Sanitaria|N[úu]mero\\s+de\\s+Tarjeta\\s+Sanitaria)' +
+            '\\s*[:.\\-]?\\s*([A-Z]{0,4}[\\s\\-]?\\d(?:[\\s\\-]?\\d){5,15}[A-Z0-9]{0,4})\\b',
+        'giu'
+    );
     while ((match = tarjetaSanitariaRegex.exec(text)) !== null) {
         const codigo = match[1].trim();
         const startPos = match.index + match[0].lastIndexOf(codigo);

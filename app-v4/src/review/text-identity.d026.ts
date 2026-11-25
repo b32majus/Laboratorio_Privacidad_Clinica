@@ -12,7 +12,8 @@ const fail = (): never => {
   throw new Error("Invalid identity correspondence");
 };
 const EMPTY: readonly TextIdentityGroup[] = Object.freeze([]);
-const LABEL = /^(?:NHC|N\.H\.C\.|N[º°]?\s*Historia|Historia|H\.?C\.?)\s*:?\s*/i;
+const LABEL =
+  /^(?:NHC|N\.H\.C\.|N[º°]?\s*Historia(?:\s+cl[ií]nica)?|Historia(?:\s+cl[ií]nica)?|H\.?C\.?)\s*[:\-]?\s*/i;
 const CODE = /^(?:\d+|[A-Z0-9]{2,}[/-][A-Z0-9]{3,})$/i;
 const GROUP_CODE = /^[A-Z][A-Z0-9]{0,9}_\d{3,}$/;
 /** An exact value, not an identity inference. Leading zeros and case are significant. */
@@ -28,7 +29,7 @@ function referenceValue(session: ReviewSession, d: ReviewDetection): string | un
     if (/[\p{L}\p{N}/-]/u.test(session.originalText.charAt(d.start - 1))) return undefined;
     if (
       /^\d+$/.test(code) &&
-      !/(?:^|[^\p{L}\p{N}])(?:NHC|N\.H\.C\.|N[º°]?\s*Historia|Historia|H\.?C\.?)\s*:?\s*$/iu.test(
+      !/(?:^|[^\p{L}\p{N}])(?:NHC|N\.H\.C\.|N[º°]?\s*Historia(?:\s+cl[ií]nica)?|Historia(?:\s+cl[ií]nica)?|H\.?C\.?)\s*[:\-]?\s*$/iu.test(
         session.originalText.slice(0, d.start)
       )
     )

@@ -54,16 +54,28 @@ export function detectUbicaciones(text, locationData, normalizeText) {
     const palabrasFinHospitalRegex = new RegExp(`\\s+(del?\\s+\\d+\\s+)?(${palabrasFinHospital.join('|')}).*$`, 'gi');
 
     // === HOSPITALES POR PATRÓN ===
-    const hospitalRegex = /\b(?:complejo hospitalario|hospital|clínica|clinica|centro de salud|consultorio|h\.u\.|h\.)\s+(?:(?:universitario|infantil|general|regional|comarcal|provincial|materno|clínico|clinico)\s+)*(?:de\s+(?:día\s+|dia\s+)?)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:de\s+la\s+|del\s+|de\s+)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)*/gi;
-    while ((match = hospitalRegex.exec(text)) !== null) {
-        let hospital = match[0].trim();
-        hospital = hospital.replace(palabrasFinHospitalRegex, '').trim();
-        hospital = hospital.replace(/\s+del?\s+\d{1,2}\s*(?:de\s+)?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)?\s*\d{0,4}$/gi, '').trim();
-        hospital = hospital.replace(/\s+el\s+\d{1,2}\s+de\s*$/gi, '').trim();
-        if (hospital.length < 10) continue;
-        if (/\s+(de|del|el|la)$/i.test(hospital)) continue;
-        addEntity('hospital', hospital, match.index, 0.95);
-    }
+    // `h.` sola es ambigua: "cada 12 h. Prednisona" es una unidad de tiempo,
+    // no un hospital. Solo se reconoce la abreviatura desnuda con un
+    // descriptor hospitalario inequívoco y nunca cuando la precede una
+    // cantidad (horas, incluido decimal o "8h."). `h.u.` y los nombres
+    // explícitos conservan su reconocimiento.
+    const hospitalRegex = /\b(?:complejo hospitalario|hospital|clínica|clinica|centro de salud|consultorio|h\.u\.)\s+(?:(?:universitario|infantil|general|regional|comarcal|provincial|materno|clínico|clinico)\s+)*(?:de\s+(?:día\s+|dia\s+)?)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:de\s+la\s+|del\s+|de\s+)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)*/gi;
+    const hospitalAbrevRegex = /\bh\.\s+(?:(?:universitario|infantil|general|regional|comarcal|provincial|materno|clínico|clinico)\s+)+(?:de\s+(?:día\s+|dia\s+)?)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+(?:de\s+la\s+|del\s+|de\s+)?[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+)*/gi;
+    const precedidoPorCantidad = (start) => /\d(?:[.,]\d+)?\s*$/i.test(text.slice(Math.max(0, start - 16), start));
+    const registrarHospitales = (regex, guardarCantidad) => {
+        while ((match = regex.exec(text)) !== null) {
+            if (guardarCantidad && precedidoPorCantidad(match.index)) continue;
+            let hospital = match[0].trim();
+            hospital = hospital.replace(palabrasFinHospitalRegex, '').trim();
+            hospital = hospital.replace(/\s+del?\s+\d{1,2}\s*(?:de\s+)?(?:enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)?\s*\d{0,4}$/gi, '').trim();
+            hospital = hospital.replace(/\s+el\s+\d{1,2}\s+de\s*$/gi, '').trim();
+            if (hospital.length < 10) continue;
+            if (/\s+(de|del|el|la)$/i.test(hospital)) continue;
+            addEntity('hospital', hospital, match.index, 0.95);
+        }
+    };
+    registrarHospitales(hospitalRegex, false);
+    registrarHospitales(hospitalAbrevRegex, true);
 
     // === HOSPITALES POR DICCIONARIO ===
     if (hospitalesList.length > 0) {
@@ -77,7 +89,7 @@ export function detectUbicaciones(text, locationData, normalizeText) {
                 const startPos = match.index;
                 const endPos = startPos + match[0].length;
                 const around = text.slice(Math.max(0, startPos - 35), Math.min(text.length, endPos + 25));
-                const hasContext = /(hospital|h\.u\.|cl[ií]nica|centro\s+de\s+salud|ingresad[oa]|derivad[oa]|seguimiento|urgencias|consulta)/i.test(around);
+                const hasContext = /(hospital|h\.u\.|\bh\.|cl[ií]nica|centro\s+de\s+salud|ingresad[oa]|derivad[oa]|seguimiento|urgencias|consulta)/i.test(around);
                 if (hasContext) {
                     addEntity('hospital', match[0], startPos, 0.91);
                 }

@@ -229,6 +229,38 @@ describe("D4a integrity edge cases", () => {
       confirmTextIdentityGroup(a, a, selection(a, [2, 3], "XPAC"), "standard", preview.code)
     ).not.toThrow();
   });
+  it.each(["NHC-", "NHC:", "N.H.C. -", "Historia clínica:"])(
+    "supports an exact code-only NHC after %s without weakening identity boundaries",
+    (label) => {
+      const code = "00092145";
+      const name = "Persona Ficticia";
+      const text = label + " " + code + ". Nombre: " + name + ".";
+      const start = text.indexOf(code);
+      const nameStart = text.indexOf(name);
+      const make = (end: number) =>
+        createReviewSession({
+          originalText: text,
+          detections: [
+            { type: "IDENTIFICADOR", subtype: "nhc", start, end, proposed: "" },
+            {
+              type: "NOMBRE",
+              subtype: "paciente",
+              start: nameStart,
+              end: nameStart + name.length,
+              proposed: "Paciente 1",
+            },
+          ],
+        });
+      const valid = make(start + code.length);
+      expect(previewTextIdentityGroup(valid, selection(valid, [0, 1]), "standard").code).toBe(
+        "PAC_001"
+      );
+      const partial = make(start + code.length - 1);
+      expect(() =>
+        previewTextIdentityGroup(partial, selection(partial, [0, 1]), "standard")
+      ).toThrow();
+    }
+  );
   it("accepts an exact code-only NHC with explicit label and rejects partial captures", () => {
     const text = "NHC: 00012345. Persona Ficticia.";
     const make = (end: number) =>
