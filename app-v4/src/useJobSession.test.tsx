@@ -1750,3 +1750,52 @@ describe("D026 D1b narrative age authority", () => {
     expect(result.current.review).toBe(strict);
   });
 });
+
+describe("D026 D2 narrative location authority", () => {
+  it("applies an existing alias/generalization only under the live session and policy", async () => {
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({
+        type: "pasted-text",
+        text: "Se derivó al Hospital Virgen del Rocío desde Sevilla para pruebas complementarias.",
+      })
+    );
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const s = result.current.review!,
+      center = s.detections.find((d) => d.type === "UBICACION" && d.subtype === "hospital")!,
+      city = s.detections.find((d) => d.type === "UBICACION" && d.subtype === "ciudad")!;
+    expect(center).toBeDefined();
+    expect(city).toBeDefined();
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(s, center.id, "generalize", "strict")
+    );
+    expect(result.current.review).toBe(s);
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(s, center.id, "generalize", "standard")
+    );
+    expect(result.current.review?.decisions[center.id]).toMatchObject({
+      status: "modified",
+      replacement: "Centro Sanitario",
+    });
+    const next = result.current.review!;
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(s, city.id, "pseudonymize", "standard")
+    );
+    expect(result.current.review).toBe(next);
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(next, city.id, "pseudonymize", "standard")
+    );
+    expect(result.current.review?.decisions[city.id]).toMatchObject({
+      status: "modified",
+      replacement: city.proposed,
+    });
+    const done = result.current.review!;
+    act(() => result.current.resetTextDecision(done, center.id));
+    expect(result.current.review?.decisions[center.id]).toBeUndefined();
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
+  });
+});

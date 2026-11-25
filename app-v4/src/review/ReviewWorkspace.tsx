@@ -1,3 +1,4 @@
+import { availableTextLocationTreatments, type TextLocationTreatment } from "./text-location.d026";
 import type { PrivacyPolicyId } from "../domain/job";
 import type { AgeBandWidth } from "../engine/age-operator";
 import { availableTextAgeBands } from "./text-age.d026";
@@ -139,6 +140,12 @@ export type ReviewWorkspaceProps = {
     expected: ReviewSession,
     id: string,
     width: AgeBandWidth,
+    policy: PrivacyPolicyId
+  ) => void;
+  readonly onConfirmLocationTreatment?: (
+    expected: ReviewSession,
+    id: string,
+    action: TextLocationTreatment,
     policy: PrivacyPolicyId
   ) => void;
   readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
@@ -866,6 +873,44 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
               }
             : undefined
         }
+        onConfirmLocationTreatment={
+          clinical && props.onConfirmLocationTreatment
+            ? (expected, id, action, policy, label) => {
+                const current = currentContextRef.current;
+                if (
+                  disposedRef.current ||
+                  current.session !== expected ||
+                  current.selected?.id !== id ||
+                  current.policyId !== policy ||
+                  replacementDraft ||
+                  noteDraft ||
+                  currentManual ||
+                  keepOriginalPending ||
+                  decisionReceipt ||
+                  groupReceipt
+                )
+                  return;
+                try {
+                  const choice = availableTextLocationTreatments(expected, id, policy).find(
+                    (x) => x.action === action
+                  );
+                  if (!choice || choice.label !== label) return;
+                  props.onConfirmLocationTreatment?.(expected, id, action, policy);
+                  setDecisionReceipt({
+                    session: expected,
+                    id,
+                    decision: "modified",
+                    replacement: choice.label,
+                    note: undefined,
+                  });
+                } catch {
+                  setError(
+                    "No se pudo aplicar el tratamiento de ubicación. Revisa el hallazgo actual."
+                  );
+                }
+              }
+            : undefined
+        }
         onResetDecision={
           props.onResetDecision
             ? (id) => {
@@ -1559,21 +1604,37 @@ function truncate(text: string): string {
 }
 
 /** A choice is a draft, not a review decision. Bind it to the exact context. */
-function NarrativeAgeBandControl({
+type NarrativeTreatmentOption<T extends string | number> = {
+  value: T;
+  title: string;
+  label: string;
+};
+/** Shared transient selector: options do not become decisions until explicitly confirmed. */
+function NarrativeTreatmentControl<T extends string | number>({
   session,
   id,
   policyId,
   blocked,
+  options,
+  controlId,
+  controlLabel,
+  placeholder,
+  applyLabel,
   onConfirm,
 }: {
   session: ReviewSession;
   id: string;
   policyId: PrivacyPolicyId;
   blocked: boolean;
+  options: readonly NarrativeTreatmentOption<T>[];
+  controlId: string;
+  controlLabel: string;
+  placeholder: string;
+  applyLabel: string;
   onConfirm: (
     expected: ReviewSession,
     id: string,
-    width: AgeBandWidth,
+    value: T,
     policy: PrivacyPolicyId,
     label: string
   ) => void;
@@ -1582,7 +1643,7 @@ function NarrativeAgeBandControl({
     session: ReviewSession;
     id: string;
     policyId: PrivacyPolicyId;
-    width: AgeBandWidth;
+    value: T;
   } | null>(null);
   const valid =
     choice !== null &&
@@ -1591,37 +1652,36 @@ function NarrativeAgeBandControl({
     choice.policyId === policyId &&
     !blocked;
   if (choice && !valid) setChoice(null);
-  const options = availableTextAgeBands(session, id, policyId);
-  const selected = valid ? options.find((option) => option.width === choice.width) : undefined;
+  const selected = valid ? options.find((option) => option.value === choice.value) : undefined;
   const intent = useRef<typeof choice>(null);
   intent.current = selected ? choice : null;
   if (!options.length) return null;
   return (
     <div className="rounded border border-primary bg-white p-3">
-      <label htmlFor="d026-text-age-band" className="block text-sm font-semibold text-neutral-800">
-        Intervalo de edad
+      <label htmlFor={controlId} className="block text-sm font-semibold text-neutral-800">
+        {controlLabel}
       </label>
       <select
-        id="d026-text-age-band"
+        id={controlId}
         className={`mt-1 w-full rounded border border-primary bg-white px-2 py-2 text-sm ${focusRing}`}
-        value={selected?.width ?? ""}
+        value={selected?.value ?? ""}
         disabled={blocked}
         onChange={(event) => {
           intent.current = null;
-          const next = options.find((option) => String(option.width) === event.target.value);
-          setChoice(next ? { session, id, policyId, width: next.width } : null);
+          const next = options.find((option) => String(option.value) === event.target.value);
+          setChoice(next ? { session, id, policyId, value: next.value } : null);
         }}
       >
-        <option value="">Elegir intervalo</option>
+        <option value="">{placeholder}</option>
         {options.map((option) => (
-          <option key={option.width} value={option.width}>
-            {option.width} años
+          <option key={option.value} value={option.value}>
+            {option.title}
           </option>
         ))}
       </select>
       {selected && (
         <p className="mt-2 text-xs" role="status">
-          Resultado propuesto: {selected.label}
+          Resultado propuesto: {selected.label === "" ? "Eliminar fragmento" : selected.label}
         </p>
       )}
       <button
@@ -1632,14 +1692,14 @@ function NarrativeAgeBandControl({
           if (event.detail >= 2 || !selected || !choice || intent.current !== choice || blocked)
             return;
           intent.current = null;
-          onConfirm(session, id, selected.width, policyId, selected.label);
+          onConfirm(session, id, selected.value, policyId, selected.label);
           setChoice(null);
         }}
         onKeyDown={(event) => {
           if (event.repeat && (event.key === "Enter" || event.key === " ")) event.preventDefault();
         }}
       >
-        Aplicar intervalo
+        {applyLabel}
       </button>
     </div>
   );
@@ -1695,6 +1755,13 @@ function InspectorPane(props: {
     expected: ReviewSession,
     id: string,
     width: AgeBandWidth,
+    policy: PrivacyPolicyId,
+    label: string
+  ) => void;
+  onConfirmLocationTreatment?: (
+    expected: ReviewSession,
+    id: string,
+    action: TextLocationTreatment,
     policy: PrivacyPolicyId,
     label: string
   ) => void;
@@ -1950,12 +2017,48 @@ function InspectorPane(props: {
             </button>
           )}
           {props.clinicalExceptions && props.policyId && props.onConfirmAgeBand && (
-            <NarrativeAgeBandControl
+            <NarrativeTreatmentControl
+              key="age-band"
               session={session}
               id={selected.id}
               policyId={props.policyId}
               blocked={Boolean(props.ageBandBlocked)}
+              options={availableTextAgeBands(session, selected.id, props.policyId).map((x) => ({
+                value: x.width,
+                title: `${x.width} años`,
+                label: x.label,
+              }))}
+              controlId="d026-text-age-band"
+              controlLabel="Intervalo de edad"
+              placeholder="Elegir intervalo"
+              applyLabel="Aplicar intervalo"
               onConfirm={props.onConfirmAgeBand}
+            />
+          )}
+          {props.clinicalExceptions && props.policyId && props.onConfirmLocationTreatment && (
+            <NarrativeTreatmentControl
+              key="location-treatment"
+              session={session}
+              id={selected.id}
+              policyId={props.policyId}
+              blocked={Boolean(props.ageBandBlocked)}
+              options={availableTextLocationTreatments(session, selected.id, props.policyId).map(
+                (x) => ({
+                  value: x.action,
+                  title:
+                    x.action === "pseudonymize"
+                      ? "Seudonimizar"
+                      : x.action === "generalize"
+                        ? "Generalizar"
+                        : "Eliminar",
+                  label: x.label,
+                })
+              )}
+              controlId="d026-text-location-treatment"
+              controlLabel="Tratamiento de ubicación"
+              placeholder="Elegir tratamiento"
+              applyLabel="Aplicar tratamiento"
+              onConfirm={props.onConfirmLocationTreatment}
             />
           )}
           {props.clinicalExceptions &&

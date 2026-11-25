@@ -1,5 +1,9 @@
 import { confirmDirectDeletions } from "./review/text-exceptions.d026";
 import { confirmTextAgeBand } from "./review/text-age.d026";
+import {
+  confirmTextLocationTreatment,
+  type TextLocationTreatment,
+} from "./review/text-location.d026";
 import type { AgeBandWidth } from "./engine/age-operator";
 import { ageBandActionAllowed } from "./structured/age-band.d026";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1159,6 +1163,40 @@ export function useJobSession() {
     []
   );
 
+  const confirmNarrativeLocationTreatment = useCallback(
+    (
+      expected: ReviewSession,
+      id: string,
+      action: TextLocationTreatment,
+      expectedPolicy: PrivacyPolicyId
+    ) => {
+      const current = stateRef.current;
+      if (
+        !current.job ||
+        current.job.policyId !== expectedPolicy ||
+        current.job.kind !== "text" ||
+        current.job.currentStep !== "review" ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const jobId = current.job.id,
+        policyId = current.job.policyId;
+      const next = confirmTextLocationTreatment(expected, expected, id, action, expectedPolicy);
+      setState((live) =>
+        live.job?.id === jobId &&
+        live.job.policyId === policyId &&
+        live.job.kind === "text" &&
+        live.job.currentStep === "review" &&
+        live.review === expected &&
+        !live.batch
+          ? { job: withDerivedReviewState(live.job, next), review: next, batch: null }
+          : live
+      );
+    },
+    []
+  );
+
   const resetTextDecision = useCallback((expected: ReviewSession, id: string) => {
     const current = stateRef.current;
     if (
@@ -1850,6 +1888,7 @@ export function useJobSession() {
     decide,
     confirmTextDirectDeletions,
     confirmNarrativeAgeBand,
+    confirmNarrativeLocationTreatment,
     resetTextDecision,
     addManual,
     selectDocument,

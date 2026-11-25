@@ -6,33 +6,15 @@ import {
   type AgeBandWidth,
 } from "../engine/age-operator";
 import { applyDecision, type ReviewSession } from "./review-domain";
-import { decisionStatusOf } from "./reviewWorkspaceModel";
+import { eligibleNarrativeTreatmentDetection } from "./text-treatment-eligibility.d026";
 
 export function availableTextAgeBands(
   session: ReviewSession,
   id: string,
   policyId: unknown
 ): readonly { width: AgeBandWidth; label: string }[] {
-  const detection = session.detections.find((candidate) => candidate.id === id);
-  if (
-    !detection ||
-    detection.type !== "EDAD" ||
-    detection.subtype !== "anios" ||
-    detection.source !== "engine" ||
-    detection.requiresReview !== true ||
-    detection.lowConfidence === true ||
-    decisionStatusOf(session, id) !== "pending" ||
-    !Number.isInteger(detection.start) ||
-    !Number.isInteger(detection.end) ||
-    detection.start < 0 ||
-    detection.end <= detection.start ||
-    detection.end > session.originalText.length ||
-    detection.original !== session.originalText.slice(detection.start, detection.end) ||
-    session.detections.some(
-      (other) => other.id !== id && other.start < detection.end && detection.start < other.end
-    )
-  )
-    return [];
+  const detection = eligibleNarrativeTreatmentDetection(session, id);
+  if (!detection || detection.type !== "EDAD" || detection.subtype !== "anios") return [];
 
   let years: number;
   try {
