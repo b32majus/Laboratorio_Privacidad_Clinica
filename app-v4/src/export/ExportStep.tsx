@@ -130,7 +130,7 @@ const zoneHeading = "font-display text-lg font-bold text-neutral-800";
 const zoneBody = "max-w-2xl text-sm leading-relaxed text-neutral-700";
 const blockedNote =
   "mt-3 rounded border border-primary-dark bg-surface-light px-3 py-2 text-sm font-semibold text-neutral-800";
-const primaryButton = `mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
+const primaryButton = `mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
 const secondaryButton = `mt-3 rounded border border-primary-dark px-4 py-2 text-sm font-semibold text-neutral-800 hover:bg-primary-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
 
 /** Presentation-only aggregation of canonical restored facts; never output authority. */
@@ -635,7 +635,7 @@ function StructuredExport({
             onClick={handleDownloadSafe}
             disabled={blocked}
             aria-describedby={blocked ? "safe-structured-blocked-reason" : undefined}
-            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
+            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
           >
             Descargar salida estructurada segura (.csv)
           </button>
@@ -644,7 +644,7 @@ function StructuredExport({
             onClick={() => void handleDownloadSafeXlsx()}
             disabled={blocked}
             aria-describedby={blocked ? "safe-structured-blocked-reason" : undefined}
-            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
+            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
           >
             Descargar salida estructurada segura (.xlsx)
           </button>
@@ -725,7 +725,7 @@ function StructuredExport({
                 <button
                   type="button"
                   onClick={() => void handleConfirmConfidential()}
-                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
                 >
                   Confirmar descarga confidencial (
                   {pendingConfirmation === "txt" ? ".txt" : ".xlsx"})
@@ -1395,7 +1395,7 @@ function BatchResult({
                 <button
                   type="button"
                   onClick={() => void handleConfirmBatchConfidential()}
-                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
                 >
                   Confirmar descarga confidencial
                 </button>

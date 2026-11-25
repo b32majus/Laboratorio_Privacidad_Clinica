@@ -474,7 +474,7 @@ export function StructuredExceptionWorkspace(
                   type="button"
                   disabled={selected.size === 0 || bulkAction === ""}
                   onClick={applyBulk}
-                  className={`sx-c22-apply rounded bg-primary-dark px-3 py-2 text-sm font-semibold text-white hover:bg-[#835852] disabled:opacity-60 ${focusRing}`}
+                  className={`sx-c22-apply rounded bg-primary-dark px-3 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:opacity-60 ${focusRing}`}
                 >
                   Aplicar a {selected.size} {selected.size === 1 ? "columna" : "columnas"}
                 </button>

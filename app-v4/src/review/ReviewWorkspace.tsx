@@ -1600,7 +1600,7 @@ function FilterProgressPane(props: {
           <button
             type="button"
             onClick={onJumpToInspector}
-            className={`mt-3 w-full rounded border border-primary-dark bg-primary-dark px-3 py-2 text-sm font-semibold text-white hover:bg-[#835852] lg:hidden ${focusRing}`}
+            className={`mt-3 w-full rounded border border-primary-dark bg-primary-dark px-3 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] lg:hidden ${focusRing}`}
           >
             Ir a los controles de decisión del hallazgo seleccionado
           </button>
@@ -2248,7 +2248,7 @@ function InspectorPane(props: {
                   event.preventDefault();
                 }
               }}
-              className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+              className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
             >
               Aceptar detección
             </button>
@@ -2472,7 +2472,7 @@ function InspectorPane(props: {
                 <button
                   type="button"
                   onClick={props.onConfirmKeepOriginal}
-                  className={`rounded bg-primary-dark px-3 py-2 font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+                  className={`rounded bg-primary-dark px-3 py-2 font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
                 >
                   Sí, conservar original
                 </button>
@@ -2543,7 +2543,7 @@ function InspectorPane(props: {
           </button>
           <button
             type="submit"
-            className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+            className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
           >
             Añadir dato marcado
           </button>

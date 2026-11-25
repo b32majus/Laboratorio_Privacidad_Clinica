@@ -346,6 +346,11 @@ export function assessStructuredResidualRisk(
   if (configuration.groupClassifiedIndices.length > 0)
     add("review-pending", "blocker", configuration.groupClassifiedIndices.length);
   const originalValues = new Set<string>();
+  // A short numeric patient ID can coincide with a genuine clinical scalar.
+  // Any other protected source of the same token keeps the strict rule.
+  const shortPatientOriginals = new Set<string>();
+  const strictOriginals = new Set<string>();
+  const shortScalar = /^(?:0|[1-9]\d{0,2})$/u;
   let characterBudget = 0;
   const protectedIndices = inventory.columns
     .filter(
@@ -370,7 +375,18 @@ export function assessStructuredResidualRisk(
           add("coverage-incomplete", "blocker");
           return report("cells", total, 0, false, findings);
         }
-        if (raw.trim() !== "") originalValues.add(normal(raw));
+        if (raw.trim() !== "") {
+          const value = normal(raw);
+          originalValues.add(value);
+          if (
+            shortScalar.test(value) &&
+            (inventory.columns[i]?.category === "patient-id" ||
+              (configuration.patientId.status === "resolved" &&
+                configuration.patientId.columnIndex === i))
+          )
+            shortPatientOriginals.add(value);
+          else strictOriginals.add(value);
+        }
       }
     }
   // F3: include evidence of the exact canonical cell reviews, and extend the
@@ -421,7 +437,10 @@ export function assessStructuredResidualRisk(
           add("coverage-incomplete", "blocker");
           return report("cells", total, 0, false, findings);
         }
-        if (value) originalValues.add(value);
+        if (value) {
+          originalValues.add(value);
+          strictOriginals.add(value);
+        }
       }
     }
   }
@@ -464,9 +483,41 @@ export function assessStructuredResidualRisk(
     return report("cells", total, 0, false, findings);
   }
 
+  // Only the exact, unchanged scalar in a confirmed, non-identifying source
+  // column can disambiguate a numeric collision. Header names must be unique
+  // on both sides. This is not a general exemption for KEEP or narrative text.
+  const uniqueIndices = (headers: readonly string[]) => {
+    const indices = new Map<string, number>();
+    headers.forEach((header, index) => indices.set(header, indices.has(header) ? -1 : index));
+    return indices;
+  };
+  const sourceIndices = uniqueIndices(configuration.grid.headers);
+  const outputIndices = uniqueIndices(artifact.headers);
+  const clinicalScalarSources = new Map<number, number>();
+  for (const column of plan.columns) {
+    const index = column.columnIndex;
+    const kind = column.disposition;
+    const confirmed =
+      (kind.kind === "preserve-clinical-pending" &&
+        candidateEvidence?.confirmedClinical.get(index) === kind.schemaId) ||
+      (kind.kind === "preserve-exact-pending" &&
+        kind.treatment === "exact-age" &&
+        plan.policyId === "standard" &&
+        candidateEvidence?.confirmedExact.get(index) === "exact-age");
+    if (
+      !confirmed ||
+      protectedIndices.includes(index) ||
+      sourceIndices.get(column.header) !== index
+    )
+      continue;
+    const outputIndex = outputIndices.get(column.header);
+    if (outputIndex !== undefined && outputIndex >= 0)
+      clinicalScalarSources.set(outputIndex, index);
+  }
+
   let inspected = 0;
-  for (const row of [artifact.headers, ...artifact.rows])
-    for (const value of row) {
+  for (const [rowIndex, row] of [artifact.headers, ...artifact.rows].entries())
+    for (const [columnIndex, value] of row.entries()) {
       inspected++;
       if (value === null) continue;
       if (
@@ -488,7 +539,16 @@ export function assessStructuredResidualRisk(
         add("coverage-incomplete", "blocker");
         return report("cells", total, inspected - 1, false, findings);
       }
-      if (matched) add("direct-original-retained", "blocker");
+      const sourceIndex = clinicalScalarSources.get(columnIndex);
+      const contextualScalar =
+        matched &&
+        rowIndex > 0 &&
+        sourceIndex !== undefined &&
+        shortScalar.test(raw) &&
+        shortPatientOriginals.has(normalized) &&
+        !strictOriginals.has(normalized) &&
+        configuration.grid.rows[rowIndex - 1]?.[sourceIndex] === value;
+      if (matched && !contextualScalar) add("direct-original-retained", "blocker");
       if (hasDirectSignal(raw)) add("direct-signal", "blocker");
       if (typeof value === "string" && isFormulaLikeCell(raw)) add("formula-like-cell", "blocker");
     }

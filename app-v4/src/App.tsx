@@ -1555,7 +1555,7 @@ function TaskActionBar(props: {
   } = props;
   if (job === null) return null;
   const step = job.currentStep;
-  const primaryAction = `rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
+  const primaryAction = `rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
   const secondaryAction = `rounded border border-primary-dark px-4 py-2 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
   const actions: ReactElement[] = [];
 

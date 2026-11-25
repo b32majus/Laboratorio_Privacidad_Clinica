@@ -502,7 +502,7 @@ function HeaderRowSelection(props: {
         </div>
         <button
           type="submit"
-          className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+          className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
         >
           Usar la fila {selected + 1} como encabezado
         </button>
@@ -556,7 +556,7 @@ function SheetSelection(props: {
         </div>
         <button
           type="submit"
-          className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[#835852] ${focusRing}`}
+          className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
         >
           Cargar hoja
         </button>

@@ -30,13 +30,18 @@ import {
 } from "../privacy-gate/output-authorization.d026";
 import * as risk from "../privacy-gate/residual-risk.d026";
 afterEach(() => vi.restoreAllMocks());
-function setup(policyId: PrivacyPolicyId = "standard", extra = false, group = false) {
+function setup(
+  policyId: PrivacyPolicyId = "standard",
+  extra = false,
+  group = false,
+  ids = ["FICTICIO_001", "FICTICIO_002"]
+) {
   const configuration0 = createStructuredConfiguration(
     {
       headers: ["NHC", "DLQI", "Edad", "Fecha_Visita", ...(extra ? ["Variable_X"] : [])],
       rows: [
-        ["FICTICIO_001", 12, 45, "2024-01-01", ...(extra ? [1] : [])],
-        ["FICTICIO_002", 0, 46, "2025-02-02", ...(extra ? [0] : [])],
+        [ids[0], 12, 45, "2024-01-01", ...(extra ? [1] : [])],
+        [ids[1], 0, 46, "2025-02-02", ...(extra ? [0] : [])],
       ],
     },
     { selectedPatientIdColumn: "NHC", dateRoles: { 3: "visit" } }
@@ -149,6 +154,50 @@ describe("D026 E3c isolated clinical candidate", () => {
       })
     ).toBe(false);
     expect(activateClinicalCandidate(next, clinical, exact)).toBe(next);
+    revokeClinicalPreservationDecision(clinical);
+    expect(deriveOutputAuthorization(bound, candidate).authorized).toBe(false);
+  });
+  it("preserves an explicitly confirmed clinical scalar equal to a short patient ID, without exempting injected values", () => {
+    const spy = vi.spyOn(risk, "assessStructuredResidualRisk");
+    const { job, next, clinical, exact } = setup("standard", false, false, ["12", "0"]);
+    const assessment = assessPendingClinicalCandidate(next, clinical, exact);
+    expect(assessment.report?.checksPassed).toBe(true);
+    const [config, plan, safe, evidence] = spy.mock.calls[0];
+    expect(safe.rows.map((r) => r.slice(0, 2))).toEqual([
+      ["PAC_001", 12],
+      ["PAC_002", 0],
+    ]);
+    for (const [index, value] of [
+      [0, "12"],
+      [1, 0],
+      [1, "NHC: 12"],
+      [1, "12 mg"],
+      [2, 12],
+    ] as const) {
+      const rows = safe.rows.map((row, i) =>
+        i === 0 ? row.map((v, j) => (j === index ? value : v)) : row
+      );
+      expect(
+        risk.assessStructuredResidualRisk(config, plan, { ...safe, rows }, evidence).checksPassed
+      ).toBe(false);
+    }
+    expect(risk.assessStructuredResidualRisk(config, plan, safe).checksPassed).toBe(false);
+    expect(
+      risk.assessStructuredResidualRisk(
+        config,
+        plan,
+        { ...safe, headers: ["12", ...safe.headers.slice(1)] },
+        evidence
+      ).checksPassed
+    ).toBe(false);
+    const activated = activateClinicalCandidate(next, clinical, exact);
+    expect(activated.preparation.status).toBe("ready");
+    const candidate = { kind: "structured" as const, ...activated };
+    const bound = {
+      ...withReviewState(job, { complete: true }),
+      outputs: bindStructuredOutputAvailability(job, candidate),
+    };
+    expect(deriveOutputAuthorization(bound, candidate).authorized).toBe(true);
     revokeClinicalPreservationDecision(clinical);
     expect(deriveOutputAuthorization(bound, candidate).authorized).toBe(false);
   });
