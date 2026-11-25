@@ -37,9 +37,11 @@ const session = (prefix: string, value: string, type = "FECHA", subtype = "fecha
   });
 const age = () => session("Edad: ", "45 años", "EDAD", "anios");
 describe("D026 E3b exact clinical purpose evidence", () => {
-  it("allows exact age/date only in standard; target IA external dates are month, not shift", () => {
+  it("allows confirmed exact age in standard and external-ai, but exact care dates only in standard", () => {
     for (const policy of ["standard", "strict", "external-ai", "longitudinal-research", "bogus"]) {
-      expect(purposeTreatmentAllowed(policy, "exact-age")).toBe(policy === "standard");
+      expect(purposeTreatmentAllowed(policy, "exact-age")).toBe(
+        policy === "standard" || policy === "external-ai"
+      );
       expect(purposeTreatmentAllowed(policy, "exact-care-date")).toBe(policy === "standard");
       expect(purposeTreatmentAllowed(policy, "care-date-shift")).toBe(
         policy === "longitudinal-research"
@@ -106,9 +108,13 @@ describe("D026 E3b exact clinical purpose evidence", () => {
       )
     ).toBe(true);
     expect(() => confirmExactTextTreatment(pending, reset, id, "exact-age", "standard")).toThrow();
-    expect(() =>
-      confirmExactTextTreatment(pending, pending, id, "exact-age", "external-ai")
-    ).toThrow();
+    const external = confirmExactTextTreatment(pending, pending, id, "exact-age", "external-ai");
+    expect(confirmedExactTextTreatment(external, id, "external-ai")).toBe("exact-age");
+    expect(assessTextResidualRisk(external, "external-ai").checksPassed).toBe(true);
+    expect(assessTextResidualRisk(edited, "external-ai").checksPassed).toBe(false);
+    expect(assessTextResidualRisk(external, "strict").checksPassed).toBe(false);
+    expect(confirmedExactTextTreatment(external, id, "standard")).toBeNull();
+    expect(confirmedExactTextTreatment(confirmed, id, "external-ai")).toBeNull();
   });
   it("validates every structured cell and only confirmed schema roles, never birth or arbitrary numbers", () => {
     const configuration = createStructuredConfiguration({
@@ -118,7 +124,7 @@ describe("D026 E3b exact clinical purpose evidence", () => {
         [46, "2025-01-01", "1980-01-01", 2],
       ],
     });
-    const scopeFor = (policyId: "standard" | "strict") => {
+    const scopeFor = (policyId: "standard" | "strict" | "external-ai") => {
       const plan = buildStructuredTransformPlan(configuration, { policyId, jobSeed: "synthetic" });
       return Object.freeze({
         jobId: "synthetic",
@@ -133,6 +139,10 @@ describe("D026 E3b exact clinical purpose evidence", () => {
     expect(availableExactStructuredTreatment(scope, 2)).toBeNull();
     expect(availableExactStructuredTreatment(scope, 3)).toBeNull();
     expect(availableExactStructuredTreatment(scopeFor("strict"), 0)).toBeNull();
+    const external = scopeFor("external-ai");
+    expect(availableExactStructuredTreatment(external, 0)).toBe("exact-age");
+    expect(availableExactStructuredTreatment(external, 1)).toBeNull();
+    expect(availableExactStructuredTreatment(external, 2)).toBeNull();
     const r = confirmExactStructuredTreatment(scope, scope, 1, "exact-care-date")!;
     expect(validateExactStructuredTreatment(scope, r)).toBe(true);
     expect(validateExactStructuredTreatment({ ...scope }, r)).toBe(false);

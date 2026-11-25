@@ -138,7 +138,7 @@ describe("D026 E3a residual evidence on canonical Safe output", () => {
       "exact-age-date-unconfirmed"
     );
     expect(codes(assessTextResidualRisk(edited, "external-ai"))).toContain(
-      "exact-age-date-incompatible"
+      "exact-age-date-unconfirmed"
     );
   });
   it("fails closed if text exceeds the scan budget", () => {

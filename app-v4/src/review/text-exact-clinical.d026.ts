@@ -19,6 +19,7 @@ type Receipt = {
   readonly originalText: string;
   readonly detection: ReviewDetection;
   readonly treatment: ExactClinicalTreatment;
+  readonly policy: unknown;
 };
 const receipts = new WeakMap<ReviewDecision, Receipt>();
 function recognized(d: ReviewDetection, s: ReviewSession): ExactClinicalTreatment | null {
@@ -89,6 +90,7 @@ export function confirmExactTextTreatment(
       originalText: current.originalText,
       detection,
       treatment,
+      policy,
     })
   );
   return next;
@@ -105,6 +107,7 @@ export function confirmedExactTextTreatment(
   if (
     !r ||
     r.sessionId !== session.sessionId ||
+    r.policy !== policy ||
     r.originalText !== session.originalText ||
     r.detection !== d ||
     decision.status !== "modified" ||

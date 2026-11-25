@@ -1,3 +1,4 @@
+import { purposeTreatmentAllowed } from "./purpose-policy.d026";
 import {
   isFreeTextCellSetCurrent,
   enumerateFreeTextCells,
@@ -244,7 +245,8 @@ export function assessTextResidualRisk(
         add("direct-original-retained", "blocker");
     } else if (d.type === "EDAD" || d.type === "FECHA") {
       if (effective !== undefined && (normal(effective) === normal(d.original) || editedExact)) {
-        if (policy !== "standard") add("exact-age-date-incompatible", "blocker");
+        if (!purposeTreatmentAllowed(policy, d.type === "EDAD" ? "exact-age" : "exact-care-date"))
+          add("exact-age-date-incompatible", "blocker");
         else if (confirmedExactTextTreatment(session, d.id, policy) !== null)
           add("quasi-values-retained", "warning");
         else add("exact-age-date-unconfirmed", "blocker");
@@ -454,7 +456,7 @@ export function assessStructuredResidualRisk(
       else add("review-pending", "blocker");
     } else if (kind === "preserve-exact-pending") {
       if (
-        plan.policyId === "standard" &&
+        purposeTreatmentAllowed(plan.policyId, column.disposition.treatment) &&
         candidateEvidence?.confirmedExact.get(column.columnIndex) === column.disposition.treatment
       )
         add("quasi-values-retained", "warning");
@@ -470,7 +472,12 @@ export function assessStructuredResidualRisk(
         )
       )
         add(
-          plan.policyId === "standard"
+          purposeTreatmentAllowed(
+            plan.policyId,
+            inventory.columns[column.columnIndex]?.category === "age"
+              ? "exact-age"
+              : "exact-care-date"
+          )
             ? "exact-age-date-unconfirmed"
             : "exact-age-date-incompatible",
           "blocker"
@@ -502,7 +509,7 @@ export function assessStructuredResidualRisk(
         candidateEvidence?.confirmedClinical.get(index) === kind.schemaId) ||
       (kind.kind === "preserve-exact-pending" &&
         kind.treatment === "exact-age" &&
-        plan.policyId === "standard" &&
+        purposeTreatmentAllowed(plan.policyId, "exact-age") &&
         candidateEvidence?.confirmedExact.get(index) === "exact-age");
     if (
       !confirmed ||

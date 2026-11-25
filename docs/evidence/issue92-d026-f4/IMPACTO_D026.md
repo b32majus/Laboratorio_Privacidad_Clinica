@@ -20,3 +20,6 @@ Base c0a44ff: global 1829/1829 V4, corpus 28/28 y E2E 118/118. DeepSeek OK acota
 - STRUCTURAL_HISTORICAL_CURRENT_CHECK_REQUIRED: 2
 - SUPERSEDED: 2
 Las 142 filas conservan razones, límites, citas y rectificaciones R11. Las 106 semánticas tienen evidencia vinculada de alcance explícito, no nuevos dictámenes independientes. Ocho PARTIAL siguen pendientes de decisión humana; CI y protección remota se verifican separadamente. GAP06 y GHP4/GHP8 pendientes. Fuente 206/206 y B3 2/2 comprobados. Estado: expediente consolidado, NO GO de cierre contractual/publicación.
+
+### Ratificación humana 25/11
+Las ocho filas PARTIAL quedan aceptadas explícitamente con su alcance y deudas (PARTIAL_HUMAN_ACCEPTED_SCOPED). GAP06 ratifica edad exacta confirmada también en IA externa; se preserva alternativa de intervalos y negativos sin confirmación, sin modificar fechas ni identidad. Evidencia de implementación en logs D026_GAP06_AGE_*. Aceptación GHP4/GHP8 y CI/publicación siguen pendientes.

@@ -129,7 +129,7 @@ const DOCUMENT_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
   standard:
     "Los nombres se seudonimizan, los identificadores directos se eliminan y las fechas, los lugares y las edades se generalizan.",
   "external-ai":
-    "Preparación solo local: las fechas se generalizan a una precisión menor (mes o año) en lugar de conservar intervalos exactos, y los lugares y cuasi-identificadores usan la rama de generalización más estricta. Nada se transmite a un servicio ni a un proveedor de IA externo.",
+    "Preparación solo local: las fechas se generalizan a una precisión menor (mes o año) en lugar de conservar intervalos exactos, y los lugares y cuasi-identificadores usan la rama de generalización más estricta. Puedes confirmar la conservación de una edad exacta o elegir un intervalo. Nada se transmite a un servicio ni a un proveedor de IA externo.",
   "longitudinal-research":
     "Preparación solo local: las fechas se desplazan con un único desfase coherente por trabajo, de modo que se conservan el orden y los intervalos entre fechas vinculadas, y los lugares y cuasi-identificadores usan la rama de generalización más estricta. No concede aprobación de investigación ni autorización de gobernanza.",
   strict:
@@ -139,7 +139,7 @@ const DOCUMENT_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
 const STRUCTURED_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
   standard: "Las fechas de visita/evento y las fechas de nacimiento se generalizan a nivel de mes.",
   "external-ai":
-    "Las fechas de visita/evento se generalizan a nivel de mes y las fechas de nacimiento se convierten en bandas de edad en el evento. No se conservan intervalos exactos.",
+    "Las fechas de visita/evento se generalizan a nivel de mes y las fechas de nacimiento se convierten en bandas de edad en el evento. No se conservan intervalos exactos entre fechas. Puedes confirmar la conservación de una edad registrada o elegir un intervalo.",
   "longitudinal-research":
     "Aplica un desfase de fecha de visita por paciente que conserva el orden y los intervalos, y bandas de edad para las fechas de nacimiento en el evento.",
   strict:

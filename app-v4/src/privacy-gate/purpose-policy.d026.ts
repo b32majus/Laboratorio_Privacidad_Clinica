@@ -18,6 +18,7 @@ const STANDARD = Object.freeze([
   "preserve-clinical",
 ] as const);
 const RESTRICTED = Object.freeze(["age-band", "care-date-month", "preserve-clinical"] as const);
+const EXTERNAL_AI = Object.freeze(["exact-age", ...RESTRICTED] as const);
 const LONGITUDINAL = Object.freeze(["age-band", "care-date-shift", "preserve-clinical"] as const);
 export function purposeTreatmentAllowed(
   policy: unknown,
@@ -26,11 +27,13 @@ export function purposeTreatmentAllowed(
   const allowed: readonly PurposeClinicalTreatment[] =
     policy === "standard"
       ? STANDARD
-      : policy === "external-ai" || policy === "strict"
-        ? RESTRICTED
-        : policy === "longitudinal-research"
-          ? LONGITUDINAL
-          : [];
+      : policy === "external-ai"
+        ? EXTERNAL_AI
+        : policy === "strict"
+          ? RESTRICTED
+          : policy === "longitudinal-research"
+            ? LONGITUDINAL
+            : [];
   return allowed.includes(treatment);
 }
 export function targetCareDateTreatment(
