@@ -1,3 +1,5 @@
+import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
@@ -121,18 +123,17 @@ function unsupportedPdfSession(): ReviewSession {
  */
 function bridgeJobOn(base: Job, review: ReviewSession): Job {
   const safeOutputReady = canFinalize(review);
-  const availability: OutputAvailability = {
-    safeOutputReady,
-    confidentialAuditReady: true,
-  };
-  return Object.freeze({
-    ...withReviewState(base, { complete: safeOutputReady }),
-    outputs: Object.freeze(availability),
-  }) as Job;
+  const processed = base.kind === "text" ? completeProcessing(beginProcessing(base)) : base;
+  const current = withReviewState(processed, { complete: safeOutputReady });
+  const availability: OutputAvailability =
+    base.kind === "text"
+      ? bindSingleOutputAvailability(current, review)
+      : Object.freeze({ safeOutputReady, confidentialAuditReady: true });
+  return Object.freeze({ ...current, outputs: availability });
 }
 
 function bridgeJob(review: ReviewSession): Job {
-  return bridgeJobOn(createJob({ type: "pasted-text", text: SOURCE }), review);
+  return bridgeJobOn(createJob({ type: "pasted-text", text: review.originalText }), review);
 }
 
 function documentBridgeJob(review: ReviewSession): Job {

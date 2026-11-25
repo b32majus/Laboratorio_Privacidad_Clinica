@@ -109,6 +109,10 @@ import {
   prepareStructuredOutput,
   type StructuredOutputPreparation,
 } from "./structured/transformed-dataset";
+import {
+  bindSingleOutputAvailability,
+  bindStructuredOutputAvailability,
+} from "./privacy-gate/output-authorization.d026";
 
 /** Production engine loader: heavy processing runs in the engine Worker. */
 const DEFAULT_ENGINE_LOADER = createDefaultEngineLoader();
@@ -176,10 +180,10 @@ function withDerivedReviewState(job: Job, review: ReviewSession): Job {
   const safeOutputReady = canFinalize(review);
   return Object.freeze({
     ...withReviewState(job, { complete: safeOutputReady }),
-    outputs: Object.freeze({
-      safeOutputReady,
-      confidentialAuditReady: true,
-    }),
+    outputs:
+      job.kind === "text"
+        ? bindSingleOutputAvailability(job, review)
+        : Object.freeze({ safeOutputReady, confidentialAuditReady: true }),
   }) as Job;
 }
 
@@ -277,13 +281,20 @@ function itemFileOf(job: Job, index: number): JobSourceFile {
  * and Confidential become available together, because both are produced from
  * the same reviewed configuration; any fail-closed block keeps both false.
  */
-function withDerivedStructuredState(job: Job, preparation: StructuredOutputPreparation): Job {
+function withDerivedStructuredState(
+  job: Job,
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  preparation: StructuredOutputPreparation
+): Job {
   const ready = preparation.status === "ready";
   return Object.freeze({
     ...withReviewState(job, { complete: ready }),
-    outputs: Object.freeze({
-      safeOutputReady: ready,
-      confidentialAuditReady: ready,
+    outputs: bindStructuredOutputAvailability(job, {
+      kind: "structured",
+      configuration,
+      plan,
+      preparation,
     }),
   }) as Job;
 }
@@ -632,6 +643,9 @@ export function useJobSession() {
     ): void => {
       const job = stateRef.current.job;
       if (!job || job.kind !== "structured") return;
+      const jobId = job.id;
+      const policyId = job.policyId;
+      const source = job.source;
       const plan = buildStructuredTransformPlan(configuration, {
         policyId: job.policyId,
         jobSeed: job.id,
@@ -642,8 +656,14 @@ export function useJobSession() {
       });
       setStructured({ jobId: job.id, configuration, plan, preparation });
       setState((current) =>
-        current.job
-          ? { ...current, job: withDerivedStructuredState(current.job, preparation) }
+        current.job?.id === jobId &&
+        current.job.policyId === policyId &&
+        current.job.source === source &&
+        current.job.kind === "structured"
+          ? {
+              ...current,
+              job: withDerivedStructuredState(current.job, configuration, plan, preparation),
+            }
           : current
       );
     },
@@ -732,7 +752,7 @@ export function useJobSession() {
           plan,
           preparation,
         });
-        job = withDerivedStructuredState(next, preparation);
+        job = withDerivedStructuredState(next, structuredState.configuration, plan, preparation);
       }
       setState({ job, review: null, batch: null });
     },

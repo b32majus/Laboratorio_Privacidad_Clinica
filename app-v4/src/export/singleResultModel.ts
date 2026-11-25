@@ -19,6 +19,7 @@
 import type { Job } from "../domain/job";
 import { buildSafeOutput, serializeSafeOutput } from "../output/safe-output";
 import { canFinalize, getProgress, type ReviewSession } from "../review/review-domain";
+import { deriveOutputAuthorization } from "../privacy-gate/output-authorization.d026";
 
 /** The three human Result states, kept deliberately distinguishable (D-024/§8). */
 export type SingleResultState = "ready" | "needs-attention" | "blocked";
@@ -91,7 +92,10 @@ export function deriveSingleResultView(job: Job, review: ReviewSession | null): 
 
   // Job ↔ review correspondence is valid only while the Job's derived
   // readiness fact and the ReviewSession's own finalization fact agree.
-  const correspondenceValid = job.outputs.safeOutputReady === canFinalize(review);
+  const correspondenceValid =
+    job.kind === "text"
+      ? deriveOutputAuthorization(job, { kind: "text", review }).authorized
+      : job.outputs.safeOutputReady === canFinalize(review);
 
   if (correspondenceValid && job.outputs.safeOutputReady && canFinalize(review)) {
     try {

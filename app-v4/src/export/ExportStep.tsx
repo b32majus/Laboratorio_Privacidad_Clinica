@@ -102,6 +102,10 @@ import {
   deriveBatchSafeDocuments,
 } from "./batchSafeDeliverables";
 import { deriveSingleResultView, type SingleResultMaterial } from "./singleResultModel";
+import {
+  deriveOutputAuthorization,
+  isConfidentialOutputAvailable,
+} from "../privacy-gate/output-authorization.d026";
 
 const focusRing =
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
@@ -288,8 +292,12 @@ function StructuredExport({
   freeText: StructuredFreeTextState | null;
 }): ReactElement {
   const preparation = structured === null ? null : structured.preparation;
+  const authorization =
+    structured === null
+      ? null
+      : deriveOutputAuthorization(job, { kind: "structured", ...structured });
   const blocked =
-    preparation === null || preparation.status !== "ready" || !job.outputs.safeOutputReady;
+    preparation === null || preparation.status !== "ready" || authorization?.authorized !== true;
   const currentCellSessions =
     !blocked &&
     structured !== null &&
@@ -301,13 +309,23 @@ function StructuredExport({
     isFreeTextCellSetCurrent(structured.configuration, freeText, job.policyId)
       ? freeText.cells.flatMap((cell) => (cell.ok ? [cell.session] : []))
       : [];
-  const reasons = preparation === null ? [] : preparation.reasons;
+  const reasons =
+    preparation === null
+      ? []
+      : preparation.reasons.length
+        ? preparation.reasons
+        : blocked
+          ? [
+              "La comprobación de privacidad del resultado actual está pendiente. Vuelve a la configuración.",
+            ]
+          : [];
   // Fail-closed, per artifact: the Confidential Audit additionally honors its
   // OWN readiness flag (same authority as the document path below).
-  const confidentialBlocked = blocked || !job.outputs.confidentialAuditReady;
+  const confidentialBlocked =
+    structured === null ||
+    !isConfidentialOutputAvailable(job, { kind: "structured", ...structured });
   const sharedReasonVisible = blocked && reasons.length > 0;
-  const confidentialReasonVisible =
-    confidentialBlocked && !sharedReasonVisible && !job.outputs.confidentialAuditReady;
+  const confidentialReasonVisible = confidentialBlocked && !sharedReasonVisible;
   const confidentialDescribedBy = !confidentialBlocked
     ? undefined
     : sharedReasonVisible
@@ -353,12 +371,23 @@ function StructuredExport({
   // download.
   const confirmationAuthorityRef = useRef<{
     readonly jobId: string;
+    readonly outputs: Job["outputs"];
+    readonly policyId: Job["policyId"];
     readonly preparation: StructuredOutputPreparation | null;
     readonly safeBlocked: boolean;
     readonly confidentialBlocked: boolean;
-  }>({ jobId: job.id, preparation, safeBlocked: blocked, confidentialBlocked });
+  }>({
+    jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
+    preparation,
+    safeBlocked: blocked,
+    confidentialBlocked,
+  });
   confirmationAuthorityRef.current = {
     jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
     preparation,
     safeBlocked: blocked,
     confidentialBlocked,
@@ -378,6 +407,8 @@ function StructuredExport({
     return (
       !current.confidentialBlocked &&
       current.jobId === requestedJobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.preparation !== null &&
       current.preparation === requestedPreparation &&
       current.preparation.status === "ready"
@@ -400,6 +431,8 @@ function StructuredExport({
     return (
       !current.safeBlocked &&
       current.jobId === requestedJobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.preparation !== null &&
       current.preparation === requestedPreparation &&
       current.preparation.status === "ready"
@@ -423,7 +456,13 @@ function StructuredExport({
   }, [confidentialBlocked]);
 
   const handleDownloadSafe = () => {
-    if (blocked || preparation === null || preparation.status !== "ready") return;
+    if (
+      blocked ||
+      preparation === null ||
+      preparation.status !== "ready" ||
+      !isSafeCurrent(job.id, preparation)
+    )
+      return;
     downloadTextFile(
       SAFE_STRUCTURED_FILE_NAME,
       serializeStructuredSafeCsv(preparation.output.safe)
@@ -433,6 +472,7 @@ function StructuredExport({
     if (blocked || preparation === null || preparation.status !== "ready") return;
     const requestedJobId = job.id;
     const requestedPreparation = preparation;
+    if (!isSafeCurrent(requestedJobId, requestedPreparation)) return;
     setXlsxError(null);
     try {
       const lib = await loadXlsx();
@@ -1388,7 +1428,10 @@ function SingleItemResult({
   // Fail-closed Confidential readiness: the audit honors its OWN output flag
   // (same authority as the document/structured paths), independent of whether
   // the prepared Safe result is ready — the audit is buildable during review.
-  const confidentialAuditBlocked = !job.outputs.confidentialAuditReady;
+  const confidentialAuditBlocked =
+    job.kind === "text"
+      ? !isConfidentialOutputAvailable(job, { kind: "text", review })
+      : !job.outputs.confidentialAuditReady;
 
   const [feedback, setFeedback] = useState<SingleResultFeedback | null>(null);
   // REC-05 WU-C deliberate confirmation (H-42 single text/document slice,
@@ -1404,12 +1447,16 @@ function SingleItemResult({
   // during an async generation window.
   const authorityRef = useRef<{
     readonly jobId: string;
+    readonly outputs: Job["outputs"];
+    readonly policyId: Job["policyId"];
     readonly review: ReviewSession | null;
     readonly safeText: string | null;
     readonly ready: boolean;
     readonly confidentialBlocked: boolean;
   }>({
     jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
     review,
     safeText,
     ready: view.state === "ready",
@@ -1417,6 +1464,8 @@ function SingleItemResult({
   });
   authorityRef.current = {
     jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
     review,
     safeText,
     ready: view.state === "ready",
@@ -1453,6 +1502,8 @@ function SingleItemResult({
     return (
       current.ready &&
       current.jobId === requested.jobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.review === requested.review &&
       current.safeText === requested.safeText
     );
@@ -1468,8 +1519,11 @@ function SingleItemResult({
   }): boolean => {
     const current = authorityRef.current;
     return (
+      !disposedRef.current &&
       !current.confidentialBlocked &&
       current.jobId === requested.jobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.review === requested.review
     );
   };

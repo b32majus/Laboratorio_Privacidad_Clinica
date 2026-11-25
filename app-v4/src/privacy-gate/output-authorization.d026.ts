@@ -89,9 +89,39 @@ export function bindSingleOutputAvailability(job: Job, review: ReviewSession): O
 }
 export function bindStructuredOutputAvailability(
   job: Job,
-  candidate: Extract<AuthorizationCandidate, { kind: "structured" }>
+  candidate: Extract<AuthorizationCandidate, { kind: "structured" }>,
+  confidentialEnabled = true
 ): OutputAvailability {
-  return bind(job, candidate, belongsToJob(job, candidate) && reviewComplete(candidate));
+  return bind(
+    job,
+    candidate,
+    confidentialEnabled && belongsToJob(job, candidate) && reviewComplete(candidate)
+  );
+}
+/** The exact current binding, shared by both independent output checks. */
+export function isOutputBindingCurrent(job: Job, candidate: AuthorizationCandidate): boolean {
+  const binding = (job.outputs as BoundAvailability)[BINDING];
+  return (
+    !!binding &&
+    binding.jobId === job.id &&
+    binding.policyId === job.policyId &&
+    binding.source === job.source &&
+    sameCandidate(binding.candidate, candidate) &&
+    belongsToJob(job, candidate)
+  );
+}
+export function isConfidentialOutputAvailable(
+  job: Job,
+  candidate: AuthorizationCandidate
+): boolean {
+  if (!job.outputs.confidentialAuditReady || !isOutputBindingCurrent(job, candidate)) return false;
+  if (candidate.kind === "text") return job.processing === "succeeded" && candidate.review !== null;
+  return (
+    candidate.preparation.status === "ready" &&
+    job.review?.complete === true &&
+    job.outputs.safeOutputReady &&
+    (job.processing === "idle" || job.processing === "succeeded")
+  );
 }
 /** No permission is cached: every read uses the current inputs and exact
  * binding. Documents/lots remain outside E1 until F. */
@@ -103,18 +133,11 @@ export function deriveOutputAuthorization(
     blockers: OutputBlocker[] = [];
   if (job.kind !== candidate.kind) blockers.push("unsupported-kind");
   if (!complete) blockers.push("review-incomplete");
-  if (job.review.complete !== complete || job.outputs.safeOutputReady !== complete)
+  if (job.review?.complete !== complete || job.outputs.safeOutputReady !== complete)
     blockers.push("readiness-mismatch");
   const binding = (job.outputs as BoundAvailability)[BINDING];
   if (!binding) blockers.push("unbound-output");
-  else if (
-    binding.jobId !== job.id ||
-    binding.policyId !== job.policyId ||
-    binding.source !== job.source ||
-    !sameCandidate(binding.candidate, candidate) ||
-    !belongsToJob(job, candidate)
-  )
-    blockers.push("stale-output");
+  else if (!isOutputBindingCurrent(job, candidate)) blockers.push("stale-output");
   if (
     candidate.kind === "text"
       ? job.processing !== "succeeded"

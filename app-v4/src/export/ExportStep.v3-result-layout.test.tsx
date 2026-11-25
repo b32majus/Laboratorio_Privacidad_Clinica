@@ -1,3 +1,5 @@
+import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -24,11 +26,14 @@ const ready = applyDecision(
   "accepted"
 );
 function job(complete: boolean): Job {
-  const source = createJob({ type: "pasted-text", text: SOURCE });
+  const base = withReviewState(
+    completeProcessing(beginProcessing(createJob({ type: "pasted-text", text: SOURCE }))),
+    { complete }
+  );
   return Object.freeze({
-    ...withReviewState(source, { complete }),
-    outputs: Object.freeze({ safeOutputReady: complete, confidentialAuditReady: true }),
-  }) as Job;
+    ...base,
+    outputs: bindSingleOutputAvailability(base, complete ? ready : pending),
+  });
 }
 
 describe("D025 D1 · Resultado V3+V4 real", () => {

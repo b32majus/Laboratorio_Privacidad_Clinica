@@ -1,3 +1,5 @@
+import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 /**
  * Unit oracle for the REC-05 WU-B single-item Result model (D-024).
  *
@@ -69,17 +71,17 @@ function completed(): ReviewSession {
 }
 
 function jobFor(review: ReviewSession, overrides?: Partial<OutputAvailability>): Job {
-  const safeOutputReady = canFinalize(review);
+  const base = withReviewState(
+    completeProcessing(
+      beginProcessing(createJob({ type: "pasted-text", text: review.originalText }))
+    ),
+    { complete: canFinalize(review) }
+  );
+  const bound = bindSingleOutputAvailability(base, review);
   return Object.freeze({
-    ...withReviewState(createJob({ type: "pasted-text", text: SOURCE }), {
-      complete: safeOutputReady,
-    }),
-    outputs: Object.freeze({
-      safeOutputReady,
-      confidentialAuditReady: true,
-      ...overrides,
-    }),
-  }) as Job;
+    ...base,
+    outputs: overrides === undefined ? bound : Object.freeze({ ...bound, ...overrides }),
+  });
 }
 
 describe("deriveSingleResultView", () => {

@@ -1,3 +1,5 @@
+import { bindSingleOutputAvailability } from "./output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -120,10 +122,13 @@ function renderGate(
  * The real bridge write is exercised end-to-end by the App flow tests.
  */
 function withBridgeOutputs(job: Job, review: ReviewSession): Job {
-  return {
+  const base = Object.freeze({
     ...job,
-    outputs: { safeOutputReady: canFinalize(review), confidentialAuditReady: true },
-  } as Job;
+    source: Object.freeze({ type: "pasted-text" as const, text: review.originalText }),
+    review: Object.freeze({ complete: canFinalize(review) }),
+  });
+  const processed = completeProcessing(beginProcessing(base));
+  return Object.freeze({ ...processed, outputs: bindSingleOutputAvailability(processed, review) });
 }
 
 afterEach(cleanup);

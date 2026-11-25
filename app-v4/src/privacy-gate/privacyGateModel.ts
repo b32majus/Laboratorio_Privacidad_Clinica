@@ -38,6 +38,10 @@ import type { ColumnClass } from "../structured/classification";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
 import type { StructuredOutputPreparation } from "../structured/transformed-dataset";
 import { localizeDomainErrorMessage } from "../presentation/domain-message-labels";
+import {
+  deriveOutputAuthorization,
+  isConfidentialOutputAvailable,
+} from "./output-authorization.d026";
 
 /** One factual gate warning (kept-original entries and similar). */
 export type PrivacyGateWarning = {
@@ -402,6 +406,12 @@ export function derivePrivacyGateView(
  */
 function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): PrivacyGateView {
   const { configuration, plan, preparation } = input;
+  const authorization = deriveOutputAuthorization(job, {
+    kind: "structured",
+    configuration,
+    plan,
+    preparation,
+  });
   const columns: readonly PrivacyGateStructuredColumn[] = Object.freeze(
     plan.columns.map((column) =>
       Object.freeze({
@@ -425,8 +435,13 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
     lowConfidencePendingCount: 0,
     warnings: Object.freeze([]),
     errors: job.errors,
-    safeOutputReady: job.outputs.safeOutputReady,
-    confidentialAuditReady: job.outputs.confidentialAuditReady,
+    safeOutputReady: authorization.authorized,
+    confidentialAuditReady: isConfidentialOutputAvailable(job, {
+      kind: "structured",
+      configuration,
+      plan,
+      preparation,
+    }),
     batch: null,
     structured: Object.freeze({
       columns,
@@ -443,6 +458,8 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
   const progress = getProgress(review);
   const pending = getPendingDetections(review);
   const complete = canFinalize(review);
+  const authorization =
+    job.kind === "text" ? deriveOutputAuthorization(job, { kind: "text", review }) : null;
 
   // Restored is a legitimate completed decision, never correspondence
   // leakage; each restored detection stays factually visible (SPEC §4).
@@ -468,8 +485,11 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
       .length,
     warnings,
     errors: job.errors,
-    safeOutputReady: job.outputs.safeOutputReady,
-    confidentialAuditReady: job.outputs.confidentialAuditReady,
+    safeOutputReady: authorization?.authorized ?? job.outputs.safeOutputReady,
+    confidentialAuditReady:
+      job.kind === "text"
+        ? isConfidentialOutputAvailable(job, { kind: "text", review })
+        : job.outputs.confidentialAuditReady,
     batch: null,
     structured: null,
   });

@@ -1,3 +1,5 @@
+import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 /**
  * REC-05 WU-B representation oracle: the four single-item destinations (Copy,
  * TXT, DOCX, PDF) all derive from the SAME canonical reviewed Safe text, and a
@@ -101,13 +103,13 @@ function readySession(): ReviewSession {
 }
 
 function readyJob(review: ReviewSession): Job {
-  const safeOutputReady = canFinalize(review);
-  return Object.freeze({
-    ...withReviewState(createJob({ type: "pasted-text", text: SOURCE }), {
-      complete: safeOutputReady,
-    }),
-    outputs: Object.freeze({ safeOutputReady, confidentialAuditReady: true }),
-  }) as Job;
+  const base = withReviewState(
+    completeProcessing(
+      beginProcessing(createJob({ type: "pasted-text", text: review.originalText }))
+    ),
+    { complete: canFinalize(review) }
+  );
+  return Object.freeze({ ...base, outputs: bindSingleOutputAvailability(base, review) });
 }
 
 type CapturedDownload = { readonly fileName: string; readonly blob: Blob };
