@@ -1696,7 +1696,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Todos (2)" }));
     expect(documentSelector()).toHaveTextContent(/doc-a\.txt — Completado/);
     expect(documentSelector()).toHaveTextContent(/doc-b\.txt — Completado/);
-  });
+  }, 15000); // Two real document reviews, worker startup and return navigation; not a performance SLA.
 });
 
 describe("App structured Configure workspace (T20 #24)", () => {
