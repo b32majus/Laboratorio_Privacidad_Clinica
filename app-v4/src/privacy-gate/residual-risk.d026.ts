@@ -1,0 +1,272 @@
+/** E3a · bounded local evidence on the actual canonical Safe artifact.
+ * Findings are value-free, factual, and not a quantitative risk score.
+ * This stage is deliberately not an authorization switch. The existing
+ * policy/decision and output authorities remain in place until integration.
+ */
+import { canFinalize, getDecision, type ReviewSession } from "../review/review-domain";
+import { buildSafeOutput, isSafeOutput, type SafeOutput } from "../output/safe-output";
+import { identityReferenceValue } from "../review/text-identity.d026";
+import type { PrivacyPolicyId } from "../domain/job";
+import type { StructuredConfiguration } from "../structured/configuration";
+import type { StructuredTransformPlan } from "../structured/transform-plan";
+import type { StructuredSafeDataset } from "../structured/transformed-dataset";
+import { deriveExceptionInventory } from "../structured/exception-inventory.d026";
+import { detectColumnContentSignals } from "../structured/classification";
+
+export type RiskCode =
+  | "review-pending"
+  | "invalid-artifact"
+  | "coverage-incomplete"
+  | "direct-original-retained"
+  | "direct-signal"
+  | "exact-age-date-unconfirmed"
+  | "exact-age-date-incompatible"
+  | "formula-like-cell"
+  | "clinical-values-retained"
+  | "quasi-values-retained"
+  | "unresolved-false-positive"
+  | "population-context-unassessed"
+  | "detector-limits";
+export type RiskFinding = {
+  readonly code: RiskCode;
+  readonly severity: "blocker" | "warning" | "limitation";
+  readonly count: number;
+};
+export type ResidualRiskReport = {
+  readonly findings: readonly RiskFinding[];
+  readonly coverage: {
+    readonly inspected: number;
+    readonly total: number;
+    readonly complete: boolean;
+    readonly unit: "characters" | "cells";
+  };
+  readonly checksPassed: boolean;
+};
+const MAX_CHARS = 1_000_000,
+  MAX_CELLS = 1_000_000,
+  MAX_COMPARISON = 20_000_000;
+const direct = (type: string) => type === "NOMBRE" || type === "IDENTIFICADOR";
+const normal = (s: string) =>
+  s.normalize("NFKC").toLocaleLowerCase("es-ES").replace(/\s+/gu, " ").trim();
+const escapeRx = (s: string) => s.replace(/[.*+?^$\u007b\u007d()|[\]\\]/g, "\\$&");
+function wholeOccurrence(text: string, value: string): boolean {
+  return new RegExp("(?:^|[^\\p{L}\\p{N}])" + escapeRx(value) + "(?=$|[^\\p{L}\\p{N}])", "u").test(
+    text
+  );
+}
+// Narrow, high-signal shapes only: not a second NER engine, not a claim of
+// exhaustive detection. Reuse V4 scalar detectors for bounded text tokens.
+function hasDirectSignal(s: string): boolean {
+  const tokens = s.match(/[\p{L}\p{N}.+_%@-]+/gu) ?? [];
+  return (
+    tokens.some((t) =>
+      detectColumnContentSignals(t.replace(/[.]+$/u, "")).some(
+        (k) => k === "dni-nie-like" || k === "email-like" || k === "phone-like"
+      )
+    ) ||
+    /(?:^|[^\p{L}\p{N}])(?:nhc|n\.h\.c\.|historia clínica)\s*:\s*(?:[a-z]*\d{3,}[a-z\d/-]*)\b/iu.test(
+      s
+    )
+  );
+}
+function report(
+  unit: "characters" | "cells",
+  total: number,
+  inspected: number,
+  complete: boolean,
+  findings: Map<RiskCode, RiskFinding>
+): ResidualRiskReport {
+  const rows = Object.freeze([...findings.values()].map((f) => Object.freeze(f)));
+  return Object.freeze({
+    findings: rows,
+    coverage: Object.freeze({ unit, total, inspected, complete }),
+    checksPassed: complete && !rows.some((f) => f.severity === "blocker"),
+  });
+}
+function collector() {
+  const findings = new Map<RiskCode, RiskFinding>();
+  const add = (code: RiskCode, severity: RiskFinding["severity"], count = 1) => {
+    if (count > 0)
+      findings.set(code, { code, severity, count: (findings.get(code)?.count ?? 0) + count });
+  };
+  add("detector-limits", "limitation");
+  add("population-context-unassessed", "limitation");
+  return { findings, add };
+}
+export function assessTextResidualRisk(
+  session: ReviewSession,
+  policy: PrivacyPolicyId,
+  artifact?: SafeOutput
+): ResidualRiskReport {
+  const { findings, add } = collector();
+  if (!canFinalize(session)) {
+    add("review-pending", "blocker");
+    return report("characters", 0, 0, false, findings);
+  }
+  let canonical: SafeOutput;
+  try {
+    canonical = buildSafeOutput(session);
+  } catch {
+    add("invalid-artifact", "blocker");
+    return report("characters", 0, 0, false, findings);
+  }
+  const total = canonical.text.length;
+  if (artifact !== undefined && (!isSafeOutput(artifact) || artifact.text !== canonical.text)) {
+    add("invalid-artifact", "blocker");
+    return report("characters", total, 0, false, findings);
+  }
+  if (total > MAX_CHARS) {
+    add("coverage-incomplete", "blocker");
+    return report("characters", total, 0, false, findings);
+  }
+  const text = normal(canonical.text);
+  let budget = 0;
+  for (const d of session.detections) {
+    const decision = getDecision(session, d.id);
+    const effective =
+      decision.status === "restored"
+        ? d.original
+        : decision.status === "modified"
+          ? decision.replacement
+          : d.proposed;
+    if (d.lowConfidence && decision.status === "restored")
+      add("unresolved-false-positive", "blocker");
+    if (direct(d.type)) {
+      const original = normal(
+        d.subtype === "nhc" ? (identityReferenceValue(d.original) ?? d.original) : d.original
+      );
+      budget += text.length + original.length;
+      if (budget > MAX_COMPARISON) {
+        add("coverage-incomplete", "blocker");
+        return report("characters", total, 0, false, findings);
+      }
+      if (
+        decision.status === "restored" ||
+        (original.length > 0 && wholeOccurrence(text, original))
+      )
+        add("direct-original-retained", "blocker");
+    } else if (d.type === "EDAD" || d.type === "FECHA") {
+      if (effective !== undefined && normal(effective) === normal(d.original)) {
+        if (policy !== "standard") add("exact-age-date-incompatible", "blocker");
+        else add("exact-age-date-unconfirmed", "blocker");
+      }
+    } else if (decision.status === "restored") add("quasi-values-retained", "warning");
+  }
+  if (hasDirectSignal(canonical.text)) add("direct-signal", "blocker");
+  return report("characters", total, total, true, findings);
+}
+export function assessStructuredResidualRisk(
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  artifact: StructuredSafeDataset
+): ResidualRiskReport {
+  const { findings, add } = collector();
+  if (
+    artifact === null ||
+    typeof artifact !== "object" ||
+    Object.keys(artifact).sort().join(",") !== "headers,kind,rows" ||
+    artifact.kind !== "structured-safe-dataset" ||
+    !Array.isArray(artifact.headers) ||
+    !Array.isArray(artifact.rows) ||
+    artifact.rows.length !== configuration.grid.rows.length ||
+    artifact.headers.some((h) => typeof h !== "string") ||
+    artifact.rows.some((row) => !Array.isArray(row) || row.length !== artifact.headers.length)
+  ) {
+    add("invalid-artifact", "blocker");
+    return report("cells", 0, 0, false, findings);
+  }
+  const total = (artifact.rows.length + 1) * artifact.headers.length;
+  const inventory = deriveExceptionInventory(configuration);
+  if (total > MAX_CELLS || !inventory.coverage.complete) {
+    add("coverage-incomplete", "blocker");
+    return report("cells", total, 0, false, findings);
+  }
+  if (
+    plan.columns.length !== configuration.columns.length ||
+    plan.columns.some(
+      (c, i) =>
+        c.columnIndex !== i ||
+        c.header !== configuration.grid.headers[i] ||
+        c.effectiveClass !== configuration.columns[i]?.effectiveClass ||
+        c.effectiveAction !== configuration.columns[i]?.effectiveAction
+    )
+  ) {
+    add("invalid-artifact", "blocker");
+    return report("cells", total, 0, false, findings);
+  }
+  if (configuration.groupClassifiedIndices.length > 0)
+    add("review-pending", "blocker", configuration.groupClassifiedIndices.length);
+  const originalValues = new Set<string>();
+  let characterBudget = 0;
+  const protectedIndices = inventory.columns
+    .filter(
+      (c) =>
+        ["patient-id", "patient-name", "direct-contact", "professional"].includes(c.category) ||
+        configuration.columns[c.columnIndex]?.effectiveClass === "identifier"
+    )
+    .map((c) => c.columnIndex);
+  // The selected patient authority is protected even if the header was arbitrary.
+  if (
+    configuration.patientId.status === "resolved" &&
+    !protectedIndices.includes(configuration.patientId.columnIndex)
+  )
+    protectedIndices.push(configuration.patientId.columnIndex);
+  for (const row of configuration.grid.rows)
+    for (const i of protectedIndices) {
+      const cell = row[i];
+      if (cell !== null && cell !== undefined) {
+        const raw = String(cell);
+        characterBudget += raw.length;
+        if (raw.length > MAX_CHARS || characterBudget > MAX_COMPARISON) {
+          add("coverage-incomplete", "blocker");
+          return report("cells", total, 0, false, findings);
+        }
+        if (raw.trim() !== "") originalValues.add(normal(raw));
+      }
+    }
+  for (const column of plan.columns) {
+    const kind = column.disposition.kind;
+    if (kind === "unsupported" || kind === "preserve-clinical-pending")
+      add("review-pending", "blocker");
+    if (kind === "keep") {
+      if (protectedIndices.includes(column.columnIndex)) add("direct-original-retained", "blocker");
+      if (column.effectiveClass === "sensitive") add("clinical-values-retained", "warning");
+      if (column.effectiveClass === "quasi-identifier") add("quasi-values-retained", "warning");
+      if (
+        ["age", "care-date", "birth-date"].includes(
+          inventory.columns[column.columnIndex]?.category ?? ""
+        )
+      )
+        add(
+          plan.policyId === "standard"
+            ? "exact-age-date-unconfirmed"
+            : "exact-age-date-incompatible",
+          "blocker"
+        );
+    }
+  }
+  let inspected = 0;
+  for (const row of [artifact.headers, ...artifact.rows])
+    for (const value of row) {
+      inspected++;
+      if (value === null) continue;
+      if (
+        (typeof value !== "string" && typeof value !== "number" && typeof value !== "boolean") ||
+        (typeof value === "number" && !Number.isFinite(value))
+      ) {
+        add("invalid-artifact", "blocker");
+        continue;
+      }
+      const raw = String(value);
+      characterBudget += raw.length;
+      if (raw.length > MAX_CHARS || characterBudget > MAX_COMPARISON) {
+        add("coverage-incomplete", "blocker");
+        return report("cells", total, inspected - 1, false, findings);
+      }
+      if (originalValues.has(normal(raw))) add("direct-original-retained", "blocker");
+      if (hasDirectSignal(raw)) add("direct-signal", "blocker");
+      if (typeof value === "string" && (/^[\s\uFEFF]*[=+@-]/u.test(raw) || /^[\t\r\n]/.test(raw)))
+        add("formula-like-cell", "blocker");
+    }
+  return report("cells", total, inspected, true, findings);
+}
