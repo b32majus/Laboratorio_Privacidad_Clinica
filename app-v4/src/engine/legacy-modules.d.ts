@@ -110,6 +110,12 @@ interface V4ReviewSession {
   readonly sessionId: string;
   readonly detections: readonly V4ReviewDetection[];
   readonly decisions: Readonly<Record<string, V4ReviewDecision>>;
+  readonly identityGroups?: readonly {
+    readonly code: string;
+    readonly referenceId: string;
+    readonly memberIds: readonly string[];
+    readonly confirmed: true;
+  }[];
 }
 
 /** Factual progress data returned by `getProgress` (counts, never a score). */

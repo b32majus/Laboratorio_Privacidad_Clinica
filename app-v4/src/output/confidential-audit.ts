@@ -43,6 +43,7 @@ import {
 // added by the T01 authority. Imported from the authority module itself — the
 // same single module ../review/review-domain re-exports (D-004); the facade
 // file is outside this work unit's allowed edit surfaces.
+import { getTextIdentityGroups, identityReferenceValue } from "../review/text-identity.d026";
 import { getEffectiveStatus } from "../../../js/domain/review-session.js";
 
 /**
@@ -96,6 +97,13 @@ export interface ConfidentialAuditTrace {
   readonly canFinalize: boolean;
 }
 
+export interface ConfidentialIdentityGroup {
+  readonly code: string;
+  readonly referenceId: string;
+  readonly memberIds: readonly string[];
+  readonly confirmed: true;
+}
+
 /**
  * The Confidential Audit artifact. Its own enumerable key set carries
  * data (mapping/trace/restoredEntries) that the Safe Output shape
@@ -112,6 +120,7 @@ export interface ConfidentialAudit {
   readonly trace: ConfidentialAuditTrace;
   /** Restored (kept-original) decisions as first-class data. */
   readonly restoredEntries: readonly ConfidentialAuditEntry[];
+  readonly identityGroups?: readonly ConfidentialIdentityGroup[];
 }
 
 /**
@@ -204,7 +213,8 @@ export function buildConfidentialAudit(session: ReviewSession): ConfidentialAudi
   const mapping = session.detections
     .map((detection) => buildEntry(session, detection))
     .sort(bySourceOffset);
-  return Object.freeze({
+  const identityGroups = getTextIdentityGroups(session);
+  const audit = Object.freeze({
     kind: "confidential-audit" as const,
     confidential: true as const,
     sessionId: session.sessionId,
@@ -219,7 +229,15 @@ export function buildConfidentialAudit(session: ReviewSession): ConfidentialAudi
       canFinalize: progress.canFinalize,
     }),
     restoredEntries: Object.freeze(mapping.filter((entry) => entry.keptOriginal)),
+    ...(identityGroups?.length ? { identityGroups } : {}),
   });
+  if (!isConfidentialAudit(audit)) {
+    throw new ConfidentialAuditError(
+      "INVALID_CONFIDENTIAL_AUDIT",
+      "Review session has inconsistent audit data."
+    );
+  }
+  return audit;
 }
 
 function isAuditEntry(value: unknown): boolean {
@@ -269,7 +287,8 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
     return false;
   }
   const keys = Object.keys(value).sort();
-  if (keys.length !== AUDIT_KEYS.length || keys.some((k, i) => k !== AUDIT_KEYS[i])) {
+  const expectedKeys = candidateKeysForAudit(value);
+  if (keys.length !== expectedKeys.length || keys.some((k, i) => k !== expectedKeys[i])) {
     return false;
   }
   const candidate = value as Record<string, unknown>;
@@ -320,5 +339,69 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
   if (t.canFinalize !== (t.pending === 0)) {
     return false;
   }
+  if (Object.prototype.hasOwnProperty.call(candidate, "identityGroups")) {
+    const groups = candidate.identityGroups;
+    if (
+      !Array.isArray(groups) ||
+      groups.length === 0 ||
+      new Set(entries.map((e) => e.detectionId)).size !== entries.length
+    )
+      return false;
+    const ids = new Set<string>(),
+      codes = new Set<string>(),
+      refs = new Set<string>();
+    for (const group of groups) {
+      if (
+        !group ||
+        typeof group !== "object" ||
+        Object.keys(group).sort().join(",") !== "code,confirmed,memberIds,referenceId"
+      )
+        return false;
+      const g = group as Record<string, unknown>;
+      if (
+        typeof g.code !== "string" ||
+        !/^[A-Z][A-Z0-9]{0,9}_\d{3,}$/.test(g.code) ||
+        g.confirmed !== true ||
+        typeof g.referenceId !== "string" ||
+        !Array.isArray(g.memberIds) ||
+        g.memberIds.length < 2 ||
+        g.memberIds[0] !== g.referenceId ||
+        !g.memberIds.every((id) => typeof id === "string") ||
+        new Set(g.memberIds).size !== g.memberIds.length ||
+        codes.has(g.code)
+      )
+        return false;
+      const ref = entries.find((e) => e.detectionId === g.referenceId);
+      const value =
+        ref?.type === "IDENTIFICADOR" ? identityReferenceValue(ref.original) : undefined;
+      if (!value || refs.has(value)) return false;
+      refs.add(value);
+      codes.add(g.code);
+      let names = 0;
+      for (const id of g.memberIds as string[]) {
+        if (ids.has(id)) return false;
+        ids.add(id);
+        const entry = entries.find((e) => e.detectionId === id);
+        if (!entry || entry.status !== "modified" || entry.keptOriginal) return false;
+        if (entry.type === "NOMBRE" && entry.replacement === g.code && entry.original.trim())
+          names++;
+        else if (
+          entry.type !== "IDENTIFICADOR" ||
+          entry.replacement !== "" ||
+          identityReferenceValue(entry.original) !== value
+        )
+          return false;
+      }
+      if (!names) return false;
+    }
+  }
   return true;
+}
+
+function candidateKeysForAudit(value: unknown): string[] {
+  const hasGroups =
+    typeof value === "object" &&
+    value !== null &&
+    Object.prototype.hasOwnProperty.call(value, "identityGroups");
+  return [...AUDIT_KEYS, ...(hasGroups ? ["identityGroups"] : [])].sort();
 }
