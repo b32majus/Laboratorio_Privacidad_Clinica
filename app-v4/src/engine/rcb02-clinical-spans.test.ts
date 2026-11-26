@@ -217,7 +217,8 @@ describe.each(policies)("RC-C F-030 %s", (policyId) => {
         clinical,
       policyId
     );
-    expect(safe.text).toMatch(/^dirección /);
+    // F-030 permits the repaired field-label colon; the location remains.
+    expect(safe.text).toMatch(/^dirección:? /);
     expect(safe.text).not.toMatch(/(?:ficticio|teléfono)\s*[;.]/i);
     expect(safe.text).toContain(clinical);
     expect(risk.checksPassed).toBe(true);

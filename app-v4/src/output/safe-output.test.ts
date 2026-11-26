@@ -419,3 +419,86 @@ describe("RC-C F-030 decision-local identity field cleanup", () => {
     );
   });
 });
+
+describe("RC-D F-030 decision-local composition", () => {
+  it.each([
+    {
+      text: "Número de historia: 88-112233. CIP autonómico: 4600012345.\nDiagnóstico: asma.",
+      values: ["88-112233", "4600012345"],
+      types: ["IDENTIFICADOR", "IDENTIFICADOR"],
+      subtypes: ["nhc", "tarjeta_sanitaria"],
+      proposals: ["", ""],
+      expected: "Diagnóstico: asma.",
+    },
+    {
+      text: "Fecha de nacimiento 14/02/1975. Visita 19/11/2026. Sin fiebre.",
+      values: ["14/02/1975", "19/11/2026"],
+      types: ["FECHA", "FECHA"],
+      subtypes: ["fecha_completa", "fecha_completa"],
+      proposals: ["", "Visita 1 (hace 1 semana)"],
+      expected: "Visita 1 (hace 1 semana). Sin fiebre.",
+    },
+    {
+      text: "Domicilio: Avenida Falsa 45, 28080 Madrid. Mismo domicilio.",
+      values: ["Avenida Falsa 45", "28080", "Madrid"],
+      types: ["UBICACION", "IDENTIFICADOR", "UBICACION"],
+      subtypes: ["direccion", "codigo_postal", "ciudad"],
+      proposals: ["Zona Geografica", "", "Zona Geografica"],
+      expected: "Domicilio: Zona Geografica. Mismo domicilio.",
+    },
+    {
+      text: "dirección Calle Falsa 123. Sin fiebre.",
+      values: ["Calle Falsa 123"],
+      types: ["UBICACION"],
+      subtypes: ["direccion"],
+      proposals: ["Zona Geografica"],
+      expected: "dirección: Zona Geografica. Sin fiebre.",
+    },
+  ])(
+    "normalizes only composed artifacts: $text",
+    ({ text, values, types, subtypes, proposals, expected }) => {
+      const original = createReviewSession({
+        originalText: text,
+        detections: values.map((value, i) => ({
+          start: text.indexOf(value),
+          end: text.indexOf(value) + value.length,
+          type: types[i],
+          subtype: subtypes[i],
+          proposed: proposals[i],
+        })),
+      });
+      let session = original;
+      for (const d of session.detections) session = applyDecision(session, d.id, "accepted");
+      expect(buildSafeOutput(session).text).toBe(expected);
+      for (const d of session.detections) session = applyDecision(session, d.id, "restored");
+      expect(buildSafeOutput(session).text).toBe(text);
+    }
+  );
+  it("does not normalize duplicated original words or a manual replacement", () => {
+    const text = "Visita Visita 2. Control estable. Visita 19/11/2026.";
+    const value = "19/11/2026";
+    const start = text.indexOf(value);
+    const original = createReviewSession({
+      originalText: text,
+      detections: [
+        {
+          start,
+          end: start + value.length,
+          type: "FECHA",
+          subtype: "fecha_completa",
+          proposed: "Visita 3",
+        },
+      ],
+    });
+    expect(
+      buildSafeOutput(applyDecision(original, original.detections[0].id, "accepted")).text
+    ).toBe("Visita Visita 2. Control estable. Visita 3.");
+    expect(
+      buildSafeOutput(
+        applyDecision(original, original.detections[0].id, "modified", {
+          replacement: "Visita personalizada",
+        })
+      ).text
+    ).toBe("Visita Visita 2. Control estable. Visita Visita personalizada.");
+  });
+});

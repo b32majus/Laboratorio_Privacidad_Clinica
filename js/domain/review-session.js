@@ -407,14 +407,16 @@ function composeText(session) {
   let cursor = 0;
   let out = '';
   let afterDeletedField = false;
+  let priorAddressGeneralization = false;
+  let priorAddressPostal = false;
   for (const [index, detection] of sorted.entries()) {
     if (detection.end <= cursor) continue; // fully covered by a previous span
-    const before = session.originalText.slice(cursor, Math.max(cursor, detection.start));
-    const replacement = resolveSpan(session, detection);
+    let before = session.originalText.slice(cursor, Math.max(cursor, detection.start));
+    let replacement = resolveSpan(session, detection);
     const decision = session.decisions[detection.id];
     if (
       replacement === '' && (decision?.status === 'accepted' || decision?.status === 'modified') &&
-      detection.type === 'IDENTIFICADOR'
+      (detection.type === 'IDENTIFICADOR' || (detection.type === 'FECHA' && decision.status === 'accepted' && detection.source === 'engine'))
     ) {
       // Match only a recognized label for this specific deleted identifier.
       // No global cleanup, no inference about clinical prose, and no edits
@@ -426,6 +428,7 @@ function composeText(session) {
         tarjeta_sanitaria: /(^|[.;\n\r][ \t]*)(?:CIP|SIP|TIS|TSI|Tarjeta[ \t]+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mic[oa])?[ \t]*[:\-][ \t]*$/iu,
         dni: /(^|[.;\n\r][ \t]*)(?:DNI|NIF|NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
         nie: /(^|[.;\n\r][ \t]*)(?:NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+        fecha_completa: /(^|[.;\n\r][ \t]*)(?:Fecha[ \t]+(?:de[ \t]+)?nacimiento)[ \t]*:?[ \t]*$/iu,
         pasaporte: /(^|[.;\n\r][ \t]*)(?:pasaporte|passport)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
       };
       const label = Object.prototype.hasOwnProperty.call(labels, detection.subtype)
@@ -439,10 +442,52 @@ function composeText(session) {
           (sorted[index + 1]?.start ?? Infinity) >= detection.end + suffix[0].length) {
         out += before.slice(0, prefix.index) + prefix[1];
         cursor = detection.end + suffix[0].length;
+        // Only drop the line terminator of a fully removed leading field.
+        // Never trim source whitespace generally.
+        if (out === '' && (sorted[index + 1]?.start ?? Infinity) > cursor) {
+          const leadingBreak = /^(?:\r\n|\n|\r)/.exec(session.originalText.slice(cursor));
+          if (leadingBreak) cursor += leadingBreak[0].length;
+        }
+        priorAddressGeneralization = false;
+        priorAddressPostal = false;
         afterDeletedField = true;
         continue;
       }
     }
+    // Repair a duplicate label only at the seam of an accepted engine
+    // transformation. Manual edits and existing literal repetitions remain
+    // untouched; restoration recomposes the original.
+    const acceptedEngine = decision?.status === 'accepted' && detection.source === 'engine';
+    if (acceptedEngine && detection.type === 'FECHA' &&
+        /^Visita[ \t]+\d+\b/u.test(replacement) &&
+        /(?:^|[.;\n\r][ \t]*)Visita[ \t]*:?[ \t]+$/iu.test(before)) {
+      before = before.replace(/\bVisita[ \t]*:?[ \t]+$/iu, '');
+    }
+    if (acceptedEngine && detection.type === 'UBICACION' &&
+        detection.subtype === 'direccion' && replacement === 'Zona Geografica') {
+      before = before.replace(/(^|[.;\n\r][ \t]*)(direcci[oó]n)[ \t]+$/iu, '$1$2: ');
+    }
+    // A single address followed by its postal code/locality can yield two
+    // identical generalizations. Collapse only that exact adjacent seam;
+    // do not merge separate location mentions or modified/restored spans.
+    if (priorAddressPostal && acceptedEngine &&
+        detection.type === 'UBICACION' && detection.subtype === 'ciudad' &&
+        replacement === 'Zona Geografica' && /^[, \t]*$/u.test(before)) {
+      before = '';
+      replacement = '';
+    }
+    const next = sorted[index + 1];
+    const retainAddressSeam = priorAddressGeneralization && acceptedEngine &&
+      detection.type === 'IDENTIFICADOR' && detection.subtype === 'codigo_postal' &&
+      replacement === '' && /^[, \t]*$/u.test(before) &&
+      next?.type === 'UBICACION' && next.subtype === 'ciudad' &&
+      next.source === 'engine' && session.decisions[next.id]?.status === 'accepted' &&
+      next.proposed === 'Zona Geografica' &&
+      /^[ \t]*$/u.test(session.originalText.slice(detection.end, next.start));
+    if (retainAddressSeam) before = '';
+    priorAddressPostal = retainAddressSeam;
+    priorAddressGeneralization = acceptedEngine && detection.type === 'UBICACION' &&
+        detection.subtype === 'direccion' && replacement === 'Zona Geografica';
     afterDeletedField = false;
     out += before;
     out += replacement;
