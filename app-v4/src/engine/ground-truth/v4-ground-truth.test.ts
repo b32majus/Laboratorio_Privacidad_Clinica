@@ -151,11 +151,8 @@ describe("V4 ground-truth gate (FUNC-008 + QA-001)", () => {
   });
 
   it("FALSATION — a partial/broader detection span is rejected by the golden gate", () => {
-    // The tolerant legacy matcher accepts containment, but governed output
-    // requires the EXACT detection identity/span. The engine detects the
-    // broader professional span "Dr. García atiende"; declaring only
-    // "Dr. García" must fail the golden gate even though the matcher would
-    // satisfy it by containment.
+    // Plant an intentionally partial annotation within the now-correct
+    // professional span. Containment is insufficient for the exact golden.
     const planted: GroundTruthCase = {
       schema_version: 1,
       corpus_version: corpus.manifest.corpus_version,
@@ -163,7 +160,7 @@ describe("V4 ground-truth gate (FUNC-008 + QA-001)", () => {
       tier: "core",
       text: "El Dr. García atiende a Juan Pérez.",
       annotations: [
-        { label: "MUST_REMOVE", entity_type: "NOMBRE", value: "Dr. García" },
+        { label: "MUST_REMOVE", entity_type: "NOMBRE", value: "García" },
         { label: "MUST_REMOVE", entity_type: "NOMBRE", value: "Juan Pérez" },
       ],
     };
@@ -219,16 +216,23 @@ describe("V4 ground-truth gate (FUNC-008 + QA-001)", () => {
     expect(report.gate.pass).toBe(true);
   });
 
-  it("F3(a) — the professional over-capture is a machine-visible, non-gating known gap", () => {
+  it("F3(a) — the historical professional over-capture witness now has its exact span", () => {
     const report = evaluate(corpus.cases);
     const knownGap = report.cases.find(
       (result) => result.case_id === "v4-043-name-professional-overcapture"
     );
     expect(knownGap?.tier).toBe("adversarial");
-    // The independently authored name expectation is surfaced as a golden
-    // failure (the engine over-captures past "Dr. Ramírez")...
-    expect(knownGap?.golden_failures.join(" ")).toMatch(/no exact .* detection/);
-    // ...but it never gates: adversarial goldens are excluded from `pass`.
+    // Keep the independently authored historical fixture and exact oracle.
+    // The gap no longer reproduces; a regression must fail this assertion.
+    expect(knownGap?.matched).toBe(1);
+    expect(knownGap?.missed).toEqual([]);
+    expect(knownGap?.golden_failures).toEqual([]);
+    const output = engine.process({
+      text: "El Dr. Ramírez indica tratamiento con ibuprofeno y reposo.",
+      context: { mode: "fresh" },
+    }).result.processed;
+    expect(output).toContain("indica tratamiento con ibuprofeno y reposo.");
+    // The original report-only tier remains unchanged.
     expect(report.golden_failures).toEqual([]);
     expect(report.pass).toBe(true);
   });

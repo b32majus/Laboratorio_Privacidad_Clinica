@@ -59,10 +59,7 @@ function formatCount(value: number): string {
  * refusal facts. Callers apply it to the DECLARED range before materializing
  * any cell.
  */
-export function cellsFailureFor(
-  rowCount: number,
-  columnCount: number
-): OversizeCells | null {
+export function cellsFailureFor(rowCount: number, columnCount: number): OversizeCells | null {
   const measuredCells = rowCount * columnCount;
   if (measuredCells <= MAX_SUPPORTED_CELL_COUNT) return null;
   return Object.freeze({
