@@ -40,6 +40,11 @@ export type PdfJsDocument = {
   getPage(pageNumber: number): Promise<PdfJsPage>;
 };
 
+export type PdfJsLoadingTask = {
+  promise: Promise<PdfJsDocument>;
+  destroy?(): Promise<void>;
+};
+
 export type PdfJsLib = {
   GlobalWorkerOptions: { workerSrc: string };
   /**
@@ -47,9 +52,10 @@ export type PdfJsLib = {
    * {@link PdfJsPage.getOperatorList}: without it no page can be verified.
    */
   OPS?: Readonly<Record<string, number>>;
-  getDocument(options: { data: ArrayBuffer | Uint8Array; isEvalSupported: false }): {
-    promise: Promise<PdfJsDocument>;
-  };
+  getDocument(options: {
+    data: ArrayBuffer | Uint8Array;
+    isEvalSupported: false;
+  }): PdfJsLoadingTask;
 };
 
 /** Same-origin vendored pdf.js main library (byte-identical to lib/pdf.min.js). */

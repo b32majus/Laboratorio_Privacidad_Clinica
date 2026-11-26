@@ -23,7 +23,8 @@ import {
   type SourceFormat,
 } from "./extracted-source";
 import { decodeTextBytes } from "./text-decoder";
-import { loadPdfJs, PDFJS_WORKER_SRC, type PdfJsPage } from "./pdfjs-loader";
+import { fileBudgetFailure, pdfPageBudgetFailure } from "./parser-budget";
+import { loadPdfJs, PDFJS_WORKER_SRC, type PdfJsPage, type PdfJsLoadingTask } from "./pdfjs-loader";
 import {
   OVERSIZE_INPUT_CODE,
   isTextWithinSupportedSize,
@@ -134,10 +135,8 @@ async function readFileBytes(file: SourceFileLike): Promise<ArrayBuffer> {
  * `empty-input`; oversize input with real content always reports
  * `input-too-large`.
  *
- * Deliberate non-change: there is no byte-based pre-check on `File.size`. The
- * authority is measured in UTF-16 code units, so a byte comparison would mix
- * units and could falsely refuse valid multilingual input. Reading the file
- * and refusing on the decoded text keeps one consistent unit.
+ * File-byte admission is a separate parser-resource guard (F-009), not
+ * a substitute for the decoded UTF-16 length authority.
  */
 export function oversizeFailureFor(
   format: SourceFormat,
@@ -175,6 +174,8 @@ export function extractFromPastedText(text: string): ExtractedSource {
  * text.
  */
 export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource> {
+  const admission = fileBudgetFailure(file.size);
+  if (admission) return failure("txt", file.name, admission.code, admission.message);
   let bytes: ArrayBuffer;
   try {
     bytes = await readFileBytes(file);
@@ -186,6 +187,8 @@ export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource>
       `The TXT file "${file.name}" could not be read.`
     );
   }
+  const actual = fileBudgetFailure(bytes.byteLength);
+  if (actual) return failure("txt", file.name, actual.code, actual.message);
   const decoded = decodeTextBytes(bytes);
   if (decoded.status === "failed") {
     return failure("txt", file.name, decoded.code, decoded.message);
@@ -212,6 +215,8 @@ export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource>
  * browser field) resolves the same bytes without a second copy.
  */
 export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource> {
+  const admission = fileBudgetFailure(file.size);
+  if (admission) return failure("docx", file.name, admission.code, admission.message);
   let arrayBuffer: ArrayBuffer;
   try {
     arrayBuffer = await readFileBytes(file);
@@ -224,6 +229,8 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
     );
   }
 
+  const actual = fileBudgetFailure(arrayBuffer.byteLength);
+  if (actual) return failure("docx", file.name, actual.code, actual.message);
   try {
     const mammoth = await import("mammoth");
     const result = await mammoth.extractRawText({ arrayBuffer, buffer: arrayBuffer });
@@ -274,6 +281,8 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
  * distinguishable for the human and for batch items.
  */
 export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource> {
+  const admission = fileBudgetFailure(file.size);
+  if (admission) return failure("pdf", file.name, admission.code, admission.message);
   let arrayBuffer: ArrayBuffer;
   try {
     arrayBuffer = await readFileBytes(file);
@@ -286,12 +295,18 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
     );
   }
 
+  const actual = fileBudgetFailure(arrayBuffer.byteLength);
+  if (actual) return failure("pdf", file.name, actual.code, actual.message);
+  let task: PdfJsLoadingTask | undefined;
   try {
     const pdfjsLib = await loadPdfJs();
     pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
     // pdf.js requires typed-array bytes; copy-free view over the file buffer.
     const data = new Uint8Array(arrayBuffer);
-    const pdf = await pdfjsLib.getDocument({ data, isEvalSupported: false }).promise;
+    task = pdfjsLib.getDocument({ data, isEvalSupported: false });
+    const pdf = await task.promise;
+    const pageBudget = pdfPageBudgetFailure(pdf.numPages);
+    if (pageBudget) return failure("pdf", file.name, pageBudget.code, pageBudget.message);
 
     const pageTexts: string[] = [];
     const unverifiablePages: number[] = [];
@@ -327,6 +342,10 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
       "extraction-failed",
       `The PDF file "${file.name}" could not be parsed; it may be corrupt or not a valid PDF document.`
     );
+  } finally {
+    // Destroy the loading task (including worker resources) on every outcome.
+    // A teardown failure cannot convert an unsuccessful extraction to success.
+    await task?.destroy?.().catch(() => undefined);
   }
 }
 

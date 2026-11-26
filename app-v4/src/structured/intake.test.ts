@@ -70,8 +70,7 @@ it("RC-B 01 F-002: the CSV intake refuses a CP1252 file instead of substituting 
   // UTF-8. Some other byte of the file is fine, so a non-fatal decode would
   // succeed and hand over "Jos�" as if it were complete clinical content.
   const bytes = new Uint8Array([
-    0x69, 0x64, 0x2c, 0x6e, 0x6f, 0x6d, 0x62, 0x72, 0x65, 0x0a, 0x31, 0x2c, 0x4a, 0x6f, 0x73,
-    0xe9,
+    0x69, 0x64, 0x2c, 0x6e, 0x6f, 0x6d, 0x62, 0x72, 0x65, 0x0a, 0x31, 0x2c, 0x4a, 0x6f, 0x73, 0xe9,
   ]);
   const outcome = await readStructuredFile(byteFile("legacy-cp1252.csv", bytes));
   expect(outcome.status).toBe("failed");
@@ -84,9 +83,7 @@ it("RC-B 01 F-002: the CSV intake refuses a CP1252 file instead of substituting 
 
 it("RC-B 01 F-002: the CSV intake decodes UTF-8 with accents and clinical codes exactly", async () => {
   const note = "Diagnóstico: hipertensión arterial; TA 140/90, HbA1c 7,2 %";
-  const outcome = await readStructuredFile(
-    textFile("utf8.csv", `id,nota\nSYN-001,"${note}"`)
-  );
+  const outcome = await readStructuredFile(textFile("utf8.csv", `id,nota\nSYN-001,"${note}"`));
   expect(outcome).toEqual({
     status: "parsed",
     grid: { headers: ["id", "nota"], rows: [["SYN-001", note]] },
@@ -424,5 +421,38 @@ describe("readStructuredFile/readStructuredSheet — workbook header authority (
       ["NHC", "Nombre", "Edad"],
       ["00123", "Ana", "33"],
     ]);
+  });
+});
+
+describe("F-009 pre-read structured budget", () => {
+  it.each(["csv", "xls", "xlsx"])("refuses oversized %s before reading", async (ext) => {
+    let reads = 0;
+    const file = {
+      name: "synthetic." + ext,
+      size: 10 * 1024 * 1024 + 1,
+      arrayBuffer: async () => {
+        reads++;
+        return new ArrayBuffer(0);
+      },
+    };
+    const outcome = await readStructuredFile(file);
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.code).toBe("input-too-large");
+    expect(reads).toBe(0);
+  });
+  it("refuses an oversized file on explicit sheet/header reselection", async () => {
+    let reads = 0;
+    const file = {
+      name: "synthetic.xlsx",
+      size: 10 * 1024 * 1024 + 1,
+      arrayBuffer: async () => {
+        reads++;
+        return new ArrayBuffer(0);
+      },
+    };
+    const outcome = await readStructuredSheet(file, "Datos", 0);
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.code).toBe("input-too-large");
+    expect(reads).toBe(0);
   });
 });

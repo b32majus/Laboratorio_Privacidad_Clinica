@@ -738,3 +738,48 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
     }
   });
 });
+
+describe("F-009 pre-read and PDF page budgets", () => {
+  it.each(["txt", "docx", "pdf"])("refuses oversized %s before reading bytes", async (ext) => {
+    const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
+    const file = { name: "synthetic." + ext, size: 10 * 1024 * 1024 + 1, arrayBuffer };
+    const result = await extractFile(file);
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("input-too-large");
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+  it("checks the actual bytes even for a file-like object without size", async () => {
+    const result = await extractFile({
+      name: "synthetic.pdf",
+      arrayBuffer: async () => new ArrayBuffer(10 * 1024 * 1024 + 1),
+    });
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("input-too-large");
+  });
+  it("refuses oversized PDF page count without fetching pages and destroys loading task", async () => {
+    const getPage = vi.fn(async () => {
+      throw Error("must not fetch");
+    });
+    const destroy = vi.fn(async () => undefined);
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 101, getPage }), destroy }),
+    };
+    const result = await extractPdf(new File([new Uint8Array([1])], "synthetic.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("input-too-large");
+    expect(getPage).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+  it("destroys PDF loading task after parser rejection", async () => {
+    const destroy = vi.fn(async () => undefined);
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: () => ({ promise: Promise.reject(Error("synthetic-parser-failed")), destroy }),
+    };
+    expect((await extractPdf(new File([new Uint8Array([1])], "synthetic.pdf"))).status).toBe(
+      "failed"
+    );
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+});

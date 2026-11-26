@@ -67,6 +67,7 @@ export type ExtractedSource = ExtractedSourceSuccess | ExtractedSourceFailure;
 /** Minimal file surface the adapters need (satisfied by the DOM `File`). */
 export type SourceFileLike = {
   readonly name: string;
+  readonly size?: number;
   /**
    * Present on browser `File`/`Blob`; absent in some test environments.
    *

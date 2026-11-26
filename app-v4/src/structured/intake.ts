@@ -35,6 +35,7 @@
  */
 import { extensionOf, type SourceFileLike } from "../input/extracted-source";
 import { decodeTextBytes } from "../input/text-decoder";
+import { fileBudgetFailure } from "../input/parser-budget";
 import { oversizeInputFor, oversizeInputForLength } from "../engine/input-limits";
 import { CsvParseError, parseCsv } from "./csv";
 import { listSheetNames, parseStructuredWorkbook, type ParsedWorkbookResult } from "./excel";
@@ -149,6 +150,10 @@ async function parseWorkbookBytes(
  */
 export async function readStructuredFile(file: SourceFileLike): Promise<StructuredReadOutcome> {
   const extension = extensionOf(file.name);
+  if (extension === "csv" || WORKBOOK_EXTENSIONS.has(extension)) {
+    const admission = fileBudgetFailure(file.size);
+    if (admission) return { status: "failed", ...admission };
+  }
 
   if (extension === "csv") {
     let bytes: ArrayBuffer;
@@ -157,6 +162,8 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     } catch {
       return readFailure(file.name);
     }
+    const actual = fileBudgetFailure(bytes.byteLength);
+    if (actual) return { status: "failed", ...actual };
     // ONE shared byte-first decoding authority (RC-B 01 / F-002) for CSV and
     // TXT: an unauthorized encoding is a typed refusal, never substituted text.
     const decoded = decodeTextBytes(bytes);
@@ -187,6 +194,8 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     } catch {
       return readFailure(file.name);
     }
+    const actual = fileBudgetFailure(bytes.byteLength);
+    if (actual) return { status: "failed", ...actual };
     let sheets;
     try {
       sheets = await listSheetNames(bytes);
@@ -228,11 +237,15 @@ export async function readStructuredSheet(
   sheetName: string,
   headerRowIndex?: number
 ): Promise<StructuredReadOutcome> {
+  const admission = fileBudgetFailure(file.size);
+  if (admission) return { status: "failed", ...admission };
   let bytes: ArrayBuffer;
   try {
     bytes = await readBytes(file);
   } catch {
     return readFailure(file.name);
   }
+  const actual = fileBudgetFailure(bytes.byteLength);
+  if (actual) return { status: "failed", ...actual };
   return parseWorkbookBytes(bytes, sheetName, headerRowIndex);
 }
