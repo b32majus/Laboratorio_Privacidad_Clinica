@@ -85,9 +85,10 @@ function collectLegacyViolations(rootDir) {
  * app-v4/src/testing helper directory are excluded (they legitimately spy on
  * storage to prove it stays empty).
  */
-function collectV4StorageViolations(rootDir) {
+function collectV4StorageViolations(rootDir, includeDist = false) {
   const v4Src = path.join(rootDir, "app-v4", "src");
   const sourcePaths = [v4Src, ...["core", "domain", "data"].map(dir => path.join(rootDir, "js", dir)), path.join(rootDir, "app-v4", "index.html")];
+  if (includeDist) sourcePaths.push(path.join(rootDir,"dist","assets"), path.join(rootDir,"dist","index.html"));
   const violations = [];
   const files = sourcePaths.flatMap(p => !fs.existsSync(p) ? [] : fs.statSync(p).isDirectory() ? getAllFiles(p) : [p]);
   for (const filePath of files) {
@@ -274,6 +275,12 @@ function runSelfTest() {
       addCase("F-011 " + file + " detects " + token, found.some(v => v.token === token), "missing token");
     }
 
+    {
+      const root = writeCase("f011-dist", {"dist/assets/main.js": 'window.indexedDB.open("synthetic")', "dist/index.html": "<script>caches.open('synthetic')</script>"});
+      const found = collectV4StorageViolations(root, true);
+      addCase("F-011 dist assets and HTML detect planted persistence", found.length === 2, "expected 2 violations");
+    }
+
     // Case 8: the real repository satisfies both rules.
     {
       const legacy = collectLegacyViolations(repoRoot);
@@ -324,7 +331,12 @@ if (process.argv.includes("--self-test")) {
 }
 
 const legacyViolations = collectLegacyViolations(repoRoot);
-const v4Violations = collectV4StorageViolations(repoRoot);
+const checkDist = process.argv.includes("--dist");
+if (checkDist && !fs.existsSync(path.join(repoRoot,"dist","index.html"))) {
+  console.error("F-011: falta dist/index.html; compila antes de verificar.");
+  process.exit(1);
+}
+const v4Violations = collectV4StorageViolations(repoRoot, checkDist);
 reportViolations(legacyViolations, v4Violations);
 
 if (legacyViolations.length > 0 || v4Violations.length > 0) {

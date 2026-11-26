@@ -47,6 +47,7 @@ jobs:
 
       - name: Check mandatory runtime assets and real preview headers
         run: |
+          node scripts/ci/check-storage-policy.mjs --dist
           node scripts/ci/check-vendor-manifest.mjs --dist
           npm run check:headers
 
