@@ -200,6 +200,18 @@ export function StructuredExceptionWorkspace(
   const [bulkError, setBulkError] = useState<string | null>(null);
   const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
 
+  // Index-based choices belong to the immutable source grid, not the job ID.
+  // Selecting another sheet/header may replace that grid within the same job.
+  useEffect(() => {
+    setFilter("priority");
+    setSearch("");
+    setPage(0);
+    setSelected(new Set<number>());
+    setBulkAction("");
+    setBulkError(null);
+    setSelectedColumnIndex(null);
+  }, [configuration.grid]);
+
   const identifierCount = columns.filter((column) => column.effectiveClass === "identifier").length;
   const riskCount = columns.filter((column) => column.requiresReview).length;
   const priorityCount = columns.filter(isPriority).length;
@@ -300,10 +312,12 @@ export function StructuredExceptionWorkspace(
     const indices = Array.from(selected).sort((a, b) => a - b);
     const blocked = indices
       .map((index) => columns[index])
-      .filter((column) => column.actionLocked || !column.allowedActions.includes(bulkAction));
+      .filter(
+        (column) => !column || column.actionLocked || !column.allowedActions.includes(bulkAction)
+      );
     if (blocked.length > 0) {
       setBulkError(
-        blocked.length === 1
+        blocked.length === 1 && blocked[0]
           ? `No se aplicó nada: la columna «${columnName(blocked[0])}» no admite este tratamiento.`
           : `No se aplicó nada: ${blocked.length} columnas seleccionadas no admiten este tratamiento.`
       );

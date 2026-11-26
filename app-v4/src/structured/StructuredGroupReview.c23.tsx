@@ -98,9 +98,17 @@ export function StructuredGroupReview(props: StructuredGroupReviewProps): ReactE
     >
   >({});
 
-  // A different job (new grid identity) never inherits undo snapshots.
+  // A new grid (including another sheet in the same job) never inherits
+  // pending decisions, confirmations, samples or undo snapshots.
   useEffect(() => {
     setAppliedByFamily({});
+    setActiveKey(null);
+    setPage(0);
+    setSelected(new Set<number>());
+    setBulkClass("");
+    setAcknowledged(false);
+    setSampleColumnIndex(null);
+    setFeedback(null);
   }, [configuration.grid]);
 
   const groupedIndices = configuration.groupClassifiedIndices;
@@ -212,10 +220,11 @@ export function StructuredGroupReview(props: StructuredGroupReviewProps): ReactE
     // Only real candidates of THIS family can leave: no exception, no foreign
     // column and no hidden page can be included.
     const indices = selectedIndices.filter((index) => candidateIndices.has(index));
-    if (indices.length === 0) {
+    if (indices.length === 0 || indices.length !== selectedIndices.length) {
       setFeedback({
         tone: "error",
-        message: "No se aplicó nada: la selección no contiene columnas candidatas de esta familia.",
+        message:
+          "No se aplicó nada: la selección contiene columnas que ya no son candidatas de esta familia. Revisa la selección.",
       });
       return;
     }
