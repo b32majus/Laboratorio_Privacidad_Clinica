@@ -125,3 +125,31 @@ describe.each(policies)("RC-B explicit-name negative control %s", (policyId) => 
     expect(risk.checksPassed).toBe(true);
   });
 });
+
+describe.each(policies)("RC-B F-035/F-040 clinical context %s", (policyId) => {
+  it.each([
+    "Centro sanitario Santa Aurora",
+    "Centro ficticio Santa Aurora",
+    "Centro asistencial Santa Aurora",
+  ])("protects explicit facility %s without consuming clinical facts", (center) => {
+    const clinical = "confirmó ausencia de alergias. Mantener 2,5 mg.";
+    const { safe, risk } = reviewed("Derivado al " + center + " " + clinical, policyId);
+    expect(safe.text).not.toContain("Santa Aurora");
+    expect(safe.text).toContain(clinical);
+    expect(risk.checksPassed).toBe(true);
+  });
+  it.each(["confirmó", "indicó", "descartó", "prescribió"])(
+    "preserves clinical verb %s after a professional",
+    (verb) => {
+      const clinical = verb + " ausencia de alergias.";
+      const { safe, risk } = reviewed("El Dr. Álvaro Zafiro " + clinical, policyId);
+      expect(safe.text).not.toContain("Zafiro");
+      expect(safe.text).toContain(clinical);
+      expect(risk.checksPassed).toBe(true);
+    }
+  );
+  it("does not classify clinical uses of centro as a named facility", () => {
+    const clinical = "Dolor en centro del tórax. Control estable.";
+    expect(reviewed(clinical, policyId).safe.text).toContain(clinical);
+  });
+});

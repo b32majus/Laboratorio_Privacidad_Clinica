@@ -259,7 +259,7 @@ describe("PrivacyGate (T08 U3)", () => {
  */
 describe("PrivacyGate — low-confidence candidate facts (T14 #18 WU-C)", () => {
   const CANDIDATE_SOURCE = "Fisioterapeuta Nélida Otxoa realizó la sesión.";
-  const CANDIDATE_SPAN = "Fisioterapeuta Nélida Otxoa realizó";
+  const CANDIDATE_SPAN = "Fisioterapeuta Nélida Otxoa";
 
   function candidateSession(): ReviewSession {
     const start = CANDIDATE_SOURCE.indexOf(CANDIDATE_SPAN);

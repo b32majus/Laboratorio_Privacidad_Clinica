@@ -849,3 +849,18 @@ describe("F-009 PDF parser deadline and incremental text budget", () => {
     expect(destroy).toHaveBeenCalledOnce();
   });
 });
+
+it("F-040 refuses a PDF with invisible rendering-mode text instead of turning it into visible output", async () => {
+  await seedRealPdfJs();
+  const { PDFDocument, setTextRenderingMode, TextRenderingMode } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage();
+  page.drawText("Control estable.");
+  page.pushOperators(setTextRenderingMode(TextRenderingMode.Invisible));
+  page.drawText("SYNTH-HIDDEN-MARKER");
+  const bytes = new Uint8Array(await pdf.save());
+  const result = await extractPdf(new File([bytes], "synthetic-hidden.pdf"));
+  expect(result.status).toBe("failed");
+  if (result.status === "failed") expect(result.error.code).toBe("pdf-partial-text-coverage");
+  expect(JSON.stringify(result)).not.toContain("SYNTH-HIDDEN-MARKER");
+});

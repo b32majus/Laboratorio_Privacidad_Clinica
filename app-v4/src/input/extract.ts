@@ -400,7 +400,25 @@ async function pagePaintsUnverifiableContent(
     const operatorList = await page.getOperatorList();
     const fnArray = operatorList?.fnArray;
     if (!Array.isArray(fnArray)) return true;
-    return hasNonTextPaintOperator(fnArray, ops);
+    if (hasNonTextPaintOperator(fnArray, ops)) return true;
+    // An invisible/OCR text layer or transparent graphics state is not
+    // evidence of the visible content. Refuse the whole document for now;
+    // never turn hidden text into visible Safe output by default.
+    for (let i = 0; i < fnArray.length; i++) {
+      const args = operatorList.argsArray?.[i];
+      if (ops?.setTextRenderingMode === fnArray[i]) {
+        if (!Array.isArray(args) || args[0] !== 0) return true;
+      }
+      if (ops?.setGState === fnArray[i]) {
+        if (!Array.isArray(args) || !Array.isArray(args[0])) return true;
+        for (const setting of args[0]) {
+          if (!Array.isArray(setting)) return true;
+          if ((setting[0] === "ca" || setting[0] === "CA") && setting[1] !== 1) return true;
+          if (setting[0] === "SMask" && setting[1] !== false) return true;
+        }
+      }
+    }
+    return false;
   } catch {
     return true;
   }

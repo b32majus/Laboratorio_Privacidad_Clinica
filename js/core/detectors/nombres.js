@@ -77,23 +77,30 @@ export function detectProfesionales(text, dictionaries, normalizeText) {
     const entities = [];
     let match;
 
-    const profesionalRegex = /\b(?:Dr\.|Dra\.|Doctor|Doctora|Facultativo|Enfermero|Enfermera|Enf\.|Fisioterapeuta|Psic[oó]log[oa]|Matrona|Farmac[eé]utic[oa]|Auxiliar|Técnico|T[eé]cnica)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,3})/gi;
+    const profesionalRegex = /\b(?:Dr\.|Dra\.|Doctor|Doctora|Facultativo|Enfermero|Enfermera|Enf\.|Fisioterapeuta|Psic[oó]log[oa]|Matrona|Farmac[eé]utic[oa]|Auxiliar|Técnico|T[eé]cnica)[ \t]+([\p{L}][\p{L}\p{M}]*(?:[ \t]+[\p{L}][\p{L}\p{M}]*){0,3})/giu;
 
     while ((match = profesionalRegex.exec(text)) !== null) {
         let nombreCapturado = match[1];
         let matchCompleto = match[0];
 
         // Limpiar trailing words
-        const palabrasNombre = nombreCapturado.split(/\s+/);
+        // The title is case-insensitive, but the following tokens must
+        // look like a name or have dictionary evidence. Stop at clinical
+        // predicates; never consume a lowercase verb after a surname.
+        const palabrasNombre = [...nombreCapturado.matchAll(/[^\s]+/gu)];
         const palabrasLimpias = [];
-
-        for (const palabra of palabrasNombre) {
+        let lastEnd = 0;
+        for (const token of palabrasNombre) {
+            const palabra = token[0];
             const palabraLower = palabra.toLowerCase();
             if (CONFIG.palabrasTrailingProfesional.includes(palabraLower) ||
-                CONFIG.palabrasExcluidasProfesional.includes(palabraLower)) {
-                break;
-            }
+                CONFIG.palabrasExcluidasProfesional.includes(palabraLower) ||
+                CONFIG.noApellidos.includes(palabraLower) ||
+                /^(?:confirm[oó]|indic[oó]|descart[oó]|prescribi[oó]|revis[oó]|firm[oó]|diagnostic[oó]|recomend[oó]|suspendi[oó]|solicit[oó]|valor[oó]|inform[oó]|administr[oó]|mant[uú]vo|niega|refiere|no|sin)$/iu.test(palabra)) break;
+            if (!/^\p{Lu}/u.test(palabra) &&
+                !verificarNombreEnDiccionarios([palabra], dictionaries, normalizeText)) break;
             palabrasLimpias.push(palabra);
+            lastEnd = token.index + palabra.length;
         }
 
         if (palabrasLimpias.length === 0) continue;
@@ -106,7 +113,7 @@ export function detectProfesionales(text, dictionaries, normalizeText) {
 
         if (!tieneNombreReal && palabrasLimpias.length < 2) continue;
 
-        const nombreLimpio = palabrasLimpias.join(' ');
+        const nombreLimpio = nombreCapturado.slice(0, lastEnd);
         const prefijo = matchCompleto.substring(0, matchCompleto.indexOf(match[1]));
         const textoLimpio = prefijo + nombreLimpio;
         const endPos = match.index + textoLimpio.length;

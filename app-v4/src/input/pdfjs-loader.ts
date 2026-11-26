@@ -23,7 +23,10 @@ export type PdfJsTextContent = { readonly items: readonly PdfJsTextItem[] };
  * Subset of one page's operator list used by the adapter (RC-B 01, F-001):
  * only the numeric operator codes are read, never their arguments.
  */
-export type PdfJsOperatorList = { readonly fnArray: readonly number[] };
+export type PdfJsOperatorList = {
+  readonly fnArray: readonly number[];
+  readonly argsArray?: readonly unknown[];
+};
 
 export type PdfJsPage = {
   getTextContent(): Promise<PdfJsTextContent>;

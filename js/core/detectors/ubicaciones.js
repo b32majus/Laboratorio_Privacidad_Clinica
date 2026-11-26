@@ -77,6 +77,17 @@ export function detectUbicaciones(text, locationData, normalizeText) {
     registrarHospitales(hospitalRegex, false);
     registrarHospitales(hospitalAbrevRegex, true);
 
+    // Explicit healthcare-centre descriptor followed by a bounded proper name.
+    // Do not treat anatomical "centro del tórax" or generic "centro de salud"
+    // as a named institution. Preserve the original source span and predicates.
+    const centroExplicit = /\bcentro[ \t]+(?:sanitario|asistencial|m[eé]dico|ficticio|cl[ií]nico|hospitalario)[ \t]+/giu;
+    while ((match = centroExplicit.exec(text)) !== null) {
+        const tail = text.slice(match.index + match[0].length);
+        const name = /^(?:\p{Lu}[\p{L}\p{M}]+)(?:[ \t]+(?:(?:de[ \t]+la|del|de)[ \t]+)?\p{Lu}[\p{L}\p{M}]+){0,4}/u.exec(tail);
+        if (!name || /^(?:No|Sin|Control|Paciente|Tratamiento|Dosis|Consulta)$/iu.test(name[0])) continue;
+        addEntity('hospital', match[0] + name[0], match.index, 0.95);
+    }
+
     // === HOSPITALES POR DICCIONARIO ===
     if (hospitalesList.length > 0) {
         const ordered = [...hospitalesList]

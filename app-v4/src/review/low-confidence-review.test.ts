@@ -43,7 +43,7 @@ const ENTITY_AND_CANDIDATE_TEXT =
 
 /** Exact output when the candidate is treated and every entity is restored. */
 const BELOW_THRESHOLD_CANDIDATE_TREATED =
-  "La paciente acudió ayer. Profesional Sanitario 1 la sesión.";
+  "La paciente acudió ayer. Profesional Sanitario 1 realizó la sesión.";
 
 /** Exact output when the candidate is declined (kept exactly as in source). */
 const BELOW_THRESHOLD_CANDIDATE_RESTORED =
@@ -51,7 +51,7 @@ const BELOW_THRESHOLD_CANDIDATE_RESTORED =
 
 /** Mixed fixture: entities restored, candidate treated. */
 const ENTITY_CANDIDATE_TREATED =
-  "La paciente Lucía Ruiz acudió el 12/03/2024. Profesional Sanitario 1 la sesión.";
+  "La paciente Lucía Ruiz acudió el 12/03/2024. Profesional Sanitario 1 realizó la sesión.";
 
 function findCandidate(session: ReviewSession) {
   const candidate = session.detections.find((detection) => detection.lowConfidence === true);
@@ -75,7 +75,7 @@ describe("T14 WU-B — composed domain path carries the candidate queue", () => 
     expect(candidate.confidence).toBeCloseTo(0.45, 10);
     // The candidate's [start,end) slices the source to exactly its original.
     expect(candidate.original).toBe(BELOW_THRESHOLD_TEXT.slice(candidate.start, candidate.end));
-    expect(candidate.original).toBe("Fisioterapeuta Nélida Otxoa realizó");
+    expect(candidate.original).toBe("Fisioterapeuta Nélida Otxoa");
 
     // Fail-closed: pending until explicitly decided, blocking finalization.
     expect(getDecision(session, candidate.id).status).toBe("pending");

@@ -284,7 +284,9 @@ export const HeuristicasContextuales = {
 
         // Calcular bonus estructura
         const palabras = entity.text.split(/\s+/);
-        const bonusEstructura = this.calcularBonusEstructura(palabras);
+        // Professional scoring already rewards a complete name. Counting
+        // the title as a surname here adds an unjustified confidence bonus.
+        const bonusEstructura = entity.subtype === 'profesional' ? 0 : this.calcularBonusEstructura(palabras);
 
         // Ajustar confianza
         let ajusteTotal = analisisContexto.ajuste + bonusEstructura;
