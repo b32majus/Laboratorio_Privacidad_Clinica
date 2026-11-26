@@ -29,7 +29,10 @@ services:
   - type: web
     name: laboratorio-privacidad-clinica
     runtime: static
-    buildCommand: npm ci && npm run build
+    buildCommand: node scripts/deploy/check-node-version.mjs && npm ci && npm run build && node scripts/ci/check-vendor-manifest.mjs --dist && node scripts/ci/check-storage-policy.mjs --dist && npm run check:external
+    envVars:
+      - key: NODE_VERSION
+        value: "24.15.0"
     staticPublishPath: ./dist
     pullRequestPreviewsEnabled: false
     # SPA fallback: an unknown path (deep link) is rewritten to the SPA entry
