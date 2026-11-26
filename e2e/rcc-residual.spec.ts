@@ -739,3 +739,28 @@ test("RC-D new privacy witnesses in a real document batch", async ({ page }) => 
     expect(text).not.toMatch(/Visita\s+\d/i);
   }
 });
+
+test("RC-D patched Mammoth imports a real synthetic DOCX and preserves clinical facts", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const strict = POLICIES.find((p) => p.id === "strict")!;
+  await createDocumentJob(page, "../rcd/C1-T110.docx", strict);
+  const findings = page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button");
+  for (const marker of ["CENTRO_C1-T110", "MED_C1-T110"]) {
+    await expect(findings.filter({ hasText: marker }).first()).toBeVisible();
+  }
+  await decideAllPending(page);
+  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ir al resultado" }).click();
+  const txt = await download(page, "Descargar como TXT (.txt)");
+  const safe = new TextDecoder().decode(txt.bytes);
+  expect(safe).not.toContain("CENTRO_C1-T110");
+  expect(safe).not.toContain("MED_C1-T110");
+  expect(safe).toContain(
+    "Diagnóstico: asma. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL."
+  );
+  const docx = await download(page, "Descargar documento preparado (.docx)");
+  expect(await readDocx(docx.bytes)).toBe(safe);
+});
