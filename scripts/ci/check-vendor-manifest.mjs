@@ -56,6 +56,9 @@ if (!Array.isArray(manifest)) {
 
 const violations = [];
 const manifestPaths = new Set();
+const checkDist = process.argv.includes("--dist");
+const requiredRuntime = ["pdf.min.js", "pdf.worker.min.js", "xlsx.full.min.js"];
+
 
 for (const [index, entry] of manifest.entries()) {
   if (typeof entry !== "object" || entry === null) {
@@ -68,7 +71,12 @@ for (const [index, entry] of manifest.entries()) {
     continue;
   }
 
-  manifestPaths.add(path.normalize(entry.path));
+  const normalizedPath = path.normalize(entry.path);
+  if (path.isAbsolute(entry.path) || normalizedPath.startsWith(".." + path.sep) || normalizedPath !== entry.path || manifestPaths.has(normalizedPath)) {
+    violations.push("ruta de manifest duplicada o no válida: " + entry.path);
+    continue;
+  }
+  manifestPaths.add(normalizedPath);
 
   const fileAbsPath = path.resolve(repoRoot, entry.path);
   if (!fs.existsSync(fileAbsPath) || !fs.statSync(fileAbsPath).isFile()) {
@@ -141,6 +149,30 @@ for (const vendoredDir of ["lib", "fonts", "app-v4/public/vendor"]) {
   }
 }
 
+for (const name of requiredRuntime) {
+  const source = "app-v4/public/vendor/" + name;
+  const entry = manifest.find(item => item?.path === source);
+  if (!entry) {
+    violations.push(source + ": componente obligatorio ausente del manifest");
+    continue;
+  }
+  if (checkDist) {
+    const target = path.join(repoRoot, "dist", "vendor", name);
+    if (!fs.existsSync(target) || !fs.lstatSync(target).isFile() || sha256File(target) !== entry.sha256) {
+      violations.push("dist/vendor/" + name + ": componente obligatorio ausente, no regular o hash incorrecto");
+    }
+  }
+}
+if (checkDist) {
+  const index = path.join(repoRoot, "dist", "index.html");
+  if (!fs.existsSync(index) || !fs.readFileSync(index,"utf8").includes('<div id="root">')) {
+    violations.push("dist/index.html: falta la entrada V4 canónica");
+  }
+  const vendor = path.join(repoRoot,"dist","vendor");
+  if (fs.existsSync(vendor)) for (const name of fs.readdirSync(vendor)) {
+    if (!manifestPaths.has("app-v4/public/vendor/" + name)) violations.push("dist/vendor/" + name + ": recurso no gobernado");
+  }
+}
 if (violations.length > 0) {
   fail(violations);
 }

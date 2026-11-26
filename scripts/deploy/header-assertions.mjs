@@ -98,12 +98,15 @@ async function runAssertions() {
   note(`built asset ${assets[0]} served with headers + explicit content-type`);
 
   // 3. A vendored same-origin library (pdf.js worker is fetched by the app).
-  const vendorPath = path.join(repoRoot, 'dist', 'vendor', 'pdf.worker.min.js');
-  if (fs.existsSync(vendorPath)) {
-    const vendor = await get('/vendor/pdf.worker.min.js');
-    if (vendor.status !== 200) fail('vendored pdf.js worker expected 200');
-    assertSecurityHeaders(vendor, '/vendor/pdf.worker.min.js');
-    note('vendored same-origin library served with headers');
+  for (const name of ['pdf.min.js', 'pdf.worker.min.js', 'xlsx.full.min.js']) {
+    const vendorPath = path.join(repoRoot, 'dist', 'vendor', name);
+    if (!fs.existsSync(vendorPath)) fail('required vendored runtime absent: ' + name);
+    const vendor = await get('/vendor/' + name);
+    if (vendor.status !== 200) fail('vendored runtime expected 200: ' + name);
+    assertSecurityHeaders(vendor, '/vendor/' + name);
+    if (!(vendor.headers.get('content-type') ?? '').includes('javascript')) fail('invalid runtime MIME: ' + name);
+    if (vendor.body !== fs.readFileSync(vendorPath, 'utf8')) fail('runtime bytes differ from dist: ' + name);
+    note('vendored runtime served with exact content, headers and MIME: ' + name);
   }
 
   // 4. SPA fallback for a deep route (the render.yaml `/* -> /index.html`
