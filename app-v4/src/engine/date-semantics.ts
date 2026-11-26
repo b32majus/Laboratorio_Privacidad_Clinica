@@ -14,7 +14,7 @@
  * Classification is driven ONLY by explicit Spanish cues found in
  * `contextText`:
  *
- * - `birth`: `nacimiento`, `nacido`;
+ * - `birth`: `nacimiento`, `nacido`, `nacida`;
  * - `admission`: `ingreso`, `ingresado`, `ingresada`, `hospitalizado`,
  *   `hospitalizada`;
  * - `discharge`: date-adjacent multi-word forms only — `alta médica`,
@@ -71,7 +71,7 @@ export const DATE_ROLE_CUES: readonly { readonly role: DateRole; readonly patter
     },
     {
       role: "birth",
-      pattern: /\b(?:nacimiento|nacido)\b/,
+      pattern: /\b(?:nacimiento|nacid[oa])\b/,
     },
     {
       role: "admission",

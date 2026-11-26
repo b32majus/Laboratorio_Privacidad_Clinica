@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRegistryEngine } from "./registry-engine";
+import { createDateShiftState } from "./date-shift";
 import { createReviewSessionFromProcessor } from "../../../js/domain/from-processor.js";
 import {
   applyDecision,
@@ -14,7 +15,16 @@ const policies = ["standard", "strict", "external-ai", "longitudinal-research"] 
 type Policy = (typeof policies)[number];
 
 function reviewed(text: string, policyId: Policy) {
-  const { result } = createRegistryEngine().process({ text, policyId, context: { mode: "fresh" } });
+  const { result } = createRegistryEngine().process({
+    text,
+    policyId,
+    context: {
+      mode: "fresh",
+      ...(policyId === "longitudinal-research"
+        ? { options: { dateShift: createDateShiftState("rcd-synthetic") } }
+        : {}),
+    },
+  });
   let session = createReviewSessionFromProcessor(result) as ReviewSession;
   for (const detection of getPendingDetections(session)) {
     session = applyDecision(session, detection.id, "accepted");
@@ -294,5 +304,21 @@ describe.each(policies)("RC-D F-020 linguistic family %s", (policyId) => {
     const text =
       "Tarjeta sanitaria autonómica pendiente de renovación. Hb 12,4 g/dL. No refiere dolor.";
     expect(reviewed(text, policyId).safe.text).toContain(text);
+  });
+});
+
+describe.each(policies)("RC-D RCC-DATE-01 semantic witnesses %s", (policyId) => {
+  const clinical = "Diagnóstico: asma. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.";
+  it.each([
+    "Nacida el 14/02/1975.",
+    "Nacido el 14/02/1975.",
+    "F. nac.: 14/02/1975.",
+    "Ingreso 03/02/2024. Alta 09/02/2024.",
+    "Ingreso 03/02/2024 y alta 09/02/2024.",
+  ])("does not fabricate a visit from an explicit non-visit event: %s", (source) => {
+    const { safe, risk } = reviewed(source + " " + clinical, policyId);
+    expect(safe.text).not.toMatch(/Visita\s+\d/i);
+    expect(safe.text).toContain(clinical);
+    expect(risk.checksPassed).toBe(true);
   });
 });

@@ -151,7 +151,56 @@ export function dateRoleContextWindow(text: string, start: number, end: number):
  * when no explicit non-visit cue is inside the window.
  */
 export function classifyObservationDateRole(text: string, start: number, end: number): DateRole {
-  return classifyDateRole(dateRoleContextWindow(text, start, end));
+  const window = dateRoleContextWindow(text, start, end);
+  const prefix = text
+    .slice(Math.max(0, start - DATE_ROLE_CONTEXT_WINDOW_CHARS), start)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+
+  // A label immediately before this observation outranks another event
+  // elsewhere in the clause. Only recognize explicit bounded labels.
+  if (
+    /\b(?:f\.?[ \t]*nac\.?|fecha[ \t]+(?:de[ \t]+)?nacimiento|nacimiento|nacid[oa])(?:[ \t]+(?:el|en))?[ \t]*:?[ \t]*$/.test(
+      prefix
+    )
+  ) {
+    return "birth";
+  }
+  const clausePrefix = prefix.split(/[.;!?\n\r]/).pop() ?? "";
+  if (
+    /\b(?:proxima[ \t]+(?:cita|consulta)|cita[ \t]+previa)(?:[ \t]+(?:el|en|para))?[ \t]*:?[ \t]*$/.test(
+      clausePrefix
+    )
+  ) {
+    return "future-appointment";
+  }
+  if (
+    /\b(?:alta[ \t]+(?:medica|hospitalaria|el)|el[ \t]+alta|fecha[ \t]+de[ \t]+alta)(?:[ \t]+(?:el|en))?[ \t]*:?[ \t]*$/.test(
+      clausePrefix
+    ) ||
+    /(?:^|\d{1,2}[/-]\d{1,2}[/-]\d{2,4}[ \t]*(?:,|y))[ \t]*alta[ \t]*:?[ \t]*$/.test(clausePrefix)
+  ) {
+    return "discharge";
+  }
+  if (
+    /\b(?:ingreso|ingresad[oa]|hospitalizad[oa])(?:[ \t]+(?:el|en|desde))?[ \t]*:?[ \t]*$/.test(
+      clausePrefix
+    )
+  ) {
+    return "admission";
+  }
+  // Visit labels are the existing chronological-visit case, not a sibling's
+  // birth/admission/discharge. Unlabelled dates retain the existing policy
+  // semantics; a broader change of those semantics requires product authority.
+  if (
+    /\b(?:fecha[ \t]+de[ \t]+)?(?:visita|consulta|revision|control)(?:[ \t]+(?:el|del|en))?[ \t]*:?[ \t]*$/.test(
+      clausePrefix
+    )
+  ) {
+    return "unknown";
+  }
+  return classifyDateRole(window);
 }
 
 /**

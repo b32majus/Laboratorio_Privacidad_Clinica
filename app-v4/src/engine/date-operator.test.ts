@@ -475,3 +475,25 @@ describe("date operators — determinism, purity and key stability", () => {
     expect(LEGACY_OPERATOR_KEYS.DATE_SHIFT).toBe("v4.date-shift");
   });
 });
+
+describe("RC-D RCC-DATE-01 explicit local date roles", () => {
+  it.each([
+    ["Nacida el 14/02/1975.", "14/02/1975", "birth"],
+    ["NACIDA EL 14/02/1975.", "14/02/1975", "birth"],
+    ["Fecha de nacimiento: 14/02/1975.", "14/02/1975", "birth"],
+    ["F. nac.: 14/02/1975.", "14/02/1975", "birth"],
+    ["Alta 09/02/2024: evolución favorable.", "09/02/2024", "discharge"],
+    ["ALTA: 09/02/2024.", "09/02/2024", "discharge"],
+    ["Ingreso 03/02/2024 y alta 09/02/2024.", "03/02/2024", "admission"],
+    ["Ingreso 03/02/2024 y alta 09/02/2024.", "09/02/2024", "discharge"],
+    ["Nacida el 14/02/1975, visita 19/11/2026.", "19/11/2026", "unknown"],
+    ["Nacida el 14/02/1975, visita 19/11/2026.", "14/02/1975", "birth"],
+    ["Tensión alta 09/02/2024.", "09/02/2024", "unknown"],
+    ["Talla alta 09/02/2024.", "09/02/2024", "unknown"],
+    ["Ingreso 03/02/2024 y alta médica 09/02/2024.", "03/02/2024", "admission"],
+    ["Ingreso 03/02/2024 y alta médica 09/02/2024.", "09/02/2024", "discharge"],
+  ] as const)("binds %s / %s to %s", (text, date, expected) => {
+    const span = spanOf(text, date);
+    expect(classifyObservationDateRole(text, span.start, span.end)).toBe(expected);
+  });
+});
