@@ -70,6 +70,12 @@ describe.each(policies)("Windows T524 %s", (policy) => {
     "Conforme Dra. M. R.)",
     "Nombre: J.R.M./Control estable.",
     "Paciente: T. A. normal.",
+    "Paciente T. A. 24/05 (fecha de alta).",
+    "Paciente T.A. 12/11.",
+    "Paciente T. A. 31/12.",
+    "Paciente T. A. 24/05 mmHg.",
+    "Paciente T. A. 120/80/2026.",
+    "Paciente T. A. 80/120.",
     "Nombre: Á. B.",
     "Dra. M. R.\nControl estable.",
     "Dr. X.Y.",
@@ -90,6 +96,8 @@ describe.each(policies)("Windows T524 %s", (policy) => {
     "Paciente con EPOC. No suspender.",
     "Paciente T. A. normal.",
     "Paciente T.A. 120/80 mmHg.",
+    "Paciente T. A. 120/80.",
+    "Paciente T. A. 90/60 mmHg.",
   ])("does not treat clinical abbreviations as identities: %s", (text) => {
     const s = review(text, policy);
     expect(s.detections.some((d) => d.subtype === "iniciales_identificativas")).toBe(false);
@@ -146,6 +154,16 @@ describe("Bounded narrative exact age", () => {
     "Paciente J. R. M., varón, 3 años\nde abstinencia alcohólica.",
     "Antecedentes: 47 años.",
     "Paciente, 999 años.",
+    "Paciente, 3 años" + " ".repeat(40) + "de abstinencia alcohólica.",
+    "Paciente, 3 años" + " ".repeat(128) + "de abstinencia alcohólica.",
+    "Paciente, 3 años" + "\t".repeat(128) + "de tratamiento.",
+    "Paciente, 3 años... de abstinencia alcohólica.",
+    "Paciente, 3 años… de abstinencia alcohólica.",
+    "Paciente, 3 años. de abstinencia alcohólica.",
+    "Paciente, 3 años. De abstinencia alcohólica.",
+    "Paciente de 3 años" + " ".repeat(128) + "de abstinencia alcohólica.",
+    "Edad: 3 años" + " ".repeat(128) + "de tratamiento.",
+    "Paciente de 3 años," + " ".repeat(128) + "de tratamiento.",
   ])("does not authorize ambiguous duration or invalid age %s", (text) => {
     const value = text.match(/\d+ años/)![0],
       start = text.indexOf(value);
@@ -161,6 +179,8 @@ describe("Bounded narrative exact age", () => {
         },
       ],
     });
-    expect(availableExactTextTreatment(s, s.detections[0].id, "standard")).toBeNull();
+    for (const policy of policies) {
+      expect(availableExactTextTreatment(s, s.detections[0].id, policy)).toBeNull();
+    }
   });
 });

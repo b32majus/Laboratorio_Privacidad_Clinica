@@ -155,14 +155,23 @@ function hasDirectSignal(s: string): boolean {
         m.index + m[0].length,
         m.index + m[0].length + 64
       );
-      // Require a positive BP cue after bare patient prose. Explicit identity
-      // fields and titles remain blockers even for the same two letters.
+      // A date-like pair cannot serve as a blood-pressure cue. These
+      // deliberately conservative parsing bounds do not diagnose a patient.
+      const reading =
+        /^[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})(?:[ \t]+mmHg)?(?=$|[ \t\r\n,.;:)\]])/iu.exec(
+          suffix
+        );
+      const plausiblePressure =
+        reading !== null &&
+        Number(reading[1]) >= 40 &&
+        Number(reading[1]) <= 300 &&
+        Number(reading[2]) >= 20 &&
+        Number(reading[2]) < Number(reading[1]) &&
+        !/^[ \t]*\//u.test(suffix.slice(reading[0].length));
       return !(
         /(?:^|[^\p{L}\p{N}])paciente[ \t]+$/iu.test(prefix) &&
         /^T\.[ \t]*A\.$/u.test(m[1]) &&
-        /^[ \t]+(?:normal(?:es)?|\d{2,3}[ \t]*\/[ \t]*\d{2,3}(?:[ \t]+mmHg)?)(?=$|[ \t\r\n,.;:)\]])/iu.test(
-          suffix
-        )
+        (plausiblePressure || /^[ \t]+normal(?:es)?(?=$|[ \t\r\n,.;:)\]])/iu.test(suffix))
       );
     }
   );

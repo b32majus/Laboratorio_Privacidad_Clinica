@@ -26,21 +26,40 @@ function recognized(d: ReviewDetection, s: ReviewSession): ExactClinicalTreatmen
   if (d.type === "EDAD" && d.subtype === "anios") {
     try {
       const prefix = s.originalText.slice(Math.max(0, d.start - 64), d.start);
-      const suffix = s.originalText.slice(d.end, d.end + 40);
+      // Bounded context is not end-of-document. A truncated tail is never
+      // affirmative evidence of a complete age clause.
+      const tailEnd = Math.min(s.originalText.length, d.end + 128);
+      const suffix = s.originalText.slice(d.end, tailEnd);
+      const tailComplete = tailEnd === s.originalText.length;
+      const rest = suffix.replace(/^[ \t]+/u, "");
+      const explicitAge =
+        /^de[ \t]+edad(?=[ \t,.;:\r\n])/iu.test(rest) ||
+        (tailComplete && /^de[ \t]+edad$/iu.test(rest));
+      const actualEnd = tailComplete && rest === "";
+      const singlePeriod =
+        /^\.(?![.\p{L}\p{N}])/u.test(rest) &&
+        !/^\.[\s]*[.…]/u.test(rest) &&
+        !/^\.[\s]*(?:de\b|duraci[oó]n\b|desde\b|fumando\b)/iu.test(rest) &&
+        (tailComplete || /\S/u.test(rest.slice(1))) &&
+        (!rest.slice(1).trim() || /^\.[\s]+\p{Lu}/u.test(rest));
+      const labelledAge =
+        /(?:^|[^\p{L}\p{N}])(?:edad(?:\s+de)?|(?:paciente|varón|mujer|hombre|niña|niño)\s+de)\s*:?\s*$/iu.test(
+          prefix
+        );
+      const demographicAge =
+        /(?:^|[^\p{L}\p{N}])(?:paciente(?:[ \t]*:?[ \t]+(?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)?[ \t]*,[ \t]*(?:(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)?|(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)$/iu.test(
+          prefix
+        );
       if (
         parseCompletedYears(d.original) <= 130 &&
-        (/(?:^|[^\p{L}\p{N}])(?:edad(?:\s+de)?|(?:paciente|varón|mujer|hombre|niña|niño)\s+de)\s*:?\s*$/iu.test(
-          prefix
-        ) ||
-          (/(?:^|[^\p{L}\p{N}])(?:paciente(?:[ \t]*:?[ \t]+(?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)?[ \t]*,[ \t]*(?:(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)?|(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)$/iu.test(
-            prefix
-          ) &&
-            /^[ \t]*(?:de[ \t]+edad(?=[ \t]*(?:$|[,.;:\r\n]))|\.(?![\p{L}\p{N}])|$)/iu.test(
-              suffix
-            ))) &&
-        !/^\s+de\s+(?:evolución|duración|tratamiento|seguimiento|enfermedad|diagnóstico|experiencia)/iu.test(
-          suffix
-        )
+        (labelledAge || demographicAge) &&
+        (actualEnd ||
+          singlePeriod ||
+          explicitAge ||
+          (labelledAge &&
+            /^[,;:]/u.test(rest) &&
+            (tailComplete || /\S/u.test(rest.slice(1))) &&
+            !/^[,;:]\s*(?:de\b|duraci[oó]n\b|desde\b|fumando\b)/iu.test(rest)))
       )
         return "exact-age";
     } catch {

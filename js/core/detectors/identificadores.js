@@ -31,8 +31,13 @@ export function detectIdentificadores(text) {
         // a name field, a professional title, or initials without this cue.
         const label = match[0].slice(0, match[0].lastIndexOf(value));
         const after = text.slice(start + value.length, start + value.length + 64);
+        const pressure = /^[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})(?:[ \t]+mmHg)?(?=$|[ \t\r\n,.;:)\]])/iu.exec(after);
+        const pressureCue = pressure !== null && Number(pressure[1]) >= 40 &&
+            Number(pressure[1]) <= 300 && Number(pressure[2]) >= 20 &&
+            Number(pressure[2]) < Number(pressure[1]) &&
+            !/^[ \t]*\//u.test(after.slice(pressure[0].length));
         if (/^paciente[ \t]+$/iu.test(label) && /^T\.[ \t]*A\.$/u.test(value) &&
-            /^[ \t]+(?:normal(?:es)?|\d{2,3}[ \t]*\/[ \t]*\d{2,3}(?:[ \t]+mmHg)?)(?=$|[ \t\r\n,.;:)\]])/iu.test(after)) continue;
+            (pressureCue || /^[ \t]+normal(?:es)?(?=$|[ \t\r\n,.;:)\]])/iu.test(after))) continue;
         addEntity({
             type: 'IDENTIFICADOR',
             subtype: 'iniciales_identificativas',

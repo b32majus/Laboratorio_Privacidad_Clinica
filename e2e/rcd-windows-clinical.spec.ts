@@ -40,3 +40,40 @@ for (const [policy, exact] of [["Estándar",true],["IA externa",true],["Estricta
     expect(text).toContain(exact?"54 años":"50–59 años");
   });
 }
+
+for (const policy of ["Estándar", "IA externa"] as const) {
+  for (const [kind, suffix] of [
+    ["whitespace", " ".repeat(128) + "de abstinencia alcohólica."],
+    ["ellipsis", "... de abstinencia alcohólica."],
+  ] as const) {
+    test("Duration has no exact-age authorization — " + policy + " / " + kind, async ({page}) => {
+      await page.goto("/");
+      await page.getByRole("button",{name:"Elegir política"}).click();
+      await page.getByRole("radio",{name:new RegExp("^"+policy)}).click();
+      await page.getByRole("button",{name:"Usar esta política"}).click();
+      await page.getByRole("textbox",{name:"Pegar texto"}).fill("Paciente, 3 años"+suffix);
+      await page.getByRole("button",{name:"Crear trabajo"}).click();
+      await openDetailedReview(page);
+      await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/3 años/}).click();
+      const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
+      await expect(inspector.getByRole("combobox",{name:"Conservación clínica exacta"})).toHaveCount(0);
+      await expect(inspector.getByRole("button",{name:"Confirmar conservación clínica"})).toHaveCount(0);
+    });
+  }
+}
+
+test("Short discharge date does not exempt patient initials", async ({page}) => {
+  await page.goto("/");
+  await page.getByRole("textbox",{name:"Pegar texto"}).fill("Paciente T. A. 24/05 (fecha de alta). Sin fiebre.");
+  await page.getByRole("button",{name:"Crear trabajo"}).click();
+  await openDetailedReview(page);
+  await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/T\. A\./}).click();
+  const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
+  await inspector.getByRole("button",{name:"Aceptar detección",exact:true}).click();
+  await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+  await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
+  const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
+  const out=readFileSync(await download.path(),"utf8");
+  expect(out).not.toContain("T. A.");
+  expect(out).toContain("Sin fiebre.");
+});
