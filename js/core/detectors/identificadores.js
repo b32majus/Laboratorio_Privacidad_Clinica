@@ -18,6 +18,24 @@ export function detectIdentificadores(text) {
         entities.push(entity);
     };
 
+    // Explicit dotted personal initials, only next to an identity label.
+    // Treat as a direct identifier, not a patient-name correspondence:
+    // two occurrences of the same initials do not establish identity.
+    const initialsRegex = /(?<![\p{L}\p{N}])(?:Paciente[ \t]*:?[ \t]+|Nombre(?:[ \t]+y[ \t]+apellidos)?[ \t]*:[ \t]*|(?:Dr\.|Dra\.)[ \t]+|Profesional[ \t]*:[ \t]*)((?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)(?![ \t]*\p{L}\p{M}*\.)(?=$|[ \t\r\n,;:])/giu;
+    while ((match = initialsRegex.exec(text)) !== null) {
+        const value = match[1];
+        if (!/^(?:\p{Lu}\p{M}*\.[ \t]*){1,3}\p{Lu}\p{M}*\.$/u.test(value)) continue;
+        const start = match.index + match[0].lastIndexOf(value);
+        addEntity({
+            type: 'IDENTIFICADOR',
+            subtype: 'iniciales_identificativas',
+            text: value,
+            original: value,
+            position: { start, end: start + value.length },
+            confidence: 0.95
+        });
+    }
+
     // DNI: 8 dígitos + letra
     const dniRegex = /\b\d{8}[A-Za-z]\b/g;
     while ((match = dniRegex.exec(text)) !== null) {

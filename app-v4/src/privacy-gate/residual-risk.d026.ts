@@ -142,10 +142,18 @@ function hasDirectSignal(s: string): boolean {
   // Only a bounded code in an explicit identity context is a direct signal.
   const labelledIdentityCode =
     /(?:^|[^\p{L}\p{N}])(?:(?:c[oó]digo|identificador|id)[ \t]+(?:(?:de|del)[ \t]+(?:la[ \t]+)?)?(?:centro|profesional|paciente)|(?:centro|profesional)[ \t]+fictici[oa]|paciente[ \t]+identificad[oa][ \t]+como|n[uú]mero[ \t]+de[ \t]+colegiad[oa])(?:[ \t]*[:\-][ \t]*|[ \t]+)(?=[a-z0-9_/-]{4,64}(?![a-z0-9_/-]))(?=[a-z0-9_/-]*\d)[a-z0-9]+(?:[_/-][a-z0-9]+)*(?![\p{L}\p{N}_/-])/iu;
+  // Independent check on the actual output: dotted uppercase initials after
+  // an explicit personal label are not generic clinical abbreviations.
+  const labelledInitials =
+    /(?:^|[^\p{L}\p{N}])(?:paciente[ \t]*:?[ \t]+|nombre(?:[ \t]+y[ \t]+apellidos)?[ \t]*:[ \t]*|(?:dr\.|dra\.)[ \t]+|profesional[ \t]*:[ \t]*)((?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)(?![ \t]*\p{L}\p{M}*\.)(?=$|[ \t\r\n,;:])/giu;
+  const survivingInitials = Array.from(s.normalize("NFC").matchAll(labelledInitials)).some((m) =>
+    /^(?:\p{Lu}\p{M}*\.[ \t]*){1,3}\p{Lu}\p{M}*\.$/u.test(m[1])
+  );
   const labelledPassport =
     /(?:^|[^\p{L}\p{N}])(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)[A-Z0-9]+(?:[-/][A-Z0-9]+)*(?![\p{L}\p{N}/-])/iu;
   return (
     survivingName ||
+    survivingInitials ||
     labelledIdentityCode.test(s.normalize("NFC")) ||
     labelledPassport.test(s) ||
     separatedPhones.length > 0 ||

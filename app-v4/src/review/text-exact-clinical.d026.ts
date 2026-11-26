@@ -29,9 +29,13 @@ function recognized(d: ReviewDetection, s: ReviewSession): ExactClinicalTreatmen
       const suffix = s.originalText.slice(d.end, d.end + 40);
       if (
         parseCompletedYears(d.original) <= 130 &&
-        /(?:^|[^\p{L}\p{N}])(?:edad(?:\s+de)?|(?:paciente|varón|mujer|hombre|niña|niño)\s+de)\s*:?\s*$/iu.test(
+        (/(?:^|[^\p{L}\p{N}])(?:edad(?:\s+de)?|(?:paciente|varón|mujer|hombre|niña|niño)\s+de)\s*:?\s*$/iu.test(
           prefix
-        ) &&
+        ) ||
+          (/(?:^|[^\p{L}\p{N}])(?:paciente(?:[ \t]*:?[ \t]+(?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)?[ \t]*,[ \t]*(?:(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)?|(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)$/iu.test(
+            prefix
+          ) &&
+            /^[ \t]*(?:de[ \t]+edad[ \t]*)?(?:$|[,.;:\r\n])/iu.test(suffix))) &&
         !/^\s+de\s+(?:evolución|duración|tratamiento|seguimiento|enfermedad|diagnóstico|experiencia)/iu.test(
           suffix
         )

@@ -1,0 +1,149 @@
+import { describe, expect, it } from "vitest";
+import { createRegistryEngine } from "./registry-engine";
+import { createDateShiftState } from "./date-shift";
+import { createReviewSessionFromProcessor } from "../../../js/domain/from-processor.js";
+import {
+  applyDecision,
+  createReviewSession,
+  getPendingDetections,
+  type ReviewSession,
+} from "../review/review-domain";
+import { buildSafeOutput } from "../output/safe-output";
+import { assessTextResidualRisk } from "../privacy-gate/residual-risk.d026";
+import {
+  availableExactTextTreatment,
+  confirmExactTextTreatment,
+  confirmedExactTextTreatment,
+} from "../review/text-exact-clinical.d026";
+const policies = ["standard", "external-ai", "strict", "longitudinal-research"] as const;
+type Policy = (typeof policies)[number];
+function review(text: string, policyId: Policy) {
+  const { result } = createRegistryEngine().process({
+    text,
+    policyId,
+    context: {
+      mode: "fresh",
+      ...(policyId === "longitudinal-research"
+        ? { options: { dateShift: createDateShiftState("rcd-win-synthetic") } }
+        : {}),
+    },
+  });
+  return createReviewSessionFromProcessor(result) as ReviewSession;
+}
+const clinical =
+  "Diagnóstico: asma bronquial. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.";
+const t524 = "Paciente J. R. M., varón, 54 años. Atendido por Dra. M. R.\n" + clinical;
+describe.each(policies)("Windows T524 %s", (policy) => {
+  it("detects labelled initials as independently reviewed identifiers, protects and preserves clinical facts", () => {
+    let s = review(t524, policy);
+    for (const marker of ["J. R. M.", "M. R."]) {
+      const d = s.detections.find((d) => d.original === marker);
+      expect(d).toMatchObject({
+        type: "IDENTIFICADOR",
+        requiresReview: true,
+        subtype: "iniciales_identificativas",
+      });
+    }
+    const age = s.detections.find((d) => d.type === "EDAD")!;
+    expect(availableExactTextTreatment(s, age.id, policy)).toBe(
+      policy === "standard" || policy === "external-ai" ? "exact-age" : null
+    );
+    for (const d of getPendingDetections(s)) {
+      if (d.id === age.id && (policy === "standard" || policy === "external-ai"))
+        s = confirmExactTextTreatment(s, s, d.id, "exact-age", policy);
+      else s = applyDecision(s, d.id, "accepted");
+    }
+    const safe = buildSafeOutput(s);
+    expect(safe.text).not.toContain("J. R. M.");
+    expect(safe.text).not.toContain("M. R.");
+    expect(safe.text).toContain(clinical);
+    expect(safe.text).toContain(
+      policy === "standard" || policy === "external-ai" ? "54 años" : "50–59 años"
+    );
+    expect(assessTextResidualRisk(s, policy, safe).checksPassed).toBe(true);
+  });
+  it.each([
+    "Paciente J. R. M., estable.",
+    "Paciente: J.R.M.",
+    "Nombre: Á. B.",
+    "Dra. M. R.\nControl estable.",
+    "Dr. X.Y.",
+    "Profesional: A. B.",
+  ])("blocks missed labelled initials independently: %s", (text) => {
+    const s = createReviewSession({ originalText: text, detections: [] });
+    expect(assessTextResidualRisk(s, policy, buildSafeOutput(s)).findings).toContainEqual(
+      expect.objectContaining({ code: "direct-signal", severity: "blocker" })
+    );
+    const detected = review(text, policy);
+    expect(detected.detections.some((d) => d.subtype === "iniciales_identificativas")).toBe(true);
+  });
+  it.each([
+    "A. P.: antecedentes personales. Sin fiebre.",
+    "Paciente con A. P. de asma.",
+    "Diagnóstico: E.P.O.C. Control estable.",
+    "Hb 12,4 g/dL. T. A. normal.",
+    "Paciente con EPOC. No suspender.",
+  ])("does not treat clinical abbreviations as identities: %s", (text) => {
+    const s = review(text, policy);
+    expect(s.detections.some((d) => d.subtype === "iniciales_identificativas")).toBe(false);
+    const empty = createReviewSession({ originalText: text, detections: [] });
+    expect(
+      assessTextResidualRisk(empty, policy, buildSafeOutput(empty)).findings.some(
+        (f) => f.code === "direct-signal"
+      )
+    ).toBe(false);
+  });
+});
+describe("Bounded narrative exact age", () => {
+  it.each(["Paciente, ", "Varón, ", "Paciente J. R. M., varón, ", "Paciente: J.R.M., mujer, "])(
+    "offers only explicit receipt for %s",
+    (prefix) => {
+      const text = prefix + "47 años.";
+      const s = createReviewSession({
+        originalText: text,
+        detections: [
+          {
+            type: "EDAD",
+            subtype: "anios",
+            start: prefix.length,
+            end: prefix.length + 7,
+            proposed: "40–49 años",
+          },
+        ],
+      });
+      const id = s.detections[0].id;
+      expect(availableExactTextTreatment(s, id, "standard")).toBe("exact-age");
+      const next = confirmExactTextTreatment(s, s, id, "exact-age", "standard");
+      expect(confirmedExactTextTreatment(next, id, "standard")).toBe("exact-age");
+      expect(confirmedExactTextTreatment(next, id, "external-ai")).toBeNull();
+      expect(
+        confirmedExactTextTreatment(applyDecision(next, id, "pending"), id, "standard")
+      ).toBeNull();
+    }
+  );
+  it.each([
+    "Tratamiento de 47 años.",
+    "Paciente, 47 años de evolución.",
+    "Paciente, 47 años de tratamiento.",
+    "Paciente, 47 años de tabaquismo.",
+    "Varón, 47 años fumando.",
+    "Antecedentes: 47 años.",
+    "Paciente, 999 años.",
+  ])("does not authorize ambiguous duration or invalid age %s", (text) => {
+    const value = text.match(/\d+ años/)![0],
+      start = text.indexOf(value);
+    const s = createReviewSession({
+      originalText: text,
+      detections: [
+        {
+          type: "EDAD",
+          subtype: "anios",
+          start,
+          end: start + value.length,
+          proposed: "40–49 años",
+        },
+      ],
+    });
+    expect(availableExactTextTreatment(s, s.detections[0].id, "standard")).toBeNull();
+  });
+});
