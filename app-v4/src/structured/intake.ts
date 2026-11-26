@@ -36,6 +36,7 @@
 import { extensionOf, type SourceFileLike } from "../input/extracted-source";
 import { decodeTextBytes } from "../input/text-decoder";
 import { fileBudgetFailure } from "../input/parser-budget";
+import { zipAdmissionFailure } from "../input/zip-admission";
 import { oversizeInputFor, oversizeInputForLength } from "../engine/input-limits";
 import { CsvParseError, parseCsv } from "./csv";
 import { listSheetNames, parseStructuredWorkbook, type ParsedWorkbookResult } from "./excel";
@@ -57,6 +58,25 @@ export type StructuredReadOutcome =
   | { readonly status: "failed"; readonly code: string; readonly message: string };
 
 const WORKBOOK_EXTENSIONS: ReadonlySet<string> = new Set(["xls", "xlsx"]);
+// SheetJS auto-detects many formats. A renamed ZIP must not bypass OOXML
+// admission by claiming the legacy extension. Support the CFB XLS envelope;
+// resource safety inside CFB remains a separate F-009 verification.
+async function workbookAdmissionFailure(bytes: ArrayBuffer, extension: string) {
+  if (extension === "xlsx") return zipAdmissionFailure(bytes);
+  const signature = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  const prefix = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, signature.length));
+  if (
+    extension === "xls" &&
+    prefix.length === signature.length &&
+    signature.every((byte, index) => prefix[index] === byte)
+  )
+    return null;
+  return {
+    code: "extraction-failed",
+    message:
+      "El contenido del archivo no corresponde al formato Excel indicado. Vuelve a guardarlo en tu equipo como XLSX o XLS.",
+  } as const;
+}
 
 /** Read the file's bytes (native promise API with a bounded FileReader fallback). */
 async function readBytes(file: SourceFileLike): Promise<ArrayBuffer> {
@@ -196,6 +216,8 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     }
     const actual = fileBudgetFailure(bytes.byteLength);
     if (actual) return { status: "failed", ...actual };
+    const workbookAdmission = await workbookAdmissionFailure(bytes, extension);
+    if (workbookAdmission) return { status: "failed", ...workbookAdmission };
     let sheets;
     try {
       sheets = await listSheetNames(bytes);
@@ -247,5 +269,7 @@ export async function readStructuredSheet(
   }
   const actual = fileBudgetFailure(bytes.byteLength);
   if (actual) return { status: "failed", ...actual };
+  const workbookAdmission = await workbookAdmissionFailure(bytes, extensionOf(file.name));
+  if (workbookAdmission) return { status: "failed", ...workbookAdmission };
   return parseWorkbookBytes(bytes, sheetName, headerRowIndex);
 }

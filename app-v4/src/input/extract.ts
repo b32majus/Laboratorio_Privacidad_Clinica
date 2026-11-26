@@ -23,6 +23,7 @@ import {
   type SourceFormat,
 } from "./extracted-source";
 import { decodeTextBytes } from "./text-decoder";
+import { zipAdmissionFailure } from "./zip-admission";
 import { fileBudgetFailure, pdfPageBudgetFailure } from "./parser-budget";
 import { loadPdfJs, PDFJS_WORKER_SRC, type PdfJsPage, type PdfJsLoadingTask } from "./pdfjs-loader";
 import {
@@ -231,6 +232,8 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
 
   const actual = fileBudgetFailure(arrayBuffer.byteLength);
   if (actual) return failure("docx", file.name, actual.code, actual.message);
+  const zip = await zipAdmissionFailure(arrayBuffer);
+  if (zip) return failure("docx", file.name, zip.code, zip.message);
   try {
     const mammoth = await import("mammoth");
     const result = await mammoth.extractRawText({ arrayBuffer, buffer: arrayBuffer });

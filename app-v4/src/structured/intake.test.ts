@@ -456,3 +456,33 @@ describe("F-009 pre-read structured budget", () => {
     expect(reads).toBe(0);
   });
 });
+
+describe("F-009 workbook preflight before any SheetJS read", () => {
+  it.each(["xlsx", "xls"] as const)(
+    "refuses malformed or disguised ZIP on initial import and reselection (%s)",
+    async (ext) => {
+      const bytes = new Uint8Array(buildWorkbookBytes());
+      const view = new DataView(bytes.buffer);
+      const central = view.getUint32(bytes.length - 22 + 16, true);
+      view.setUint32(central + 24, 0xffffffff, true); // unsupported ZIP64 size
+      let reads = 0;
+      window.XLSX = {
+        ...XLSX,
+        read: () => {
+          reads++;
+          throw Error("must not parse");
+        },
+      };
+      const file = byteFile("synthetic." + ext, bytes);
+      expect(await readStructuredFile(file)).toMatchObject({
+        status: "failed",
+        code: "extraction-failed",
+      });
+      expect(await readStructuredSheet(file, "DatosClinicos", 0)).toMatchObject({
+        status: "failed",
+        code: "extraction-failed",
+      });
+      expect(reads).toBe(0);
+    }
+  );
+});

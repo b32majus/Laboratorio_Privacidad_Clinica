@@ -162,7 +162,7 @@ describe("extractDocx", () => {
     expect(result.status).toBe("failed");
     if (result.status === "failed") {
       expect(result.error.code).toBe("extraction-failed");
-      expect(result.error.message).toMatch(/corrupt|not a valid/i);
+      expect(result.error.message).toMatch(/corrupt|not a valid|no válida/i);
     }
   });
 
@@ -691,7 +691,9 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
     const expected = oversizeInputFor(text)!;
 
     mammothDouble.impl = async () => ({ value: text, messages: [] });
-    const result = await extractDocx(new File([new Uint8Array([1, 2, 3])], "oversize.docx"));
+    const result = await extractDocx(
+      new File([fixtureBytes("sample-clinical-note.docx")], "oversize.docx")
+    );
 
     expect(result.status).toBe("failed");
     if (result.status === "failed") {
@@ -705,7 +707,9 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
   it("accepts DOCX text at exactly the supported boundary without truncation", async () => {
     const text = "y".repeat(MAX_SUPPORTED_TEXT_LENGTH);
     mammothDouble.impl = async () => ({ value: text, messages: [] });
-    const result = await extractDocx(new File([new Uint8Array([1])], "boundary.docx"));
+    const result = await extractDocx(
+      new File([fixtureBytes("sample-clinical-note.docx")], "boundary.docx")
+    );
     expect(result.status).toBe("success");
     if (result.status === "success") {
       expect(result.text.length).toBe(MAX_SUPPORTED_TEXT_LENGTH);
@@ -727,7 +731,7 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
     mammothDouble.impl = async () => ({ value: text, messages: [] });
     const freshExtract = await import("./extract");
     const bypassed = await freshExtract.extractDocx(
-      new File([new Uint8Array([1])], "oversize.docx")
+      new File([fixtureBytes("sample-clinical-note.docx")], "oversize.docx")
     );
     vi.doUnmock("../engine/input-limits");
     vi.resetModules();
@@ -782,4 +786,20 @@ describe("F-009 pre-read and PDF page budgets", () => {
     );
     expect(destroy).toHaveBeenCalledOnce();
   });
+});
+
+it("F-009 refuses inconsistent OOXML before invoking Mammoth", async () => {
+  const bytes = fixtureBytes("sample-clinical-note.docx");
+  const view = new DataView(bytes.buffer);
+  const central = view.getUint32(bytes.length - 22 + 16, true);
+  view.setUint32(central + 24, 1, true);
+  const parser = vi.fn(async () => ({ value: "Control estable.", messages: [] }));
+  mammothDouble.impl = parser;
+  try {
+    const result = await extractDocx(new File([bytes], "synthetic.docx"));
+    expect(result.status).toBe("failed");
+    expect(parser).not.toHaveBeenCalled();
+  } finally {
+    mammothDouble.impl = null;
+  }
 });
