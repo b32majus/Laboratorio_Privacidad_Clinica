@@ -18,26 +18,14 @@ export function detectIdentificadores(text) {
         entities.push(entity);
     };
 
-    // Explicit dotted personal initials, only next to an identity label.
-    // Treat as a direct identifier, not a patient-name correspondence:
-    // two occurrences of the same initials do not establish identity.
-    const initialsRegex = /(?<![\p{L}\p{N}])(?:Paciente(?:[ \t]*:[ \t]*|[ \t]+)|Nombre(?:[ \t]+y[ \t]+apellidos)?[ \t]*:[ \t]*|(?:Dr\.|Dra\.)[ \t]+|Profesional[ \t]*:[ \t]*)((?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)(?![ \t]*\p{L}\p{M}*\.)(?=$|[ \t\r\n,;:)\]/])/giu;
+    // An identity label followed by dotted uppercase initials is ambiguous
+    // even beside a clinical reading. Require individual review; never
+    // silently exempt or link identities. Typography is not identity evidence.
+    const initialsRegex = /(?<![\p{L}\p{N}])(?:Paciente|Nombre(?:[ \t]+y[ \t]+apellidos)?|(?:Dr\.|Dra\.)|Profesional)[\p{Zs}\t\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}:/"']+((?:\p{L}\p{M}*\.[\p{Zs}\t]*){1,3}\p{L}\p{M}*\.)(?![\p{Zs}\t]*\p{L}\p{M}*\.)(?=$|[\p{Zs}\t\r\n\p{P}])/giu;
     while ((match = initialsRegex.exec(text)) !== null) {
         const value = match[1];
-        if (!/^(?:\p{Lu}\p{M}*\.[ \t]*){1,3}\p{Lu}\p{M}*\.$/u.test(value)) continue;
+        if (!/^(?:\p{Lu}\p{M}*\.[\p{Zs}\t]*){1,3}\p{Lu}\p{M}*\.$/u.test(value)) continue;
         const start = match.index + match[0].lastIndexOf(value);
-        // Bare "Paciente T. A. normal" or an explicit BP reading is a
-        // clinical clause, not a labelled personal identity. Do not exempt
-        // a name field, a professional title, or initials without this cue.
-        const label = match[0].slice(0, match[0].lastIndexOf(value));
-        const after = text.slice(start + value.length, start + value.length + 64);
-        const pressure = /^[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})(?:[ \t]+mmHg)?(?=$|[ \t\r\n,.;:)\]])/iu.exec(after);
-        const pressureCue = pressure !== null && Number(pressure[1]) >= 40 &&
-            Number(pressure[1]) <= 300 && Number(pressure[2]) >= 20 &&
-            Number(pressure[2]) < Number(pressure[1]) &&
-            !/^[ \t]*\//u.test(after.slice(pressure[0].length));
-        if (/^paciente[ \t]+$/iu.test(label) && /^T\.[ \t]*A\.$/u.test(value) &&
-            (pressureCue || /^[ \t]+normal(?:es)?(?=$|[ \t\r\n,.;:)\]])/iu.test(after))) continue;
         addEntity({
             type: 'IDENTIFICADOR',
             subtype: 'iniciales_identificativas',

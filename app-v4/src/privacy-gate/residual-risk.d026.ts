@@ -142,38 +142,14 @@ function hasDirectSignal(s: string): boolean {
   // Only a bounded code in an explicit identity context is a direct signal.
   const labelledIdentityCode =
     /(?:^|[^\p{L}\p{N}])(?:(?:c[oó]digo|identificador|id)[ \t]+(?:(?:de|del)[ \t]+(?:la[ \t]+)?)?(?:centro|profesional|paciente)|(?:centro|profesional)[ \t]+fictici[oa]|paciente[ \t]+identificad[oa][ \t]+como|n[uú]mero[ \t]+de[ \t]+colegiad[oa])(?:[ \t]*[:\-][ \t]*|[ \t]+)(?=[a-z0-9_/-]{4,64}(?![a-z0-9_/-]))(?=[a-z0-9_/-]*\d)[a-z0-9]+(?:[_/-][a-z0-9]+)*(?![\p{L}\p{N}_/-])/iu;
-  // Independent check on the actual output: dotted uppercase initials after
-  // an explicit personal label are not generic clinical abbreviations.
+  // Inspect the actual artifact independently of the detector inventory.
+  // Punctuation around a labelled identity and nearby clinical measurements
+  // cannot authorize retaining initials. Explicit expansion of a clinical
+  // abbreviation removes the ambiguous original rather than waiving it.
   const labelledInitials =
-    /(?:^|[^\p{L}\p{N}])(?:paciente(?:[ \t]*:[ \t]*|[ \t]+)|nombre(?:[ \t]+y[ \t]+apellidos)?[ \t]*:[ \t]*|(?:dr\.|dra\.)[ \t]+|profesional[ \t]*:[ \t]*)((?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)(?![ \t]*\p{L}\p{M}*\.)(?=$|[ \t\r\n,;:)\]/])/giu;
-  const normalizedInitialsText = s.normalize("NFC");
-  const survivingInitials = Array.from(normalizedInitialsText.matchAll(labelledInitials)).some(
-    (m) => {
-      if (!/^(?:\p{Lu}\p{M}*\.[ \t]*){1,3}\p{Lu}\p{M}*\.$/u.test(m[1])) return false;
-      const prefix = m[0].slice(0, m[0].lastIndexOf(m[1]));
-      const suffix = normalizedInitialsText.slice(
-        m.index + m[0].length,
-        m.index + m[0].length + 64
-      );
-      // A date-like pair cannot serve as a blood-pressure cue. These
-      // deliberately conservative parsing bounds do not diagnose a patient.
-      const reading =
-        /^[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})(?:[ \t]+mmHg)?(?=$|[ \t\r\n,.;:)\]])/iu.exec(
-          suffix
-        );
-      const plausiblePressure =
-        reading !== null &&
-        Number(reading[1]) >= 40 &&
-        Number(reading[1]) <= 300 &&
-        Number(reading[2]) >= 20 &&
-        Number(reading[2]) < Number(reading[1]) &&
-        !/^[ \t]*\//u.test(suffix.slice(reading[0].length));
-      return !(
-        /(?:^|[^\p{L}\p{N}])paciente[ \t]+$/iu.test(prefix) &&
-        /^T\.[ \t]*A\.$/u.test(m[1]) &&
-        (plausiblePressure || /^[ \t]+normal(?:es)?(?=$|[ \t\r\n,.;:)\]])/iu.test(suffix))
-      );
-    }
+    /(?<![\p{L}\p{N}])(?:paciente|nombre(?:[ \t]+y[ \t]+apellidos)?|(?:dr\.|dra\.)|profesional)[\p{Zs}\t\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}:/"']+((?:\p{L}\p{M}*\.[\p{Zs}\t]*){1,3}\p{L}\p{M}*\.)(?![\p{Zs}\t]*\p{L}\p{M}*\.)(?=$|[\p{Zs}\t\r\n\p{P}])/giu;
+  const survivingInitials = Array.from(s.normalize("NFC").matchAll(labelledInitials)).some((m) =>
+    /^(?:\p{Lu}\p{M}*\.[\p{Zs}\t]*){1,3}\p{Lu}\p{M}*\.$/u.test(m[1])
   );
   const labelledPassport =
     /(?:^|[^\p{L}\p{N}])(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)[A-Z0-9]+(?:[-/][A-Z0-9]+)*(?![\p{L}\p{N}/-])/iu;

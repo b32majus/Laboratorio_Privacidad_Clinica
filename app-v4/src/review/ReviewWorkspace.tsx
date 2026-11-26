@@ -2403,6 +2403,13 @@ function InspectorPane(props: {
             >
               Sustitución
             </label>
+            {selected.subtype === "iniciales_identificativas" && (
+              <p className="mt-1 text-xs text-neutral-700">
+                Si son iniciales de una persona, elimínalas. Si corresponden a una abreviatura
+                clínica, escribe su significado completo (por ejemplo, tensión arterial) y aplica la
+                modificación. Conservar las iniciales originales bloquea la salida.
+              </p>
+            )}
             <input
               ref={props.replacementRef}
               id="replacement-input"

@@ -76,6 +76,23 @@ describe.each(policies)("Windows T524 %s", (policy) => {
     "Paciente T. A. 24/05 mmHg.",
     "Paciente T. A. 120/80/2026.",
     "Paciente T. A. 80/120.",
+    "Paciente (J. R. M.)",
+    "Paciente — J. R. M. —",
+    "Paciente «J. R. M.»",
+    "Paciente [J. R. M.]",
+    "Paciente/J. R. M./",
+    "Paciente: (J. R. M.)",
+    "Paciente «Á. B.»",
+    "Paciente – J.R.M. –",
+    "Paciente {J. R. M.}",
+    'Paciente "J. R. M."',
+    "Nombre: «J.R.M.»",
+    "Dra. (M.R.)",
+    "Profesional: [A.B.]",
+    "Paciente T. A. normal.",
+    "Paciente T.A. 120/80 mmHg.",
+    "Paciente T. A. 120/80.",
+    "Paciente T. A. 90/60 mmHg.",
     "Nombre: Á. B.",
     "Dra. M. R.\nControl estable.",
     "Dr. X.Y.",
@@ -94,14 +111,14 @@ describe.each(policies)("Windows T524 %s", (policy) => {
     "Diagnóstico: E.P.O.C. Control estable.",
     "Hb 12,4 g/dL. T. A. normal.",
     "Paciente con EPOC. No suspender.",
-    "Paciente T. A. normal.",
-    "Paciente T.A. 120/80 mmHg.",
-    "Paciente T. A. 120/80.",
-    "Paciente T. A. 90/60 mmHg.",
+    "Paciente con T. A. normal.",
+    "T.A. 120/80 mmHg.",
+    "Paciente. T. A. normal.",
+    "Paciente con T. A. 90/60 mmHg.",
   ])("does not treat clinical abbreviations as identities: %s", (text) => {
     const s = review(text, policy);
     expect(s.detections.some((d) => d.subtype === "iniciales_identificativas")).toBe(false);
-    if (text.startsWith("Paciente T.")) {
+    if (text.includes("T. A.") || text.includes("T.A.")) {
       const decided = getPendingDetections(s).reduce(
         (current, d) => applyDecision(current, d.id, "accepted"),
         s
@@ -116,6 +133,26 @@ describe.each(policies)("Windows T524 %s", (policy) => {
       )
     ).toBe(false);
   });
+  it.each(["Paciente T. A. 120/80 mmHg. Sin fiebre.", "Paciente T.A. normal."])(
+    "requires individual review, permits expansion rather than retaining ambiguous initials: %s",
+    (text) => {
+      const initial = review(text, policy);
+      const d = initial.detections.find((hit) => hit.subtype === "iniciales_identificativas")!;
+      expect(d).toMatchObject({ requiresReview: true, type: "IDENTIFICADOR" });
+      expect(assessTextResidualRisk(initial, policy).checksPassed).toBe(false);
+      const restored = applyDecision(initial, d.id, "restored");
+      expect(assessTextResidualRisk(restored, policy).checksPassed).toBe(false);
+      const edited = applyDecision(initial, d.id, "modified", { replacement: "tensión arterial" });
+      expect(buildSafeOutput(edited).text).toBe(text.replace(d.original, "tensión arterial"));
+      expect(assessTextResidualRisk(edited, policy).checksPassed).toBe(true);
+      const removed = applyDecision(initial, d.id, "accepted");
+      expect(buildSafeOutput(removed).text).toBe(text.replace(d.original, ""));
+      expect(assessTextResidualRisk(removed, policy).checksPassed).toBe(true);
+      expect(
+        assessTextResidualRisk(applyDecision(edited, d.id, "pending"), policy).checksPassed
+      ).toBe(false);
+    }
+  );
 });
 describe("Bounded narrative exact age", () => {
   it.each(["Paciente, ", "Varón, ", "Paciente J. R. M., varón, ", "Paciente: J.R.M., mujer, "])(
