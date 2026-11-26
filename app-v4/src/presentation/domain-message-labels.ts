@@ -207,6 +207,18 @@ export function localizeDomainErrorMessage(message: string): string {
     return `La fila de encabezado seleccionada no es válida: elige una de las filas inspeccionadas de la 1 a la ${match[1]}.`;
   }
 
+  // Formula provenance and workbook epoch errors contain no clinical values.
+  match =
+    /^Cell ([A-Z]+[0-9]+) contains a formula with an unverified result\. Verify the calculation locally and import a values-only copy of the sheet\.$/.exec(
+      message
+    );
+  if (match) {
+    return `La celda ${match[1]} contiene una fórmula cuyo resultado no se ha verificado. Comprueba el cálculo en tu equipo y carga una copia de la hoja con valores, sin fórmulas.`;
+  }
+  if (message === "The Excel workbook declares an unrecognized date system.") {
+    return "El archivo de Excel declara un sistema de fechas no reconocido. Comprueba su configuración y vuelve a guardar una copia.";
+  }
+
   // ── Worksheet range budget (engine/input-limits, structured/excel) ────
   // RC-B 01 (F-003): the refusal states the measured and supported amounts in
   // plain digits and never claims a partial table was produced.

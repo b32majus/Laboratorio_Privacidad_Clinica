@@ -44,3 +44,14 @@ describe("excelSerialToIsoDate", () => {
     expect(excelSerialToIsoDate(Number.POSITIVE_INFINITY)).toBeNull();
   });
 });
+
+describe("F-031 Excel 1904 date epoch", () => {
+  it("handles zero, leap day, maximum and invalid serials explicitly", () => {
+    expect(excelSerialToIsoDate(0, true)).toBe("1904-01-01");
+    expect(excelSerialToIsoDate(59, true)).toBe("1904-02-29");
+    expect(excelSerialToIsoDate(43890, true)).toBe("2024-03-01");
+    expect(excelSerialToIsoDate(2957003, true)).toBe("9999-12-31");
+    expect(excelSerialToIsoDate(-1, true)).toBeNull();
+    expect(excelSerialToIsoDate(2957004, true)).toBeNull();
+  });
+});

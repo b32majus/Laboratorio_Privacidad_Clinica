@@ -38,6 +38,8 @@ export type StructuredWorkbookFailureCode =
   | "sheet-not-found"
   | "empty-workbook"
   | "empty-sheet"
+  | "excel-formula-unverified"
+  | "excel-date-system-invalid"
   | "excel-cell-error"
   | "excel-date-out-of-range"
   | "invalid-header-row"
@@ -67,7 +69,13 @@ export type SheetListResult =
   | { readonly status: "failed"; readonly code: "empty-workbook"; readonly message: string };
 
 /** Options of the vendored SheetJS read call used by the adapter. */
-const READ_OPTIONS = { type: "array" as const, cellDates: false, cellNF: true };
+const READ_OPTIONS = {
+  type: "array" as const,
+  cellDates: false,
+  cellNF: true,
+  cellFormula: true,
+  sheetStubs: true,
+};
 
 /**
  * List the sheet names of a workbook (deterministic order). Empty workbooks
@@ -134,7 +142,15 @@ export async function parseStructuredWorkbook(
     };
   }
 
-  return worksheetToGridResolved(sheet, xlsx, sheetName, options.headerRowIndex);
+  const epoch = workbook.Workbook?.WBProps?.date1904;
+  if (epoch !== undefined && typeof epoch !== "boolean") {
+    return {
+      status: "failed",
+      code: "excel-date-system-invalid",
+      message: "The Excel workbook declares an unrecognized date system.",
+    };
+  }
+  return worksheetToGridResolved(sheet, xlsx, sheetName, options.headerRowIndex, epoch === true);
 }
 
 /**
@@ -146,9 +162,10 @@ export function worksheetToGridResolved(
   sheet: XlsxWorksheet,
   xlsx: XlsxLib,
   sheetName: string,
-  headerRowIndex?: number
+  headerRowIndex?: number,
+  date1904 = false
 ): ParsedWorkbookResult {
-  const matrixResult = worksheetToMatrix(sheet, xlsx);
+  const matrixResult = worksheetToMatrix(sheet, xlsx, date1904);
   if (matrixResult.status === "failed") return matrixResult;
   const matrix = matrixResult.matrix;
   const inspectedRowCount = Math.min(matrix.length, 10);
@@ -287,7 +304,11 @@ export function validateWorksheetRange(range: {
   };
 }
 
-function worksheetToMatrix(sheet: XlsxWorksheet, xlsx: XlsxLib): WorksheetMatrixResult {
+function worksheetToMatrix(
+  sheet: XlsxWorksheet,
+  xlsx: XlsxLib,
+  date1904 = false
+): WorksheetMatrixResult {
   const ref = sheet["!ref"];
   if (typeof ref !== "string" || ref.length === 0) {
     return {
@@ -318,7 +339,7 @@ function worksheetToMatrix(sheet: XlsxWorksheet, xlsx: XlsxLib): WorksheetMatrix
     for (let c = check.startColumn; c <= check.endColumn; c += 1) {
       const address = xlsx.utils.encode_cell({ r, c });
       const cell = sheet[address] as XlsxCell | undefined;
-      const cellResult = normalizeCell(cell, address, ssfIsDate);
+      const cellResult = normalizeCell(cell, address, ssfIsDate, date1904);
       if (cellResult.status === "failed") {
         return cellResult;
       }
@@ -383,8 +404,19 @@ type CellNormalization =
 function normalizeCell(
   cell: XlsxCell | undefined,
   address: string,
-  ssfIsDate: ((fmt: unknown) => boolean) | null
+  ssfIsDate: ((fmt: unknown) => boolean) | null,
+  date1904: boolean
 ): CellNormalization {
+  // Refuse formulas, even with a plausible cached result. Formula evaluation
+  // and external references are outside the privacy and clinical contract.
+  // Check before blanks/errors so uncached and array formulas cannot vanish.
+  if (cell && (cell.f !== undefined || cell.F !== undefined)) {
+    return {
+      status: "failed",
+      code: "excel-formula-unverified",
+      message: `Cell ${address} contains a formula with an unverified result. Verify the calculation locally and import a values-only copy of the sheet.`,
+    };
+  }
   if (!cell || cell.t === "z") {
     return { status: "ok", value: null }; // missing/styled-blank cell: absence
   }
@@ -411,12 +443,12 @@ function normalizeCell(
         return { status: "ok", value: null };
       }
       if (isDateFormatted(cell.z, ssfIsDate)) {
-        const iso = excelSerialToIsoDate(numeric);
+        const iso = excelSerialToIsoDate(numeric, date1904);
         if (iso === null) {
           return {
             status: "failed",
             code: "excel-date-out-of-range",
-            message: `Cell ${address} holds a date serial outside the supported range (1900-03-01 .. 9999-12-31).`,
+            message: `Cell ${address} holds a date serial outside the supported range (${date1904 ? "1904-01-01" : "1900-03-01"} .. 9999-12-31).`,
           };
         }
         return { status: "ok", value: iso };

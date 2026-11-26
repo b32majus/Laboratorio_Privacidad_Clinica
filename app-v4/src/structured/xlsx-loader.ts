@@ -22,6 +22,9 @@ export type XlsxCell = {
   readonly w?: string;
   /** Cell number format (only present when reading with `cellNF: true`). */
   readonly z?: unknown;
+  /** Formula expression / array formula range (never evaluated or trusted). */
+  readonly f?: unknown;
+  readonly F?: unknown;
 };
 
 export type XlsxRange = {
@@ -34,6 +37,7 @@ export type XlsxWorksheet = {
 };
 
 export type XlsxWorkbook = {
+  readonly Workbook?: { readonly WBProps?: { readonly date1904?: unknown } };
   readonly SheetNames: readonly string[];
   readonly Sheets: Readonly<Record<string, XlsxWorksheet>>;
 };
@@ -55,7 +59,13 @@ export type XlsxLib = {
   readonly version: string;
   read(
     data: ArrayBuffer | Uint8Array,
-    options: { type: "array"; cellDates?: boolean; cellNF?: boolean }
+    options: {
+      type: "array";
+      cellDates?: boolean;
+      cellNF?: boolean;
+      cellFormula?: boolean;
+      sheetStubs?: boolean;
+    }
   ): XlsxWorkbook;
   write(
     workbook: Record<string, unknown>,

@@ -395,3 +395,144 @@ describe("worksheet range budget before materialization (RC-B 01, F-003)", () =>
     expect(refused?.message).not.toContain("1.000.000");
   });
 });
+
+describe("RC-B F-031/F-032 workbook integrity", () => {
+  it.each(["xlsx", "xls"] as const)(
+    "normalizes both date epochs identically in %s",
+    async (bookType) => {
+      seedWindow();
+      for (const date1904 of [false, true]) {
+        const book = XLSX.utils.book_new();
+        book.Workbook = { WBProps: { date1904 } };
+        const sheet = XLSX.utils.aoa_to_sheet([
+          ["Fecha", "Dosis"],
+          [null, 2.5],
+        ]);
+        sheet.A2 = { t: "n", v: date1904 ? 43890 : 45352, z: "dd/mm/yyyy" };
+        XLSX.utils.book_append_sheet(book, sheet, "Datos");
+        const bytes = XLSX.write(book, { type: "array", bookType: bookType as "xlsx" });
+        const result = await parseStructuredWorkbook(
+          Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes,
+          {
+            sheetName: "Datos",
+            headerRowIndex: 0,
+          }
+        );
+        expect(result.status).toBe("success");
+        if (result.status === "success") expect(result.grid.rows).toEqual([["2024-03-01", 2.5]]);
+      }
+    }
+  );
+  it.each([undefined, 999, 10])(
+    "refuses real XLSX formula with cached value %s",
+    async (cached) => {
+      seedWindow();
+      const book = XLSX.utils.book_new();
+      const sheet = XLSX.utils.aoa_to_sheet([["Dosis"], [null]]);
+      sheet.A2 = { t: "n", f: "5+5", v: cached } as XlsxCell;
+      XLSX.utils.book_append_sheet(book, sheet, "Datos");
+      const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" });
+      const result = await parseStructuredWorkbook(
+        Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes,
+        {
+          sheetName: "Datos",
+          headerRowIndex: 0,
+        }
+      );
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") {
+        expect(result.code).toBe("excel-formula-unverified");
+        expect(result.message).toContain("A2");
+        expect(result.message).not.toContain("5+5");
+      }
+    }
+  );
+  it.each([
+    { t: "z", f: "A1+1" },
+    { t: "n", v: 999, F: "A2:A3" },
+    { t: "e", v: 42, f: "1/0" },
+    { t: "n", v: 42, f: "[External.xlsx]Sheet1!A1" },
+  ])("rejects formula provenance before scalar or blank normalization", (cell) => {
+    const result = worksheetToGrid(
+      { "!ref": "A1:A2", A1: { t: "s", v: "Dosis" }, A2: cell as XlsxCell },
+      XLSX
+    );
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.code).toBe("excel-formula-unverified");
+  });
+  it("preserves verified literal values and ordinary blanks, not formulas", () => {
+    const result = worksheetToGrid(
+      { "!ref": "A1:A3", A1: { t: "s", v: "Dosis" }, A2: { t: "n", v: 2.5 } },
+      XLSX
+    );
+    expect(result).toEqual({
+      status: "success",
+      grid: { headers: ["Dosis"], rows: [[2.5], [null]] },
+    });
+  });
+});
+
+/** Synthetic BIFF8 fixture: the governed XLS writer emits literal cached
+ * numbers rather than FORMULA records. Replace its A2 NUMBER record with
+ * an actual BIFF8 FORMULA (5+5, stale cache 999). Single sheet, so the
+ * worksheet start offset remains valid. No external dependency or workbook. */
+it("F-032 refuses an actual legacy XLS formula with a stale cached result", async () => {
+  seedWindow();
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Dosis"], [999]]), "Datos");
+  const bytes = XLSX.write(book, { type: "array", bookType: "xls" as "xlsx" });
+  const cfb = (
+    XLSX as unknown as {
+      CFB: {
+        read(bytes: Uint8Array, options: { type: "array" }): unknown;
+        find(container: unknown, name: string): { content: Uint8Array; size: number };
+        write(container: unknown, options: { type: "array" }): Uint8Array;
+      };
+    }
+  ).CFB;
+  const container = cfb.read(new Uint8Array(bytes), { type: "array" });
+  const stream = cfb.find(container, "Workbook");
+  const raw = Buffer.from(stream.content);
+  let replaced = false;
+  for (let pos = 0; pos + 4 <= raw.length;) {
+    const record = raw.readUInt16LE(pos),
+      length = raw.readUInt16LE(pos + 2);
+    if (pos + 4 + length > raw.length) break;
+    if (
+      record === 0x0203 &&
+      length === 14 &&
+      raw.readUInt16LE(pos + 4) === 1 &&
+      raw.readUInt16LE(pos + 6) === 0
+    ) {
+      const payload = Buffer.alloc(29);
+      raw.copy(payload, 0, pos + 4, pos + 18); // row, col, XF and stale numeric cache
+      payload.writeUInt16LE(7, 20); // expression length
+      Buffer.from([0x1e, 5, 0, 0x1e, 5, 0, 3]).copy(payload, 22); // integer 5, integer 5, add
+      const header = Buffer.alloc(4);
+      header.writeUInt16LE(6, 0);
+      header.writeUInt16LE(payload.length, 2);
+      const changed = Buffer.concat([
+        raw.subarray(0, pos),
+        header,
+        payload,
+        raw.subarray(pos + 4 + length),
+      ]);
+      stream.content = Uint8Array.from(changed);
+      stream.size = changed.length;
+      replaced = true;
+      break;
+    }
+    pos += 4 + length;
+  }
+  expect(replaced).toBe(true);
+  const formulaBytes = cfb.write(container, { type: "array" });
+  expect(
+    (XLSX.read(formulaBytes, { type: "array", cellFormula: true }).Sheets.Datos.A2 as XlsxCell).f
+  ).toBe("5+5");
+  const result = await parseStructuredWorkbook(formulaBytes, {
+    sheetName: "Datos",
+    headerRowIndex: 0,
+  });
+  expect(result.status).toBe("failed");
+  if (result.status === "failed") expect(result.code).toBe("excel-formula-unverified");
+});
