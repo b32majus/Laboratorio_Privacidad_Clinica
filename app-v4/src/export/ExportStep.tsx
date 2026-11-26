@@ -46,7 +46,7 @@ import { batchClinicalOutputReady } from "../privacy-gate/batch-authorization.d0
  * certification wording anywhere (D-006).
  */
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getProgress, type ReviewSession } from "../review/review-domain";
 import type { Job } from "../domain/job";
@@ -62,6 +62,7 @@ import {
   PdfRepresentationError,
   SAFE_PDF_FILENAME,
   buildSafePdfBytes,
+  findPdfRepresentationError,
 } from "../output/pdf-builder";
 import { serializeStructuredSafeCsv } from "../structured/csv-writer";
 import { serializeStructuredConfidentialAudit } from "../structured/structured-confidential-audit";
@@ -964,7 +965,21 @@ function BatchResult({
 
   // Per-document Safe actions need the bridge-held session set; without it
   // they stay disabled (the #87 CSV manifest is unaffected).
-  const safeDocumentsBlocked = view.state !== "ready" || batchSessions === null;
+  const batchPdfRefusal = useMemo(() => {
+    if (view.state !== "ready" || batchSessions === null) return null;
+    try {
+      for (const document of deriveBatchSafeDocuments(job, batchSessions)) {
+        const error = findPdfRepresentationError(document.safeText);
+        if (error)
+          return `Documento ${document.batchIndex}: ${error.message} El ZIP de PDF y el PDF consolidado no están disponibles. Puedes descargar el resumen CSV del lote; no contiene los textos completos.`;
+      }
+      return null;
+    } catch {
+      return "No se ha podido verificar el contenido de los documentos del lote para generar el PDF.";
+    }
+  }, [job, batchSessions, view.state]);
+  const safeDocumentsBlocked =
+    view.state !== "ready" || batchSessions === null || batchPdfRefusal !== null;
   const safeDocumentsDescribedBy =
     view.state === "needs-attention"
       ? "batch-result-attention-reason"
@@ -972,10 +987,12 @@ function BatchResult({
         ? "batch-result-blocked-reason"
         : batchSessions === null
           ? "batch-safe-documents-unavailable-reason"
-          : undefined;
+          : batchPdfRefusal
+            ? "batch-pdf-representation-reason"
+            : undefined;
 
   const handleDownloadZip = async () => {
-    if (view.state !== "ready" || batchSessions === null) return;
+    if (safeDocumentsBlocked) return;
     const requested = { jobId: job.id, job, sessions: batchSessions };
     setFeedback({
       action: "zip",
@@ -1020,7 +1037,7 @@ function BatchResult({
   };
 
   const handleDownloadConsolidated = async () => {
-    if (view.state !== "ready" || batchSessions === null) return;
+    if (safeDocumentsBlocked) return;
     const requested = { jobId: job.id, job, sessions: batchSessions };
     setFeedback({
       action: "consolidated",
@@ -1257,6 +1274,11 @@ function BatchResult({
                     Descargar documentos seguros (.zip)
                   </button>
                 </div>
+                {batchPdfRefusal && (
+                  <p id="batch-pdf-representation-reason" role="status" className={blockedNote}>
+                    {batchPdfRefusal}
+                  </p>
+                )}
                 {batchSessions === null && (
                   <p
                     role="status"
@@ -1440,6 +1462,11 @@ function SingleItemResult({
   const view = deriveSingleResultView(job, review);
   const material: SingleResultMaterial = view.material;
   const safeText = view.safeText;
+  const pdfRefusal = useMemo(
+    () =>
+      view.state === "ready" && safeText !== null ? findPdfRepresentationError(safeText) : null,
+    [view.state, safeText]
+  );
 
   // Fail-closed Confidential readiness: the audit honors its OWN output flag
   // (same authority as the document/structured paths), independent of whether
@@ -1662,7 +1689,7 @@ function SingleItemResult({
   };
 
   const handlePdfDownload = async () => {
-    if (view.state !== "ready" || safeText === null || review === null) return;
+    if (view.state !== "ready" || safeText === null || review === null || pdfRefusal) return;
     const requested = { jobId: job.id, review, safeText };
     setFeedback({
       action: "pdf",
@@ -1785,6 +1812,8 @@ function SingleItemResult({
       type="button"
       key="pdf"
       onClick={() => void handlePdfDownload()}
+      disabled={pdfRefusal !== null}
+      aria-describedby={pdfRefusal ? "single-pdf-representation-reason" : undefined}
       data-variant="secondary"
       className={secondaryButton}
     >
@@ -1970,6 +1999,11 @@ function SingleItemResult({
                   El mismo resultado preparado en otros formatos. Son alternativas, no la acción
                   principal.
                 </p>
+                {pdfRefusal && (
+                  <p id="single-pdf-representation-reason" role="status" className={blockedNote}>
+                    {pdfRefusal.message} Usa TXT o DOCX para conservar el contenido completo.
+                  </p>
+                )}
                 <div
                   role="group"
                   aria-label="Otros formatos disponibles"

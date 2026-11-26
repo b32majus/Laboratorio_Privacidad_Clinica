@@ -501,11 +501,13 @@ describe("REC-05 WU-B single-item Result — action feedback", () => {
     const session = unsupportedPdfSession();
     render(<ExportStep job={bridgeJob(session)} review={session} />);
     try {
-      clickButton("Descargar como PDF (.pdf)");
+      const pdf = screen.getByRole("button", { name: "Descargar como PDF (.pdf)" });
+      expect(pdf).toBeDisabled();
+      expect(screen.getByText(/U\+03B1/)).toHaveTextContent(/TXT.*DOCX/);
+      fireEvent.click(pdf);
       await flushAsyncWork();
 
-      // Deterministic refusal message, zero PDF download.
-      expect(screen.getByRole("alert")).toHaveTextContent(/U\+03B1/i);
+      // Preflight refuses before building any PDF.
       expect(captured.downloads).toHaveLength(0);
 
       // TXT still works...

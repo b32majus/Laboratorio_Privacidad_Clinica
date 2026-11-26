@@ -460,14 +460,14 @@ describe("all-or-nothing refusal per action (planted PDF-unrepresentable charact
     const captured = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} batchSessions={sessions} />);
-      fireEvent.click(screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" }));
+      const zip = screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" });
+      expect(zip).toBeDisabled();
+      fireEvent.click(zip);
       await flushAsyncWork();
 
       expect(captured.downloads).toHaveLength(0);
-      const feedback = actionFeedback();
-      expect(feedback).not.toBeNull();
-      expect(feedback).toHaveAttribute("role", "alert");
-      expect(feedback).toHaveTextContent("No se pudieron generar los documentos seguros del lote.");
+      expect(screen.getByText(/Documento 2.*U\+03B1/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeEnabled();
       expect(document.body.textContent).not.toContain("α");
     } finally {
       captured.restore();
@@ -479,13 +479,13 @@ describe("all-or-nothing refusal per action (planted PDF-unrepresentable charact
     const captured = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} batchSessions={sessions} />);
-      fireEvent.click(
-        screen.getByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
-      );
+      const pdf = screen.getByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" });
+      expect(pdf).toBeDisabled();
+      fireEvent.click(pdf);
       await flushAsyncWork();
 
       expect(captured.downloads).toHaveLength(0);
-      expect(actionFeedback()).toHaveTextContent("No se pudo generar el PDF consolidado del lote.");
+      expect(screen.getByText(/Documento 2.*U\+03B1/)).toBeInTheDocument();
       expect(document.body.textContent).not.toContain("α");
     } finally {
       captured.restore();
