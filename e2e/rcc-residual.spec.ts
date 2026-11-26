@@ -45,7 +45,7 @@ const CLINICAL_WITNESS =
 
 /** Labelled identifier whose value was deleted, followed by an empty field. */
 const EMPTY_LABEL_RESIDUE =
-  /\b(?:N[úu]mero de historia|CIP auton[óo]mico|DNI fictici[oa]|NIE fictici[oa]|pasaporte fictici[oa]|tel[eé]fono)\b\s*[:;\-]?\s*(?:[.;]|$)/imu;
+  /\b(?:N[úu]mero de historia|CIP auton[óo]mico|DNI fictici[oa]|NIE fictici[oa]|pasaporte fictici[oa]|tel[eé]fono)\b\s*[:;\-]?\s*(?:[.;]|$)/im;
 
 type PolicyCase = { readonly id: string; readonly label: string };
 const POLICIES: readonly PolicyCase[] = [
@@ -96,7 +96,7 @@ const TEXT_CASES: readonly TextCase[] = [
 ];
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const compact = (value: string): string => value.replace(/\s+/gu, "");
+const compact = (value: string): string => value.replace(/\s+/g, "");
 
 /** The one supported DOCX read-back normalization (same seam as REC-05). */
 function docxCanonicalText(raw: string): string {
@@ -403,7 +403,8 @@ test("structured free-text cells remove qualified identifiers and empty label re
     ["88-112233", "4600012345"],
     ["00000000T", "X0000000T", "PAS-FICT-0001234", "600123456"],
   ];
-  for (const [index, values] of cellValues.entries()) {
+  for (let index = 0; index < cellValues.length; index += 1) {
+    const values = cellValues[index];
     await page.getByRole("button", { name: new RegExp(`Notas, fila ${index + 1}`) }).click();
     const findings = page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button");
     for (const value of values) {
