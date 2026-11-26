@@ -182,12 +182,7 @@ export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource>
   try {
     bytes = await readFileBytes(file);
   } catch {
-    return failure(
-      "txt",
-      file.name,
-      "extraction-failed",
-      `The TXT file "${file.name}" could not be read.`
-    );
+    return failure("txt", file.name, "extraction-failed", `The TXT file could not be read.`);
   }
   const actual = fileBudgetFailure(bytes.byteLength);
   if (actual) return failure("txt", file.name, actual.code, actual.message);
@@ -201,7 +196,7 @@ export async function extractTxt(file: SourceFileLike): Promise<ExtractedSource>
       "txt",
       file.name,
       "empty-input",
-      `The TXT file "${file.name}" is empty; provide a file with content.`
+      `The TXT file is empty; provide a file with content.`
     );
   }
   const oversize = oversizeFailureFor("txt", file.name, text);
@@ -223,12 +218,7 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
   try {
     arrayBuffer = await readFileBytes(file);
   } catch {
-    return failure(
-      "docx",
-      file.name,
-      "extraction-failed",
-      `The DOCX file "${file.name}" could not be read.`
-    );
+    return failure("docx", file.name, "extraction-failed", `The DOCX file could not be read.`);
   }
 
   const actual = fileBudgetFailure(arrayBuffer.byteLength);
@@ -244,7 +234,7 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
         "docx",
         file.name,
         "empty-input",
-        `The DOCX file "${file.name}" contains no extractable text.`
+        `The DOCX file contains no extractable text.`
       );
     }
     const oversize = oversizeFailureFor("docx", file.name, text);
@@ -255,7 +245,7 @@ export async function extractDocx(file: SourceFileLike): Promise<ExtractedSource
       "docx",
       file.name,
       "extraction-failed",
-      `The DOCX file "${file.name}" could not be parsed; it may be corrupt or not a valid DOCX document.`
+      `The DOCX file could not be parsed; it may be corrupt or not a valid DOCX document.`
     );
   }
 }
@@ -291,12 +281,7 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
   try {
     arrayBuffer = await readFileBytes(file);
   } catch {
-    return failure(
-      "pdf",
-      file.name,
-      "extraction-failed",
-      `The PDF file "${file.name}" could not be read.`
-    );
+    return failure("pdf", file.name, "extraction-failed", `The PDF file could not be read.`);
   }
 
   const actual = fileBudgetFailure(arrayBuffer.byteLength);
@@ -367,7 +352,7 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
       "pdf",
       file.name,
       "extraction-failed",
-      `The PDF file "${file.name}" could not be parsed; it may be corrupt or not a valid PDF document.`
+      `The PDF file could not be parsed; it may be corrupt or not a valid PDF document.`
     );
   } finally {
     // Destroy the loading task (including worker resources) on every outcome.
@@ -451,9 +436,9 @@ export async function extractFile(file: SourceFileLike): Promise<ExtractedSource
         "unknown",
         file.name,
         "unsupported-format",
-        `The file "${file.name}" has an unsupported type "${
-          extension ? `.${extension}` : "(no extension)"
-        }"; supported types: TXT, PDF, DOCX.`
+        extension
+          ? "The file has an unsupported type; supported types: TXT, PDF, DOCX."
+          : "The file has no extension; supported types: TXT, PDF, DOCX."
       );
   }
 }

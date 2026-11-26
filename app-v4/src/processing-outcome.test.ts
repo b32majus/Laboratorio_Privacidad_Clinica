@@ -90,8 +90,8 @@ describe("classifyProcessingFailure (T15 #19)", () => {
       expect(failure.message).not.toContain(token);
     }
     // The fixed message names the situation and an action, with no value.
-    expect(failure.message).toMatch(/retry/i);
-    expect(failure.message).toMatch(/split the input/i);
+    expect(failure.message).toMatch(/vuelve a intentarlo/i);
+    expect(failure.message).toMatch(/divide el documento/i);
   });
 
   it("collapses non-Error throws to the same fixed unknown-outcome message", () => {

@@ -62,9 +62,7 @@ describe("REC-12 F9 professional Spanish typed error mapping", () => {
       localizeDomainErrorMessage(
         "The text file is not valid UTF-8 or valid UTF-16 with a byte-order mark; it may have been saved in a legacy encoding such as CP1252. Save it as UTF-8 and try again."
       )
-    ).toBe(
-      "El archivo no usa una codificación de texto admitida. " + ENCODING_REFUSAL_ES
-    );
+    ).toBe("El archivo no usa una codificación de texto admitida. " + ENCODING_REFUSAL_ES);
     expect(ENCODING_REFUSAL_ES).toContain("UTF-8");
     // The remedy never claims a character was replaced or that a guess was made.
     expect(ENCODING_REFUSAL_ES).toContain("No se ha convertido ni sustituido ningún carácter");
@@ -116,4 +114,21 @@ describe("REC-12 F9 professional Spanish typed error mapping", () => {
       "NEW_TYPED_REASON_UNRECOGNISED_F9"
     );
   });
+});
+
+it("F-015 explains a failed local start in Spanish without claiming offline availability", () => {
+  const text = localizeDomainErrorMessage(
+    "Processing did not complete and its outcome could not be established. Retry, or split the input into smaller parts and try again."
+  );
+  expect(text).toMatch(/No se pudo completar el procesamiento local/);
+  expect(text).toMatch(/recursos/);
+  expect(text).not.toContain("Processing did not");
+});
+it.each([
+  'The TXT file "SYNTH_PRIVATE_FILENAME.txt" could not be read.',
+  'The DOCX file "SYNTH_PRIVATE_FILENAME.docx" could not be parsed; it may be corrupt or not a valid DOCX document.',
+  'The structured file "SYNTH_PRIVATE_FILENAME.xlsx" could not be read.',
+  "The Excel reader could not be loaded: SYNTH_PRIVATE_FILENAME",
+])("F-027 does not reproduce filename or raw parser cause in a diagnostic", (message) => {
+  expect(localizeDomainErrorMessage(message)).not.toContain("SYNTH_PRIVATE_FILENAME");
 });

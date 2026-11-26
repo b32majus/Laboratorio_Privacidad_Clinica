@@ -320,3 +320,57 @@ describe("isSafeOutput structural guard", () => {
     expect(isSafeOutput("safe-output")).toBe(false);
   });
 });
+
+describe("F-030 scope-bound contact deletion", () => {
+  it.each([
+    [
+      "Correo: synthetic@example.invalid. No suspender 2,5 mg.",
+      "synthetic@example.invalid",
+      "email",
+      "No suspender 2,5 mg.",
+    ],
+    [
+      "Control estable. +34 600123456. No suspender.",
+      "600123456",
+      "telefono",
+      "Control estable. No suspender.",
+    ],
+  ])(
+    "removes an empty contact clause, not its neighbouring clinical facts",
+    (text, original, subtype, expected) => {
+      const start = text.indexOf(original);
+      const session = createReviewSession({
+        originalText: text,
+        detections: [
+          { type: "IDENTIFICADOR", subtype, start, end: start + original.length, proposed: "" },
+        ],
+      });
+      const reviewed = applyDecision(session, session.detections[0].id, "accepted");
+      expect(buildSafeOutput(reviewed).text).toBe(expected);
+      expect(
+        buildSafeOutput(applyDecision(session, session.detections[0].id, "restored")).text
+      ).toBe(text);
+    }
+  );
+  it("does not clean pre-existing empty labels or neighbouring dosage and duration", () => {
+    const text =
+      "Correo: . Dosis 2,5 mg. No suspender. Contacto synthetic@example.invalid; 3 días.";
+    const marker = "synthetic@example.invalid";
+    const start = text.indexOf(marker);
+    const session = createReviewSession({
+      originalText: text,
+      detections: [
+        {
+          type: "IDENTIFICADOR",
+          subtype: "email",
+          start,
+          end: start + marker.length,
+          proposed: "",
+        },
+      ],
+    });
+    expect(buildSafeOutput(applyDecision(session, session.detections[0].id, "accepted")).text).toBe(
+      "Correo: . Dosis 2,5 mg. No suspender. Contacto ; 3 días."
+    );
+  });
+});

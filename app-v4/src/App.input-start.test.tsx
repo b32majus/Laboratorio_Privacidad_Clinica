@@ -163,7 +163,9 @@ describe("Input start examples (REC-08 #80)", () => {
     expandExampleHelp();
     expect(SYNTHETIC_EXAMPLES).toHaveLength(3);
     for (const example of SYNTHETIC_EXAMPLES) {
-      const button = screen.getByRole("button", { name: example.label });
+      const button = screen.getByRole("button", {
+        name: `${example.label} ${example.description}`,
+      });
       expect(button.tagName).toBe("BUTTON");
       expect(button).toBeEnabled();
       button.focus();
@@ -175,7 +177,11 @@ describe("Input start examples (REC-08 #80)", () => {
     for (let index = 0; index < SYNTHETIC_EXAMPLES.length; index += 1) {
       render(<App />);
       expandExampleHelp();
-      fireEvent.click(screen.getByRole("button", { name: SYNTHETIC_EXAMPLES[index].label }));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: `${SYNTHETIC_EXAMPLES[index].label} ${SYNTHETIC_EXAMPLES[index].description}`,
+        })
+      );
       // The maintained JSON payload is the content source (not v3 strings).
       expect(draftTextarea()).toHaveValue(EXPECTED_TEXTS[index]);
       // Choosing an example is draft-only: no Job, and the quiet shell offers
@@ -193,7 +199,11 @@ describe("Input start examples (REC-08 #80)", () => {
   it("creation after an example uses the ordinary pasted-text authority", async () => {
     render(<App />);
     expandExampleHelp();
-    fireEvent.click(screen.getByRole("button", { name: SYNTHETIC_EXAMPLES[0].label }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: `${SYNTHETIC_EXAMPLES[0].label} ${SYNTHETIC_EXAMPLES[0].description}`,
+      })
+    );
     fireEvent.click(createButton());
     expect(screen.getByText("Texto pegado")).toBeInTheDocument();
     // Quiet shell (#84): creation lands directly on Review, so the draft
@@ -330,7 +340,9 @@ describe("Input start Pegar (REC-08 #80)", () => {
     expandExampleHelp();
     fireEvent.click(pegarButton());
     const example = SYNTHETIC_EXAMPLES[0];
-    fireEvent.click(screen.getByRole("button", { name: example.label }));
+    fireEvent.click(
+      screen.getByRole("button", { name: `${example.label} ${example.description}` })
+    );
     read.resolve("LECTURA ANTIGUA DEL PORTAPAPELES");
     await waitFor(() => expect(pegarButton()).toBeEnabled());
     expect(draftTextarea()).toHaveValue(example.text);

@@ -31,7 +31,7 @@ import { ReviewSessionError } from "./review/review-domain";
  * no part of the source text.
  */
 export const PROCESSING_UNKNOWN_MESSAGE =
-  "Processing did not complete and its outcome could not be established. Retry, or split the input into smaller parts and try again.";
+  "No se pudo completar el procesamiento local. Comprueba que los recursos de la aplicación estén disponibles y vuelve a intentarlo; si el problema persiste, divide el documento en partes más pequeñas.";
 
 /**
  * Classify a thrown value from a processing attempt into the Job's typed

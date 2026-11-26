@@ -406,10 +406,32 @@ function composeText(session) {
   const sorted = [...session.detections].sort((a, b) => a.start - b.start || a.end - b.end);
   let cursor = 0;
   let out = '';
-  for (const detection of sorted) {
+  for (const [index, detection] of sorted.entries()) {
     if (detection.end <= cursor) continue; // fully covered by a previous span
-    out += session.originalText.slice(cursor, Math.max(cursor, detection.start));
-    out += resolveSpan(session, detection);
+    const before = session.originalText.slice(cursor, Math.max(cursor, detection.start));
+    const replacement = resolveSpan(session, detection);
+    const decision = session.decisions[detection.id];
+    if (
+      replacement === '' && (decision?.status === 'accepted' || decision?.status === 'modified') &&
+      detection.type === 'IDENTIFICADOR' && ['email', 'telefono'].includes(detection.subtype)
+    ) {
+      // Only a complete, empty contact field after a sentence/line boundary.
+      // No global post-processing of unrelated source punctuation or words.
+      const label = detection.subtype === 'email'
+        ? /(^|[.\n\r][ \t]*)(?:Correo|Email|E-mail)[ \t]*:[ \t]*$/iu
+        : /(^|[.\n\r][ \t]*)(?:(?:Tel[eé]fono|Tfno|M[oó]vil|Tel)[ \t]*:[ \t]*)?\+34[ \t]+$/iu;
+      const prefix = label.exec(before);
+      const suffix = /^\.[ \t]*(?=[A-ZÁÉÍÓÚÑ]|[\r\n]|$)/u.exec(session.originalText.slice(detection.end));
+      // A preceding edited span is not evidence of a new sentence boundary.
+      if (prefix && suffix && (prefix[1] !== '' || cursor === 0) &&
+          (sorted[index + 1]?.start ?? Infinity) >= detection.end + suffix[0].length) {
+        out += before.slice(0, prefix.index) + prefix[1];
+        cursor = detection.end + suffix[0].length;
+        continue;
+      }
+    }
+    out += before;
+    out += replacement;
     cursor = detection.end;
   }
   out += session.originalText.slice(cursor);

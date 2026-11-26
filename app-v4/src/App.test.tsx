@@ -1415,7 +1415,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     expect(selector).toHaveTextContent("historia-buena.txt");
     expect(selector).toHaveTextContent(/historia-buena\.txt — Requiere revisión/);
     expect(selector).toHaveTextContent(/corrupt\.docx — Error/);
-    expect(selector).toHaveTextContent(/no se pudo interpretar/i);
+    expect(selector).toHaveTextContent(/estructura no válida o no compatible/i);
     // The failed item exposes no review button (no session exists).
     expect(within(selector).queryByRole("button", { name: /corrupt\.docx/ })).toBeNull();
 
@@ -1430,13 +1430,13 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     expect(within(batchList).getByText("corrupt.docx")).toBeInTheDocument();
     expect(batchList).toHaveTextContent(/historia-buena\.txt: Requiere revisión/);
     expect(batchList).toHaveTextContent(/corrupt\.docx: Error/);
-    expect(batchList).toHaveTextContent(/no se pudo interpretar/i);
+    expect(batchList).toHaveTextContent(/estructura no válida o no compatible/i);
 
     const failedAlert = screen
       .getAllByRole("alert")
       .find((alert) => /corrupt\.docx/.test(alert.textContent ?? ""));
     expect(failedAlert).toBeDefined();
-    expect(failedAlert).toHaveTextContent(/no se pudo interpretar/i);
+    expect(failedAlert).toHaveTextContent(/estructura no válida o no compatible/i);
 
     // REC-07 #87: the batch Result stays reachable while the artifact is
     // unauthorized — it communicates blocked without enabling production.

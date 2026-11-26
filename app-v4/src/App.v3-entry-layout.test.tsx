@@ -13,8 +13,12 @@ describe("D-025 · composición Entrada fiel a V3", () => {
     expect(sidebar).toBeVisible();
     expect(screen.getByRole("heading", { name: "Entrada de texto" })).toBeVisible();
     for (const example of SYNTHETIC_EXAMPLES) {
-      expect(within(sidebar).getByRole("button", { name: example.label })).toBeEnabled();
-      expect(screen.getAllByRole("button", { name: example.label })).toHaveLength(1);
+      expect(
+        within(sidebar).getByRole("button", { name: `${example.label} ${example.description}` })
+      ).toBeEnabled();
+      expect(
+        screen.getAllByRole("button", { name: `${example.label} ${example.description}` })
+      ).toHaveLength(1);
     }
     const textarea = screen.getByLabelText("Pegar texto") as HTMLTextAreaElement;
     expect(textarea).toBeEnabled();
@@ -26,7 +30,11 @@ describe("D-025 · composición Entrada fiel a V3", () => {
   it("el ejemplo visible rellena el mismo borrador real, sin crear trabajo", () => {
     render(<App />);
     const sidebar = screen.getByRole("complementary", { name: "Ejemplos de uso" });
-    fireEvent.click(within(sidebar).getByRole("button", { name: SYNTHETIC_EXAMPLES[0].label }));
+    fireEvent.click(
+      within(sidebar).getByRole("button", {
+        name: `${SYNTHETIC_EXAMPLES[0].label} ${SYNTHETIC_EXAMPLES[0].description}`,
+      })
+    );
     expect(screen.getByLabelText("Pegar texto")).toHaveValue(SYNTHETIC_EXAMPLES[0].text);
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
   });

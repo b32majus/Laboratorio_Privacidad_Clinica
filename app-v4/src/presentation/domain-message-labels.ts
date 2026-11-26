@@ -10,8 +10,9 @@
  * do not alter domain-derived branching"). No failure semantics are re-derived
  * here and no domain module is touched.
  *
- * Embedded data is preserved verbatim: file/sheet names, quoted formats, row
- * numbers, character counts and any wrapped cause. An unrecognized sentence is
+ * Structural facts such as sheet names, row numbers and character counts are
+ * preserved. File names and raw parser causes are omitted from diagnostics.
+ * An unrecognized sentence is
  * returned unchanged, so a future or technical domain message can never be
  * silently swallowed by this mapping.
  */
@@ -45,44 +46,50 @@ const INVALID_WORKSHEET_RANGE_EN =
   "The selected Excel sheet declares an invalid used range: its coordinates must be whole, non-negative and ordered inside the Excel limits of 1048576 rows × 16384 columns. The sheet is refused instead of being read partially. Re-export the sheet or correct its used range.";
 
 export function localizeDomainErrorMessage(message: string): string {
+  if (
+    message ===
+    "Processing did not complete and its outcome could not be established. Retry, or split the input into smaller parts and try again."
+  ) {
+    return "No se pudo completar el procesamiento local. Comprueba que los recursos de la aplicación estén disponibles y vuelve a intentarlo; si el problema persiste, divide el documento en partes más pequeñas.";
+  }
   // ── Pasted text (input/extract) ────────────────────────────────────────
   if (message === "Pasted text is empty; provide text before creating a job.") {
     return "El texto pegado está vacío; escribe o pega texto antes de crear el trabajo.";
   }
 
   // ── TXT (input/extract) ────────────────────────────────────────────────
-  let match = /^The TXT file "(.*)" could not be read\.$/.exec(message);
-  if (match) return `No se pudo leer el archivo TXT "${match[1]}".`;
-  match = /^The TXT file "(.*)" is empty; provide a file with content\.$/.exec(message);
-  if (match) return `El archivo TXT "${match[1]}" está vacío; usa un archivo con contenido.`;
+  let match = /^The TXT file(?: "[\s\S]*")? could not be read\.$/.exec(message);
+  if (match) return `No se pudo leer el archivo TXT.`;
+  match = /^The TXT file(?: "[\s\S]*")? is empty; provide a file with content\.$/.exec(message);
+  if (match) return `El archivo TXT está vacío; usa un archivo con contenido.`;
 
   // ── DOCX (input/extract) ───────────────────────────────────────────────
-  match = /^The DOCX file "(.*)" could not be read\.$/.exec(message);
-  if (match) return `No se pudo leer el archivo DOCX "${match[1]}".`;
-  match = /^The DOCX file "(.*)" contains no extractable text\.$/.exec(message);
-  if (match) return `El archivo DOCX "${match[1]}" no contiene texto extraíble.`;
+  match = /^The DOCX file(?: "[\s\S]*")? could not be read\.$/.exec(message);
+  if (match) return `No se pudo leer el archivo DOCX.`;
+  match = /^The DOCX file(?: "[\s\S]*")? contains no extractable text\.$/.exec(message);
+  if (match) return `El archivo DOCX no contiene texto extraíble.`;
   match =
-    /^The DOCX file "(.*)" could not be parsed; it may be corrupt or not a valid DOCX document\.$/.exec(
+    /^The DOCX file(?: "[\s\S]*")? could not be parsed; it may be corrupt or not a valid DOCX document\.$/.exec(
       message
     );
   if (match) {
-    return `No se pudo interpretar el archivo DOCX "${match[1]}"; puede estar dañado o no ser un documento DOCX válido.`;
+    return `No se pudo interpretar el archivo DOCX; puede estar dañado o no ser un documento DOCX válido.`;
   }
 
   // ── PDF (input/extract) ────────────────────────────────────────────────
-  match = /^The PDF file "(.*)" could not be read\.$/.exec(message);
-  if (match) return `No se pudo leer el archivo PDF "${match[1]}".`;
+  match = /^The PDF file(?: "[\s\S]*")? could not be read\.$/.exec(message);
+  if (match) return `No se pudo leer el archivo PDF.`;
   if (
     message === "The PDF contains no extractable text; it is likely a scan or has no text layer."
   ) {
     return "El PDF no contiene texto extraíble: probablemente sea un escaneo o no tenga capa de texto.";
   }
   match =
-    /^The PDF file "(.*)" could not be parsed; it may be corrupt or not a valid PDF document\.$/.exec(
+    /^The PDF file(?: "[\s\S]*")? could not be parsed; it may be corrupt or not a valid PDF document\.$/.exec(
       message
     );
   if (match) {
-    return `No se pudo interpretar el archivo PDF "${match[1]}"; puede estar dañado o no ser un documento PDF válido.`;
+    return `No se pudo interpretar el archivo PDF; puede estar dañado o no ser un documento PDF válido.`;
   }
   // RC-B 01 (F-001): a partially covered PDF is refused, never a partial
   // success. The page numbers are structural facts and are preserved.
@@ -112,6 +119,16 @@ export function localizeDomainErrorMessage(message: string): string {
     return `El archivo contiene caracteres de sustitución (U+FFFD), así que la lectura es dudosa y puede haber caracteres perdidos. ${ENCODING_REFUSAL_ES}`;
   }
 
+  if (message === "The file has no extension; supported types: TXT, PDF, DOCX.") {
+    return "El archivo no tiene extensión; formatos admitidos: TXT, PDF, DOCX.";
+  }
+  if (message === "The file has an unsupported type; supported types: TXT, PDF, DOCX.") {
+    return "El archivo tiene un tipo no admitido; formatos admitidos: TXT, PDF, DOCX.";
+  }
+  if (message === "The file is not a supported structured type (CSV, XLS, XLSX).") {
+    return "El archivo no es un tipo estructurado admitido (CSV, XLS, XLSX).";
+  }
+
   // ── Unsupported formats (input/extract) ────────────────────────────────
   if (
     message ===
@@ -124,7 +141,7 @@ export function localizeDomainErrorMessage(message: string): string {
       message
     );
   if (match) {
-    return `El archivo "${match[1]}" tiene un tipo no admitido "${match[2]}"; formatos admitidos: TXT, PDF, DOCX.`;
+    return "El archivo tiene un tipo no admitido; formatos admitidos: TXT, PDF, DOCX.";
   }
 
   // ── Supported-size authority (engine/input-limits) ─────────────────────
@@ -137,16 +154,16 @@ export function localizeDomainErrorMessage(message: string): string {
   }
 
   // ── Structured intake (structured/intake) ──────────────────────────────
-  match = /^The structured file "(.*)" could not be read\.$/.exec(message);
-  if (match) return `No se pudo leer el archivo estructurado "${match[1]}".`;
+  match = /^The structured file(?: "[\s\S]*")? could not be read\.$/.exec(message);
+  if (match) return `No se pudo leer el archivo estructurado.`;
   match = /^The Excel reader could not be loaded: (.*)$/.exec(message);
-  if (match) return `No se pudo cargar el lector de Excel: ${localizeDomainErrorMessage(match[1])}`;
+  if (match)
+    return "No se pudo cargar el lector de Excel. Comprueba que los recursos de la aplicación estén disponibles y vuelve a intentarlo.";
   if (message === "The Excel reader could not be loaded.") {
     return "No se pudo cargar el lector de Excel.";
   }
   match = /^The file "(.*)" is not a supported structured type \(CSV, XLS, XLSX\)\.$/.exec(message);
-  if (match)
-    return `El archivo "${match[1]}" no es un tipo estructurado admitido (CSV, XLS, XLSX).`;
+  if (match) return "El archivo no es un tipo estructurado admitido (CSV, XLS, XLSX).";
 
   // ── CSV parsing (structured/csv) ───────────────────────────────────────
   if (message === "The CSV input is empty.") return "La entrada CSV está vacía.";

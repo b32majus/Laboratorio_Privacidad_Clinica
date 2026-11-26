@@ -92,11 +92,11 @@ async function readBytes(file: SourceFileLike): Promise<ArrayBuffer> {
   });
 }
 
-function readFailure(fileName: string): StructuredReadOutcome {
+function readFailure(): StructuredReadOutcome {
   return {
     status: "failed",
     code: "read-failed",
-    message: `The structured file "${fileName}" could not be read.`,
+    message: "The structured file could not be read.",
   };
 }
 
@@ -142,14 +142,11 @@ async function parseWorkbookBytes(
   let outcome: StructuredReadOutcome;
   try {
     outcome = workbookOutcome(await parseStructuredWorkbook(bytes, { sheetName, headerRowIndex }));
-  } catch (error) {
+  } catch {
     return {
       status: "failed",
       code: "excel-reader-failed",
-      message:
-        error instanceof Error
-          ? `The Excel reader could not be loaded: ${error.message}`
-          : "The Excel reader could not be loaded.",
+      message: "The Excel reader could not be loaded.",
     };
   }
   if (outcome.status !== "parsed") return outcome;
@@ -181,7 +178,7 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     try {
       bytes = await readBytes(file);
     } catch {
-      return readFailure(file.name);
+      return readFailure();
     }
     const actual = fileBudgetFailure(bytes.byteLength);
     if (actual) return { status: "failed", ...actual };
@@ -204,7 +201,7 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     } catch (error) {
       return error instanceof CsvParseError
         ? { status: "failed", code: error.code, message: error.message }
-        : readFailure(file.name);
+        : readFailure();
     }
   }
 
@@ -213,7 +210,7 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     try {
       bytes = await readBytes(file);
     } catch {
-      return readFailure(file.name);
+      return readFailure();
     }
     const actual = fileBudgetFailure(bytes.byteLength);
     if (actual) return { status: "failed", ...actual };
@@ -222,14 +219,11 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     let sheets;
     try {
       sheets = await listSheetNames(bytes);
-    } catch (error) {
+    } catch {
       return {
         status: "failed",
         code: "excel-reader-failed",
-        message:
-          error instanceof Error
-            ? `The Excel reader could not be loaded: ${error.message}`
-            : "The Excel reader could not be loaded.",
+        message: "The Excel reader could not be loaded.",
       };
     }
     if (sheets.status === "failed") {
@@ -244,7 +238,7 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
   return {
     status: "failed",
     code: "unsupported-format",
-    message: `The file "${file.name}" is not a supported structured type (CSV, XLS, XLSX).`,
+    message: "The file is not a supported structured type (CSV, XLS, XLSX).",
   };
 }
 
@@ -266,7 +260,7 @@ export async function readStructuredSheet(
   try {
     bytes = await readBytes(file);
   } catch {
-    return readFailure(file.name);
+    return readFailure();
   }
   const actual = fileBudgetFailure(bytes.byteLength);
   if (actual) return { status: "failed", ...actual };
