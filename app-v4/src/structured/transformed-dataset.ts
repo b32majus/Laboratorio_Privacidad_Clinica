@@ -70,7 +70,10 @@ import {
   type StructuredOutputOptions,
 } from "./output-options";
 import { buildStudyIdMapping, STUDY_ID_HEADER } from "./study-id";
-import { verifySecondaryIdentityCorrespondence } from "./identity-correspondence.d026";
+import {
+  findPrimaryNameConflict,
+  verifySecondaryIdentityCorrespondence,
+} from "./identity-correspondence.d026";
 import { deriveExceptionInventory } from "./exception-inventory.d026";
 import type { StructuredTransformPlan, StructuredTransformPlanColumn } from "./transform-plan";
 import { canFinalize, getFinalText } from "../review/review-domain";
@@ -242,15 +245,21 @@ function blockReasonsInternal(
   }
   if (configuration?.patientId.status === "resolved") {
     const primaryIndex = configuration.patientId.columnIndex;
-    const aliases = deriveExceptionInventory(configuration).columns.filter(
+    const inventory = deriveExceptionInventory(configuration);
+    const aliases = inventory.columns.filter(
       (c) => c.category === "patient-id" && c.columnIndex !== primaryIndex
     );
+    const names = inventory.columns
+      .filter((c) => c.category === "patient-name" || c.reasons.includes("header:patient-name"))
+      .map((c) => c.columnIndex);
     const check = verifySecondaryIdentityCorrespondence(
       configuration.grid,
       primaryIndex,
       aliases.map((c) => c.columnIndex)
     );
     if (!check.valid) reasons.push(check.reason);
+    const nameConflict = findPrimaryNameConflict(configuration.grid, primaryIndex, names);
+    if (nameConflict) reasons.push(nameConflict);
   } else if (plan.columns.some((c) => c.disposition.kind === "reuse-study-id")) {
     reasons.push("La reutilización de identidad no tiene una fuente principal válida.");
   }
@@ -539,15 +548,21 @@ function computeInternal(
   }
   if (configuration.patientId.status === "resolved") {
     const primaryIndex = configuration.patientId.columnIndex;
-    const aliases = deriveExceptionInventory(configuration).columns.filter(
+    const inventory = deriveExceptionInventory(configuration);
+    const aliases = inventory.columns.filter(
       (c) => c.category === "patient-id" && c.columnIndex !== primaryIndex
     );
+    const names = inventory.columns
+      .filter((c) => c.category === "patient-name" || c.reasons.includes("header:patient-name"))
+      .map((c) => c.columnIndex);
     const check = verifySecondaryIdentityCorrespondence(
       grid,
       primaryIndex,
       aliases.map((c) => c.columnIndex)
     );
     if (!check.valid) throw new Error(check.reason);
+    const nameConflict = findPrimaryNameConflict(grid, primaryIndex, names);
+    if (nameConflict) throw new Error(nameConflict);
   } else if (plan.columns.some((c) => c.disposition.kind === "reuse-study-id")) {
     throw new Error("La reutilización de identidad no tiene una fuente principal válida.");
   }

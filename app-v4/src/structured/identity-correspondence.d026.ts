@@ -72,3 +72,35 @@ export function verifySecondaryIdentityCorrespondence(
   }
   return { valid: true, secondaryToStudyId: result };
 }
+
+/**
+ * D-06: observed incompatible names for one selected identifier are evidence
+ * against that grouping, NOT evidence for linking by name. Use the identical
+ * primary key representation as buildStudyIdMapping. Compare each recognized
+ * patient-name column independently; cosmetic case/space/NFC differences are
+ * not contradictions. Missing names do not certify identity. Values never
+ * leave this function; no persistent mapping, logging or automatic correction.
+ */
+export function findPrimaryNameConflict(
+  grid: StructuredGrid,
+  primaryIndex: number,
+  nameIndices: readonly number[]
+): string | null {
+  for (const index of nameIndices) {
+    if (index === primaryIndex) continue;
+    const seen = new Map<string, string>();
+    for (const row of grid.rows) {
+      const primary = row[primaryIndex];
+      const name = row[index];
+      if (isBlankCell(primary) || typeof name !== "string" || isBlankCell(name)) continue;
+      const key = String(primary);
+      const normalized = name.normalize("NFC").trim().replace(/\s+/gu, " ").toLocaleLowerCase("es");
+      const previous = seen.get(key);
+      if (previous !== undefined && previous !== normalized) {
+        return "Conflicto de identidad: un mismo identificador de paciente tiene nombres incompatibles. Revisa el archivo de origen o la columna de identidad antes de continuar.";
+      }
+      seen.set(key, normalized);
+    }
+  }
+  return null;
+}

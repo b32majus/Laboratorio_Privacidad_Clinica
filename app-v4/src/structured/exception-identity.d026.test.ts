@@ -119,3 +119,46 @@ describe("D026 B2.2c single identity, verified secondary correspondence", () => 
     expect(prepareStructuredOutput(c, plan(c)).status).toBe("blocked");
   });
 });
+
+describe.each(["standard", "strict", "external-ai", "longitudinal-research"] as const)(
+  "RC-C D06/O03 %s",
+  (policyId) => {
+    function prepare(rows: StructuredGrid["rows"]) {
+      const c = applyExceptionTreatment(
+        cfg({ headers: ["NHC", "Nombre", "Prueba_PCR"], rows }),
+        1,
+        "remove"
+      );
+      const p = buildStructuredTransformPlan(c, { policyId, jobSeed: "rcc-d06" });
+      return prepareStructuredOutput(c, p, {
+        outputOptions: { studyIdPrefix: "PAC", addVisitNumber: true },
+      });
+    }
+    it("blocks conflicting names on one NHC even after removing the name column", () => {
+      const result = prepare([
+        ["1001", "ANA ZAFIRO", 2],
+        ["1001", "LUIS AURORA", 3],
+      ]);
+      expect(result.status).toBe("blocked");
+      expect(result.output).toBeNull();
+      expect(result.reasons.join(" ")).toMatch(
+        /identidad.*(?:conflicto|incompatib)|conflicto.*identidad/i
+      );
+      expect(result.reasons.join(" ")).not.toMatch(/ANA ZAFIRO|LUIS AURORA|1001/);
+    });
+    it("keeps legitimate visits and does not link homonyms with different NHC", () => {
+      const result = prepare([
+        ["1001", "ANA ZAFIRO", 2],
+        ["1001", "ANA ZAFIRO", 3],
+        ["2002", "ANA ZAFIRO", 4],
+      ]);
+      expect(result.status).toBe("ready");
+      if (result.status !== "ready") throw Error("expected ready");
+      expect(result.output.safe.rows.map((r) => r.slice(0, 2))).toEqual([
+        ["PAC_001", 1],
+        ["PAC_001", 2],
+        ["PAC_002", 1],
+      ]);
+    });
+  }
+);
