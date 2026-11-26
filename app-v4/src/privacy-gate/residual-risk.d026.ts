@@ -64,6 +64,87 @@ function wholeOccurrence(text: string, value: string): boolean {
     text
   );
 }
+/** Only D1's two-letter pressure ambiguity qualifies; never a general
+ * exception for identifiers, manual marks, edits or unrelated documents. */
+function pressureInitial(d: ReviewSession["detections"][number]): boolean {
+  return (
+    d.type === "IDENTIFICADOR" &&
+    d.subtype === "iniciales_identificativas" &&
+    d.source === "engine" &&
+    d.requiresReview &&
+    /^T\.[ \t]*A\.$/u.test(d.original)
+  );
+}
+
+/** Prove the clinical occurrence originates in an untouched source interval,
+ * not a replacement or a newly formed seam. This is a comparison-only mask;
+ * the canonical Safe artifact is never altered. Where the review authority
+ * performs additional composition/cleanup, the exact comparison may fail:
+ * retain the ordinary fail-closed scan in that case. */
+function pressureComparisonText(session: ReviewSession, canonical: string): string {
+  if (
+    session.originalText.length > MAX_CHARS ||
+    canonical.length > MAX_CHARS ||
+    !session.detections.some(pressureInitial)
+  )
+    return normal(canonical);
+  const source = session.originalText;
+  const clauses =
+    /(?:^|[.!?;\r\n][ \t]*)(?:(?:en el control,|paciente con)[ \t]+)?(T\.[ \t]*A\.)(?:[ \t]+normal(?:es)?|[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})[ \t]+mmHg)(?=$|[.!?;,\r\n])/giu;
+  const candidates = Array.from(source.matchAll(clauses)).flatMap((m) => {
+    if (!/^T\.[ \t]*A\.$/u.test(m[1])) return [];
+    if (
+      m[2] &&
+      !(
+        Number(m[2]) >= 40 &&
+        Number(m[2]) <= 300 &&
+        Number(m[3]) >= 20 &&
+        Number(m[3]) < Number(m[2])
+      )
+    )
+      return [];
+    const start = m.index + m[0].indexOf(m[1]);
+    return [
+      { clauseStart: m.index, clauseEnd: m.index + m[0].length, start, end: start + m[1].length },
+    ];
+  });
+  if (!candidates.length) return normal(canonical);
+  const sorted = [...session.detections].sort((a, b) => a.start - b.start || a.end - b.end);
+  let cursor = 0,
+    out = "",
+    masked = "",
+    index = 0;
+  function appendUntouched(end: number) {
+    const chunk = source.slice(cursor, end);
+    out += chunk;
+    let at = cursor;
+    while (index < candidates.length && candidates[index].clauseStart < end) {
+      const c = candidates[index++];
+      if (c.clauseStart < cursor || c.clauseEnd > end) continue;
+      masked += source.slice(at, c.start) + " ".repeat(c.end - c.start);
+      at = c.end;
+    }
+    masked += source.slice(at, end);
+  }
+  for (const d of sorted) {
+    if (d.start < cursor) return normal(canonical);
+    appendUntouched(d.start);
+    const decision = getDecision(session, d.id);
+    const value =
+      decision.status === "modified"
+        ? decision.replacement
+        : decision.status === "accepted"
+          ? (d.proposed ?? d.original)
+          : d.original;
+    if (typeof value !== "string") return normal(canonical);
+    out += value;
+    masked += value;
+    if (out.length > MAX_CHARS) return normal(canonical);
+    cursor = d.end;
+  }
+  appendUntouched(source.length);
+  return out === canonical ? normal(masked) : normal(canonical);
+}
 /** Exact normalized whole-occurrence index. Only boundary starts are
  * considered, with Unicode letters/numbers defining the same boundaries as
  * wholeOccurrence. Work is charged per examined code point and trie edge,
@@ -247,6 +328,7 @@ export function assessTextResidualRisk(
   }
   const text = normal(canonical.text);
   let budget = 0;
+  let pressureText: string | undefined;
   for (const d of session.detections) {
     const decision = getDecision(session, d.id);
     const effective =
@@ -280,7 +362,13 @@ export function assessTextResidualRisk(
       }
       if (
         decision.status === "restored" ||
-        (original.length > 0 && wholeOccurrence(text, original))
+        (original.length > 0 &&
+          wholeOccurrence(
+            pressureInitial(d)
+              ? (pressureText ??= pressureComparisonText(session, canonical.text))
+              : text,
+            original
+          ))
       )
         add("direct-original-retained", "blocker");
     } else if (d.type === "EDAD" || d.type === "FECHA") {
@@ -306,7 +394,8 @@ export function assessNarrativeCollectionOriginals(
   policy: PrivacyPolicyId
 ): { readonly complete: boolean; readonly blocked: readonly number[] } {
   const originals = new Set<string>();
-  const prepared: string[] = [];
+  const pressureOriginals = new Set<string>();
+  const prepared: { text: string; pressure: string }[] = [];
   let chars = 0,
     sourceChars = 0;
   try {
@@ -317,24 +406,31 @@ export function assessNarrativeCollectionOriginals(
       sourceChars += session.originalText.length;
       if (chars > MAX_COMPARISON || sourceChars > MAX_COMPARISON)
         return { complete: false, blocked: [] };
-      prepared.push(normal(artifact.text));
+      prepared.push({
+        text: normal(artifact.text),
+        pressure: pressureComparisonText(session, artifact.text),
+      });
       for (const d of session.detections) {
         if (!direct(d.type) || isAdjudicatedTextFalsePositive(session, d.id, policy, artifact.text))
           continue;
         const value = normal(
           d.subtype === "nhc" ? (identityReferenceValue(d.original) ?? d.original) : d.original
         );
-        if (value) originals.add(value);
+        if (value) (pressureInitial(d) ? pressureOriginals : originals).add(value);
       }
     }
-    if (!originals.size) return { complete: true, blocked: [] };
-    const matcher = originalMatcher(originals);
-    if (!matcher) return { complete: false, blocked: [] };
+    if (!originals.size && !pressureOriginals.size) return { complete: true, blocked: [] };
+    const matcher = originals.size ? originalMatcher(originals) : () => false;
+    const pressureMatcher = pressureOriginals.size
+      ? originalMatcher(pressureOriginals)
+      : () => false;
+    if (!matcher || !pressureMatcher) return { complete: false, blocked: [] };
     const blocked: number[] = [];
     for (const [i, text] of prepared.entries()) {
-      const match = matcher(text);
-      if (match === null) return { complete: false, blocked };
-      if (match) blocked.push(i);
+      const match = matcher(text.text);
+      const pressureMatch = pressureMatcher(text.pressure);
+      if (match === null || pressureMatch === null) return { complete: false, blocked };
+      if (match || pressureMatch) blocked.push(i);
     }
     return { complete: true, blocked };
   } catch {

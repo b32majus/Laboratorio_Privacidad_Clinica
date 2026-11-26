@@ -9,7 +9,10 @@ import {
   type ReviewSession,
 } from "../review/review-domain";
 import { buildSafeOutput } from "../output/safe-output";
-import { assessTextResidualRisk } from "../privacy-gate/residual-risk.d026";
+import {
+  assessTextResidualRisk,
+  assessNarrativeCollectionOriginals,
+} from "../privacy-gate/residual-risk.d026";
 import {
   availableExactTextTreatment,
   confirmExactTextTreatment,
@@ -153,6 +156,45 @@ describe.each(policies)("Windows T524 %s", (policy) => {
       ).toBe(false);
     }
   );
+  it("distinguishes a separate untouched blood-pressure occurrence from labelled initials", () => {
+    const source = "Paciente T.A. 120/80 mmHg. En el control, T.A. 118/76 mmHg.";
+    const s = review(source, policy);
+    const d = s.detections.find((hit) => hit.subtype === "iniciales_identificativas")!;
+    expect(s.detections.filter((hit) => hit.subtype === "iniciales_identificativas")).toHaveLength(
+      1
+    );
+    for (const next of [
+      applyDecision(s, d.id, "modified", { replacement: "tensión arterial" }),
+      applyDecision(s, d.id, "accepted"),
+    ]) {
+      const safe = buildSafeOutput(next);
+      expect(safe.text).toContain("En el control, T.A. 118/76 mmHg.");
+      expect(assessTextResidualRisk(next, policy, safe).checksPassed).toBe(true);
+      expect(assessNarrativeCollectionOriginals([next], policy)).toEqual({
+        complete: true,
+        blocked: [],
+      });
+    }
+    expect(assessTextResidualRisk(applyDecision(s, d.id, "restored"), policy).checksPassed).toBe(
+      false
+    );
+    expect(
+      assessTextResidualRisk(
+        applyDecision(s, d.id, "modified", {
+          replacement: "tensión arterial. En el control, T.A. 118/76 mmHg.",
+        }),
+        policy
+      ).checksPassed
+    ).toBe(false);
+    const ambiguous = review("Paciente T.A. 120/80 mmHg. Referencia T.A.", policy);
+    const a = ambiguous.detections.find((hit) => hit.subtype === "iniciales_identificativas")!;
+    expect(
+      assessTextResidualRisk(applyDecision(ambiguous, a.id, "accepted"), policy).checksPassed
+    ).toBe(false);
+    const other = createReviewSession({ originalText: "T.A. 118/76 mmHg.", detections: [] });
+    const done = applyDecision(s, d.id, "accepted");
+    expect(assessNarrativeCollectionOriginals([done, other], policy).blocked).toContain(1);
+  });
 });
 describe("Bounded narrative exact age", () => {
   it.each(["Paciente, ", "Varón, ", "Paciente J. R. M., varón, ", "Paciente: J.R.M., mujer, "])(

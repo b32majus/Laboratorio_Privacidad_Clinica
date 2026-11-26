@@ -52,3 +52,26 @@ for (const policy of ["Estándar","IA externa","Estricta","Investigación longit
     expect(out).toContain("Paciente tensión arterial 120/80 mmHg. " + clinical);
   });
 }
+
+for (const policy of ["Estándar","IA externa","Estricta","Investigación longitudinal"]) {
+  test("D1 distinct clinical pressure occurrence remains downloadable — " + policy, async ({page}) => {
+    const original="Paciente T.A. 120/80 mmHg. En el control, T.A. 118/76 mmHg.";
+    await page.goto("/");
+    await page.getByRole("button",{name:"Elegir política"}).click();
+    await page.getByRole("radio",{name:new RegExp("^"+policy)}).click();
+    await page.getByRole("button",{name:"Usar esta política"}).click();
+    await page.getByRole("textbox",{name:"Pegar texto"}).fill(original);
+    await page.getByRole("button",{name:"Crear trabajo"}).click();
+    await openDetailedReview(page);
+    const hit=page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/T\.A\./});
+    await expect(hit).toHaveCount(1);
+    await hit.click();
+    const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
+    await inspector.getByLabel("Sustitución",{exact:true}).fill("tensión arterial");
+    await inspector.getByRole("button",{name:"Aplicar modificación",exact:true}).click();
+    await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+    await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
+    const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
+    expect(readFileSync(await download.path(),"utf8")).toBe(original.replace("T.A.","tensión arterial"));
+  });
+}
