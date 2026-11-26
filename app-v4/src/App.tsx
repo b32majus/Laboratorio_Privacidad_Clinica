@@ -2217,10 +2217,9 @@ function InputStep(props: {
                     <button
                       type="button"
                       onClick={() => handleExample(example.text)}
-                      aria-label={`${example.label} ${example.description}`}
                       className={`sx-v3-entry-example ${focusRing}`}
                     >
-                      <span className="sx-v3-entry-example-label">{example.label}</span>
+                      <span className="sx-v3-entry-example-label">{example.label}</span>{" "}
                       <span className="sx-v3-entry-example-desc">{example.description}</span>
                     </button>
                   </li>

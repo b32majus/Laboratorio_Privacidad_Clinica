@@ -12,7 +12,7 @@ module.exports = {
     extend: {
       colors: {
         primary: "#b88a7f",
-        "primary-dark": "#966a60",
+        "primary-dark": "#80554d",
         "surface-light": "#faf8f5",
         "surface-dark": "#292524",
         "background-light": "#f7f7f6",
