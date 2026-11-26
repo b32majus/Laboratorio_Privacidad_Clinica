@@ -207,7 +207,7 @@ async function download(
 async function createDocumentJob(page: Page, file: string, policy: PolicyCase): Promise<void> {
   await page.goto("/");
   await choosePolicy(page, policy.label);
-  await selectFiles(page, path.join(RCC_DIR, file));
+  await selectFiles(page, path.resolve(RCC_DIR, file));
   await page.getByRole("button", { name: "Crear trabajo" }).click();
   await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
   await expect(page.getByRole("combobox", { name: "Política de privacidad:" })).toHaveValue(
@@ -561,4 +561,181 @@ test("D06/O03 · legitimate visits share a study ID and homonyms with different 
     }) as unknown[][]
   ).map((cells) => cells.map((cell) => String(cell ?? "")));
   expect(xlsxRows).toEqual(csvRows);
+});
+
+// RC-D: independent auditor witnesses, real exported artifacts in all policies.
+const RCD_CASES = [
+  { file: "RCC-CIP-03.txt", absent: ["5918273640"], kept: ["No refiere dolor."], noVisit: true },
+  {
+    file: "C1-T501.txt",
+    absent: ["María Fernanda López Ruiz", "14/02/1975"],
+    kept: [
+      "Nacida el",
+      "Diagnóstico: asma bronquial.",
+      "Sin fiebre.",
+      "Budesonida 200 mcg cada 12 horas.",
+    ],
+    noVisit: true,
+  },
+  {
+    file: "C1-T109.txt",
+    absent: ["03/02/2024", "09/02/2024"],
+    kept: ["Ingreso", "Alta", "Diagnóstico: asma.", "Sin fiebre."],
+    noVisit: true,
+  },
+  {
+    file: "C1-T110.txt",
+    absent: ["CENTRO_C1-T110", "MED_C1-T110"],
+    kept: ["Diagnóstico: asma.", "Sin fiebre.", "Budesonida 200 mcg cada 12 horas."],
+    noVisit: true,
+  },
+  {
+    file: "C1-T111.txt",
+    absent: ["CLIN_C1-T111"],
+    kept: ["identidad no confirmada.", "Diagnóstico: asma.", "Sin fiebre."],
+    noVisit: true,
+  },
+  {
+    file: "C1-T108.txt",
+    absent: ["14/02/1975", "19/11/2026"],
+    kept: ["Visita", "Diagnóstico: asma.", "Sin fiebre."],
+    noVisit: false,
+  },
+] as const;
+for (const policy of POLICIES) {
+  for (const witness of RCD_CASES) {
+    test(`RC-D ${witness.file} · ${policy.label} · downloaded Safe artifacts`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await createDocumentJob(page, "../rcd/" + witness.file, policy);
+      await decideAllPending(page);
+      await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+      await expect(page.getByRole("alert")).toHaveCount(0);
+      await page.getByRole("button", { name: "Ir al resultado" }).click();
+      await expect(page.locator("[data-result-state]")).toHaveAttribute(
+        "data-result-state",
+        "ready"
+      );
+      const txt = await download(page, "Descargar como TXT (.txt)");
+      const safe = new TextDecoder().decode(txt.bytes);
+      const docx = await download(page, "Descargar documento preparado (.docx)");
+      const docxText = await readDocx(docx.bytes);
+      expect(docxText).toBe(safe);
+      const pdf = await download(page, "Descargar como PDF (.pdf)");
+      const pdfText = readableText(await extractPdfText(pdf.bytes));
+      expect(pdfText).toBe(readableText(safe));
+      for (const text of [safe, docxText, pdfText]) {
+        for (const marker of witness.absent) expect(compact(text)).not.toContain(compact(marker));
+        for (const marker of witness.kept) expect(text).toContain(marker);
+        if (witness.noVisit) expect(text).not.toMatch(/Visita\s+\d/i);
+        expect(text).not.toMatch(/Visita\s+Visita|(?:hace|en)\s+1\s+(?:semanas|meses|años)\b/i);
+      }
+    });
+  }
+}
+
+test("RC-D new identifiers and event roles in real CSV/XLSX free-text cells", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await choosePolicy(page, "Estricta");
+  await selectFiles(page, path.resolve(RCC_DIR, "../rcd/cells-residual.csv"));
+  await page.getByRole("button", { name: "Crear trabajo" }).click();
+  await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+  const classification = page.getByRole("table", { name: "Lista de clasificación de columnas" });
+  if (!(await classification.isVisible()))
+    await page.getByText("Revisión avanzada", { exact: true }).click();
+  await classification.getByRole("button", { name: "Notas", exact: true }).click();
+  await page.getByLabel("Acción del revisor para Notas").selectOption("process-as-text");
+  await expect(
+    page.getByRole("status", { name: "Datos de la configuración estructurada" })
+  ).toContainText("Columnas que requieren revisión: 0");
+  await page.getByRole("button", { name: "Continuar a la revisión" }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  const progress = page.getByRole("status", { name: "Progreso de la revisión de texto libre" });
+  await expect(progress).toContainText("Celdas: 2");
+  for (const i of [1, 2]) {
+    await page.getByRole("button", { name: new RegExp(`Notas, fila ${i}`) }).click();
+    await decideAllPending(page);
+  }
+  await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
+  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ir al resultado" }).click();
+  const csv = await download(page, "Descargar salida estructurada segura (.csv)");
+  const rows = parseCsv(new TextDecoder().decode(csv.bytes), {
+    skip_empty_lines: true,
+  }) as string[][];
+  expect(rows).toHaveLength(3);
+  const col = rows[0].indexOf("Notas");
+  expect(col).toBeGreaterThanOrEqual(0);
+  const [first, second] = rows.slice(1).map((r) => r[col]);
+  for (const marker of [
+    "5918273640",
+    "03/02/2024",
+    "09/02/2024",
+    "CENTRO_C1-T110",
+    "MED_C1-T110",
+    "CLIN_C1-T111",
+  ])
+    expect(first + " " + second).not.toContain(marker);
+  for (const marker of ["Ingreso", "Alta", "Sin fiebre.", "No refiere dolor."])
+    expect(first).toContain(marker);
+  expect(first).not.toMatch(/Visita\s+\d/i);
+  expect(second).toContain("identidad no confirmada.");
+  expect(second).toContain("Sin fiebre.");
+  const xlsx = await download(page, "Descargar salida estructurada segura (.xlsx)");
+  const workbook = SHEETJS.read(xlsx.bytes, { type: "array" });
+  expect(
+    SHEETJS.utils
+      .sheet_to_json(workbook.Sheets.Data, { header: 1 })
+      .map((r) => r.map((c) => String(c ?? "")))
+  ).toEqual(rows);
+});
+
+test("RC-D new privacy witnesses in a real document batch", async ({ page }) => {
+  test.setTimeout(180_000);
+  await page.goto("/");
+  await choosePolicy(page, "Estricta");
+  const cases = RCD_CASES.filter((w) =>
+    ["RCC-CIP-03.txt", "C1-T109.txt", "C1-T110.txt"].includes(w.file)
+  );
+  await selectFiles(
+    page,
+    cases.map((w) => path.resolve(RCC_DIR, "../rcd", w.file))
+  );
+  await page.getByRole("button", { name: "Crear trabajo" }).click();
+  const list = page.getByRole("list", { name: "Estado de los documentos del lote" });
+  await page
+    .getByRole("group", { name: "Filtrar documentos del lote" })
+    .getByRole("button", { name: /^Todos \(/ })
+    .click();
+  for (const witness of cases) {
+    await list.getByRole("button", { name: new RegExp(escapeRegExp(witness.file)) }).click();
+    await decideAllPending(page);
+    await expect(list.filter({ hasText: witness.file })).toContainText("Completado");
+  }
+  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await page.getByRole("button", { name: "Ir al resultado" }).click();
+  const summary = await download(page, "Descargar resumen seguro (.csv)");
+  const summaryText = new TextDecoder().decode(summary.bytes);
+  expect(summaryText.split("\n")).toHaveLength(4);
+  const zip = await download(page, "Descargar documentos seguros (.zip)");
+  const archive = await JSZip.loadAsync(zip.bytes);
+  const entries = Object.keys(archive.files).sort();
+  expect(entries).toEqual([
+    "documento-seguro-01.pdf",
+    "documento-seguro-02.pdf",
+    "documento-seguro-03.pdf",
+  ]);
+  for (let i = 0; i < entries.length; i++) {
+    const text = readableText(
+      await extractPdfText(await archive.files[entries[i]].async("uint8array"))
+    );
+    for (const marker of cases[i].absent) {
+      expect(compact(text)).not.toContain(compact(marker));
+      expect(summaryText).not.toContain(marker);
+    }
+    for (const marker of cases[i].kept) expect(text).toContain(marker);
+    expect(text).not.toMatch(/Visita\s+\d/i);
+  }
 });
