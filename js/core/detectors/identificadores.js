@@ -108,7 +108,7 @@ export function detectIdentificadores(text) {
 
     // Passport: explicit documentary label and one bounded alphanumeric
     // code, never the subsequent clinical clause. No country inference.
-    const passportRegex = /\b(?:pasaporte|passport)[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)([A-Z0-9]+(?:[-/][A-Z0-9]+)*)(?![\p{L}\p{N}/-])/giu;
+    const passportRegex = /\b(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)([A-Z0-9]+(?:[-/][A-Z0-9]+)*)(?![\p{L}\p{N}/-])/giu;
     while ((match = passportRegex.exec(text)) !== null) {
         const code = match[1];
         const start = match.index + match[0].lastIndexOf(code);
@@ -176,7 +176,7 @@ export function detectIdentificadores(text) {
     // admitidos entre etiqueta y valor y dentro del código; solo variantes
     // alfanuméricas acotadas con dígitos.
     const tarjetaSanitariaRegex = new RegExp(
-        '\\b(?:CIP|SIP|TIS|TSI|TS|Tarjeta\\s+Sanitaria|N[úu]mero\\s+de\\s+Tarjeta\\s+Sanitaria)' +
+        '\\b(?:CIP|SIP|TIS|TSI|TS|Tarjeta\\s+Sanitaria|N[úu]mero\\s+de\\s+Tarjeta\\s+Sanitaria)(?:[ \\t]+auton(?:ó|o\\u0301?)mico)?' +
             '\\s*[:.\\-]?\\s*([A-Z]{0,4}[\\s\\-]?\\d(?:[\\s\\-]?\\d){5,15}[A-Z0-9]{0,4})\\b',
         'giu'
     );

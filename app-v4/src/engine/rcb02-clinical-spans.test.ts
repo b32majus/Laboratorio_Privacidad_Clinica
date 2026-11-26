@@ -153,3 +153,37 @@ describe.each(policies)("RC-B F-035/F-040 clinical context %s", (policyId) => {
     expect(reviewed(clinical, policyId).safe.text).toContain(clinical);
   });
 });
+
+describe.each(policies)("RC-C F-020/F-034 qualifiers %s", (policyId) => {
+  it.each([
+    ["CIP autonómico: ", "4600012345"],
+    ["CIP AUTONOMICO: ", "ABCD4600012345"],
+    ["Pasaporte ficticio: ", "PAS-FICT-0001234"],
+    ["Número de pasaporte: ", "ZZ-1234567"],
+    ["Pasaporte número: ", "ZZ/1234567"],
+  ])("protects the complete labelled value after %s", (label, marker) => {
+    const clinical = "Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.";
+    const { safe, risk } = reviewed(label + marker + ". " + clinical, policyId);
+    expect(safe.text).not.toContain(marker);
+    expect(safe.text).toContain(clinical);
+    expect(risk.checksPassed).toBe(true);
+  });
+  it.each([
+    "CIP autonómico: 4600012345",
+    "Pasaporte ficticio: PAS-FICT-0001234",
+    "Número de pasaporte: ZZ-1234567",
+    "Pasaporte número: ZZ/1234567",
+  ])("blocks a missed qualified identifier independently of detections: %s", (originalText) => {
+    const session = createReviewSession({ originalText, detections: [] });
+    const risk = assessTextResidualRisk(session, policyId, buildSafeOutput(session));
+    expect(risk.checksPassed).toBe(false);
+    expect(risk.findings.some((f) => f.code === "direct-signal" && f.severity === "blocker")).toBe(
+      true
+    );
+  });
+  it("does not capture ordinary clinical prose after a documentary word", () => {
+    const clinical =
+      "Pasaporte pendiente de revisión. Control estable. Budesonida 200 mcg cada 12 horas.";
+    expect(reviewed(clinical, policyId).safe.text).toContain(clinical);
+  });
+});
