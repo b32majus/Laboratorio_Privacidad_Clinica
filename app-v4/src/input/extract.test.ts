@@ -803,3 +803,49 @@ it("F-009 refuses inconsistent OOXML before invoking Mammoth", async () => {
     mammothDouble.impl = null;
   }
 });
+
+describe("F-009 PDF parser deadline and incremental text budget", () => {
+  it("terminates a stalled page and returns a typed refusal without waiting for late work", async () => {
+    vi.useFakeTimers();
+    const destroy = vi.fn(async () => undefined);
+    const arrayBuffer = async () => new ArrayBuffer(1);
+    const getPage = vi.fn(async () => ({
+      getTextContent: () => new Promise<never>(() => undefined),
+    }));
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage }), destroy }),
+    };
+    try {
+      const pending = extractPdf({ name: "synthetic.pdf", arrayBuffer });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(destroy).toHaveBeenCalledOnce();
+      expect(await pending).toMatchObject({
+        status: "failed",
+        error: { code: "extraction-failed", message: expect.stringMatching(/tiempo máximo/) },
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("stops before requesting another page once cumulative extracted text exceeds budget", async () => {
+    const destroy = vi.fn(async () => undefined);
+    const getPage = vi.fn(async () => ({
+      getTextContent: async () => ({ items: [{ str: "x".repeat(600_000) }] }),
+      getOperatorList: async () => ({ fnArray: [] }),
+    }));
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      OPS: { paintImageXObject: 85 },
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 3, getPage }), destroy }),
+    };
+    const result = await extractPdf({
+      name: "synthetic.pdf",
+      arrayBuffer: async () => new ArrayBuffer(1),
+    });
+    expect(result).toMatchObject({ status: "failed", error: { code: "input-too-large" } });
+    expect(getPage).toHaveBeenCalledTimes(2);
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+});

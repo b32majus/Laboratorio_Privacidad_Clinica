@@ -30,6 +30,7 @@ import {
   OVERSIZE_INPUT_CODE,
   isTextWithinSupportedSize,
   oversizeInputFor,
+  oversizeInputForLength,
 } from "../engine/input-limits";
 
 export const PDF_NO_TEXT_LAYER_MESSAGE =
@@ -301,23 +302,38 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
   const actual = fileBudgetFailure(arrayBuffer.byteLength);
   if (actual) return failure("pdf", file.name, actual.code, actual.message);
   let task: PdfJsLoadingTask | undefined;
+  const timeoutError = new Error("PDF deadline");
+  let expired = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      expired = true;
+      reject(timeoutError);
+    }, 120_000);
+  });
+  const bounded = <T>(work: Promise<T>): Promise<T> => Promise.race([work, deadline]);
   try {
-    const pdfjsLib = await loadPdfJs();
+    const pdfjsLib = await bounded(loadPdfJs());
     pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
     // pdf.js requires typed-array bytes; copy-free view over the file buffer.
     const data = new Uint8Array(arrayBuffer);
-    task = pdfjsLib.getDocument({ data, isEvalSupported: false });
-    const pdf = await task.promise;
+    task = pdfjsLib.getDocument({ data, isEvalSupported: false, stopAtErrors: true });
+    const pdf = await bounded(task.promise);
     const pageBudget = pdfPageBudgetFailure(pdf.numPages);
     if (pageBudget) return failure("pdf", file.name, pageBudget.code, pageBudget.message);
 
     const pageTexts: string[] = [];
     const unverifiablePages: number[] = [];
+    let extractedLength = 0;
     for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
-      const page = await pdf.getPage(pageNumber);
-      const textContent = await page.getTextContent();
-      pageTexts.push(textContent.items.map((item) => item.str ?? "").join(" "));
-      if (await pagePaintsUnverifiableContent(page, pdfjsLib.OPS)) {
+      const page = await bounded(pdf.getPage(pageNumber));
+      const textContent = await bounded(page.getTextContent());
+      const pageText = textContent.items.map((item) => item.str ?? "").join(" ");
+      extractedLength += pageText.length + (pageNumber > 1 ? 2 : 0);
+      const budget = oversizeInputForLength(extractedLength);
+      if (budget) return failure("pdf", file.name, budget.code, budget.message);
+      pageTexts.push(pageText);
+      if (await bounded(pagePaintsUnverifiableContent(page, pdfjsLib.OPS))) {
         unverifiablePages.push(pageNumber);
       }
     }
@@ -338,7 +354,15 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
     const oversize = oversizeFailureFor("pdf", file.name, fullText);
     if (oversize) return oversize;
     return success("pdf", file.name, fullText);
-  } catch {
+  } catch (error) {
+    if (error === timeoutError) {
+      return failure(
+        "pdf",
+        file.name,
+        "extraction-failed",
+        "Se ha alcanzado el tiempo máximo de lectura del PDF. Divide el documento o vuelve a guardarlo en tu equipo."
+      );
+    }
     return failure(
       "pdf",
       file.name,
@@ -348,7 +372,16 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
   } finally {
     // Destroy the loading task (including worker resources) on every outcome.
     // A teardown failure cannot convert an unsuccessful extraction to success.
-    await task?.destroy?.().catch(() => undefined);
+    try {
+      const cleanup = task?.destroy?.();
+      if (cleanup) {
+        // Do not wait indefinitely for an already-stalled worker to confirm teardown.
+        if (expired) void cleanup.catch(() => undefined);
+        else await bounded(cleanup).catch(() => undefined);
+      }
+    } finally {
+      clearTimeout(timer);
+    }
   }
 }
 

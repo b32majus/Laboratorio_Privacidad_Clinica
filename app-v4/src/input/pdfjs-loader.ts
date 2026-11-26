@@ -55,6 +55,7 @@ export type PdfJsLib = {
   getDocument(options: {
     data: ArrayBuffer | Uint8Array;
     isEvalSupported: false;
+    stopAtErrors?: boolean;
   }): PdfJsLoadingTask;
 };
 

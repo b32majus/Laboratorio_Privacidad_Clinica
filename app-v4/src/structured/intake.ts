@@ -37,6 +37,7 @@ import { extensionOf, type SourceFileLike } from "../input/extracted-source";
 import { decodeTextBytes } from "../input/text-decoder";
 import { fileBudgetFailure } from "../input/parser-budget";
 import { zipAdmissionFailure } from "../input/zip-admission";
+import { cfbAdmissionFailure } from "../input/cfb-admission";
 import { oversizeInputFor, oversizeInputForLength } from "../engine/input-limits";
 import { CsvParseError, parseCsv } from "./csv";
 import { listSheetNames, parseStructuredWorkbook, type ParsedWorkbookResult } from "./excel";
@@ -60,7 +61,7 @@ export type StructuredReadOutcome =
 const WORKBOOK_EXTENSIONS: ReadonlySet<string> = new Set(["xls", "xlsx"]);
 // SheetJS auto-detects many formats. A renamed ZIP must not bypass OOXML
 // admission by claiming the legacy extension. Support the CFB XLS envelope;
-// resource safety inside CFB remains a separate F-009 verification.
+// CFB allocation metadata is checked by a bounded structural preflight.
 async function workbookAdmissionFailure(bytes: ArrayBuffer, extension: string) {
   if (extension === "xlsx") return zipAdmissionFailure(bytes);
   const signature = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
@@ -70,7 +71,7 @@ async function workbookAdmissionFailure(bytes: ArrayBuffer, extension: string) {
     prefix.length === signature.length &&
     signature.every((byte, index) => prefix[index] === byte)
   )
-    return null;
+    return cfbAdmissionFailure(bytes);
   return {
     code: "extraction-failed",
     message:

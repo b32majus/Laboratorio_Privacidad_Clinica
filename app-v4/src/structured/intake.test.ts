@@ -486,3 +486,45 @@ describe("F-009 workbook preflight before any SheetJS read", () => {
     }
   );
 });
+
+describe("F-009 legacy XLS container resource preflight", () => {
+  it.each([
+    "oversized-stream",
+    "directory-cycle",
+    "invalid-fat-count",
+    "truncated-sector",
+    "directory-link-cycle",
+  ])("refuses %s before SheetJS materializes a legacy workbook", async (variant) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Dosis"], [2.5]]), "Datos");
+    let bytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "biff8" }));
+    const v = new DataView(bytes.buffer);
+    const directory = v.getUint32(48, true);
+    const fat = v.getUint32(76, true);
+    if (variant === "oversized-stream")
+      v.setUint32((directory + 1) * 512 + 2 * 128 + 120, 0x7fffffff, true);
+    if (variant === "directory-link-cycle") v.setUint32((directory + 1) * 512 + 128 + 72, 1, true);
+    if (variant === "directory-cycle")
+      v.setUint32((fat + 1) * 512 + directory * 4, directory, true);
+    if (variant === "invalid-fat-count") v.setUint32(44, 0x7fffffff, true);
+    if (variant === "truncated-sector") bytes = bytes.slice(0, -1);
+    let reads = 0;
+    window.XLSX = {
+      ...XLSX,
+      read: () => {
+        reads++;
+        throw Error("must not parse");
+      },
+    };
+    const file = byteFile("synthetic.xls", bytes);
+    expect(await readStructuredFile(file)).toMatchObject({
+      status: "failed",
+      code: "extraction-failed",
+    });
+    expect(await readStructuredSheet(file, "Datos", 0)).toMatchObject({
+      status: "failed",
+      code: "extraction-failed",
+    });
+    expect(reads).toBe(0);
+  });
+});
