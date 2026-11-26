@@ -106,6 +106,22 @@ export function detectIdentificadores(text) {
         }
     }
 
+    // Explicit identity codes only. A clinical code without an identity label
+    // is not evidence of a person or institution. Do not infer associations.
+    const identityCodeRegex = /\b(?:(?:c(?:ó|o\u0301?)digo|identificador|ID)[ \t]+(?:(?:de|del)[ \t]+(?:la[ \t]+)?)?(?:paciente|profesional|centro)|(?:centro|profesional)[ \t]+fictici[oa]|paciente[ \t]+identificad[oa][ \t]+como|n(?:ú|u\u0301?)mero[ \t]+de[ \t]+colegiad[oa])(?:[ \t]*[:\-][ \t]*|[ \t]+)(?=[A-Z0-9_/-]{4,64}(?![A-Z0-9_/-]))(?=[A-Z0-9_/-]*\d)([A-Z0-9]+(?:[_/-][A-Z0-9]+)*)(?![\p{L}\p{N}_/-])/giu;
+    while ((match = identityCodeRegex.exec(text)) !== null) {
+        const code = match[1];
+        const start = match.index + match[0].lastIndexOf(code);
+        addEntity({
+            type: 'IDENTIFICADOR',
+            subtype: 'codigo_identidad',
+            text: code,
+            original: code,
+            position: { start, end: start + code.length },
+            confidence: 0.98
+        });
+    }
+
     // Passport: explicit documentary label and one bounded alphanumeric
     // code, never the subsequent clinical clause. No country inference.
     const passportRegex = /\b(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)([A-Z0-9]+(?:[-/][A-Z0-9]+)*)(?![\p{L}\p{N}/-])/giu;

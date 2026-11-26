@@ -138,10 +138,15 @@ function hasDirectSignal(s: string): boolean {
       names.every((word) => /^\p{Lu}[\p{L}\p{M}]+(?:[-'’]\p{Lu}[\p{L}\p{M}]+)*$/u.test(word))
     );
   });
+  // Independently inspect the output, including manually edited text.
+  // Only a bounded code in an explicit identity context is a direct signal.
+  const labelledIdentityCode =
+    /(?:^|[^\p{L}\p{N}])(?:(?:c[oó]digo|identificador|id)[ \t]+(?:(?:de|del)[ \t]+(?:la[ \t]+)?)?(?:centro|profesional|paciente)|(?:centro|profesional)[ \t]+fictici[oa]|paciente[ \t]+identificad[oa][ \t]+como|n[uú]mero[ \t]+de[ \t]+colegiad[oa])(?:[ \t]*[:\-][ \t]*|[ \t]+)(?=[a-z0-9_/-]{4,64}(?![a-z0-9_/-]))(?=[a-z0-9_/-]*\d)[a-z0-9]+(?:[_/-][a-z0-9]+)*(?![\p{L}\p{N}_/-])/iu;
   const labelledPassport =
     /(?:^|[^\p{L}\p{N}])(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)[A-Z0-9]+(?:[-/][A-Z0-9]+)*(?![\p{L}\p{N}/-])/iu;
   return (
     survivingName ||
+    labelledIdentityCode.test(s.normalize("NFC")) ||
     labelledPassport.test(s) ||
     separatedPhones.length > 0 ||
     tokens.some((t) =>

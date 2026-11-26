@@ -322,3 +322,41 @@ describe.each(policies)("RC-D RCC-DATE-01 semantic witnesses %s", (policyId) => 
     expect(risk.checksPassed).toBe(true);
   });
 });
+
+describe.each(policies)("RC-D RCC-ID-02 explicit identity codes %s", (policyId) => {
+  const clinical = "Diagnóstico: asma. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.";
+  it.each([
+    ["Centro ficticio ", "CENTRO_C1-T110"],
+    ["Profesional ficticio ", "MED_C1-T110"],
+    ["Paciente identificado como ", "CLIN_C1-T111"],
+    ["Código de centro: ", "CS-98765"],
+    ["Identificador del profesional: ", "MED_98765"],
+    ["ID de paciente: ", "PX/012345"],
+    ["Número de colegiado: ", "987654"],
+    ["CÓDIGO DEL PACIENTE: ".normalize("NFD"), "PAX-123456"],
+  ] as const)("protects %s %s without associating identities", (label, marker) => {
+    const originalText = label + marker + "; identidad no confirmada. " + clinical;
+    const { result, safe, risk } = reviewed(originalText, policyId);
+    expect(result.entities.some((e) => e.type === "IDENTIFICADOR" && e.text === marker)).toBe(true);
+    expect(safe.text).not.toContain(marker);
+    expect(safe.text).toContain("identidad no confirmada. " + clinical);
+    expect(risk.checksPassed).toBe(true);
+    const missed = createReviewSession({ originalText, detections: [] });
+    const independent = assessTextResidualRisk(missed, policyId, buildSafeOutput(missed));
+    expect(
+      independent.findings.some((f) => f.code === "direct-signal" && f.severity === "blocker")
+    ).toBe(true);
+  });
+  it.each([
+    "Texto clínico: &lt;em&gt;CLIN_C1-T114&lt;/em&gt;.",
+    "Código de diagnóstico: J45.9.",
+    "Código de procedimiento: PROC-1234.",
+    "Centro del tórax. Sin fiebre.",
+    "Paciente identificado como estable. No suspender 2,5 mg.",
+    "Profesional ficticio pendiente de revisión.",
+  ])("does not infer identity from a clinical/generic context: %s", (source) => {
+    const { result, safe } = reviewed(source, policyId);
+    expect(result.entities.some((e) => e.subtype === "codigo_identidad")).toBe(false);
+    expect(safe.text).toContain(source);
+  });
+});

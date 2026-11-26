@@ -85,6 +85,11 @@ export function detectUbicaciones(text, locationData, normalizeText) {
         const tail = text.slice(match.index + match[0].length);
         const name = /^(?:\p{Lu}[\p{L}\p{M}]+)(?:[ \t]+(?:(?:de[ \t]+la|del|de)[ \t]+)?\p{Lu}[\p{L}\p{M}]+){0,4}/u.exec(tail);
         if (!name || /^(?:No|Sin|Control|Paciente|Tratamiento|Dosis|Consulta)$/iu.test(name[0])) continue;
+        // Do not compete with the explicit identity-code recognizer by
+        // treating the letter prefix of a bounded fictional centre code
+        // as a full proper name (e.g. a token containing an underscore).
+        if (/\bficticio[ \t]+$/iu.test(match[0]) &&
+            /^(?=[A-Z0-9_/-]{4,64}(?![A-Z0-9_/-]))(?=[A-Z0-9_/-]*\d)[A-Z0-9]+(?:[_/-][A-Z0-9]+)*(?![\p{L}\p{N}_/-])/iu.test(tail)) continue;
         addEntity('hospital', match[0] + name[0], match.index, 0.95);
     }
 
