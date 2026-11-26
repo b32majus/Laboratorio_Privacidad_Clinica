@@ -20,6 +20,7 @@ const mime = {
   ".png": /^image\/png(?:;|$)/i,
   ".ico": /^image\/(?:x-icon|vnd.microsoft.icon)(?:;|$)/i,
   ".json": /^application\/json(?:;|$)/i,
+  ".txt": /^text\/plain(?:;|$)/i,
   ".md": /^(?:text\/(?:plain|markdown)|application\/octet-stream)(?:;|$)/i,
 };
 function hash(bytes) {
