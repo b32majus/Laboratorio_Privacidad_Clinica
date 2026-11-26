@@ -1,0 +1,2 @@
+DNI ficticio 00000000T; NIE ficticio X0000000T; pasaporte ficticio PAS-FICT-0001234; teléfono 600123456; dirección Calle Falsa 123, 28080 Madrid.
+Diagnóstico: asma bronquial. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.
