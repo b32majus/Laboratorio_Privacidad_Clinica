@@ -57,11 +57,11 @@ const HIGH_VOLUME_RAW_IDENTIFIERS = [
   "12345670A",
   "600-123-450",
   "paciente0@example.com",
-  "NHC 00442310",
+  "00442310",
   "12345675F",
   "600-123-455",
   "paciente5@example.com",
-  "NHC 00442315",
+  "00442315",
 ] as const;
 
 const REVIEW_FIXTURE_TEXT =
@@ -72,7 +72,7 @@ const REVIEW_FIXTURE_TEXT =
 const REVIEW_EMAIL = "paciente1@example.com";
 const REVIEW_DNI = "12345678A";
 const REVIEW_TELEFONO = "600-123-456";
-const REVIEW_NHC = "NHC 00442315";
+const REVIEW_NHC = "00442315";
 
 /** A long realistic clinical narrative plus ONE WinAnsi-unrepresentable char. */
 function buildLongRefusalText(): string {
@@ -514,7 +514,7 @@ test("Confidential Audit first action downloads zero, Confirm downloads exactly 
 // 6. Long text + one deterministic PDF-only refusal; TXT/DOCX still work
 // ---------------------------------------------------------------------------
 
-test("an unrepresentable PDF character fails the PDF action with zero download while TXT and DOCX still work", async ({
+test("an unrepresentable PDF character disables PDF before download while TXT and DOCX still work", async ({
   page,
 }) => {
   await page.goto("/");
@@ -532,11 +532,13 @@ test("an unrepresentable PDF character fails the PDF action with zero download w
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
 
   const pdfButton = page.getByRole("button", { name: "Descargar como PDF (.pdf)" });
+  await expect(pdfButton).toBeDisabled();
+  await expect(pdfButton).toHaveAttribute("aria-describedby", "single-pdf-representation-reason");
+  await expect(page.locator("#single-pdf-representation-reason")).toContainText("U+03B1");
   await expectNoDownload(page, async () => {
-    await pdfButton.click();
-    await expect(page.locator('[role="alert"]')).toContainText("No se pudo generar el PDF.");
+    // Attempting to activate the real disabled button must not emit a download.
+    await pdfButton.evaluate((button: HTMLButtonElement) => button.click());
   });
-  await expect(page.locator('[role="alert"]')).toContainText("U+03B1");
 
   // The Safe TXT and DOCX still produce real artifacts from the same payload.
   const [txtDownload] = await Promise.all([

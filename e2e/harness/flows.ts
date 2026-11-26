@@ -26,7 +26,7 @@ export const REVIEW_FIXTURE_TEXT =
 export const REVIEW_DNI = "12345678A";
 export const REVIEW_TELEFONO = "600-123-456";
 export const REVIEW_EMAIL = "paciente1@example.com";
-export const REVIEW_NHC = "NHC 00442315";
+export const REVIEW_NHC = "00442315";
 
 /** Existing REC-05 density fixture: six synthetic blocks, four identifiers each. */
 export function buildHighVolumeText(): string {

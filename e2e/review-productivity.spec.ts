@@ -150,7 +150,7 @@ for (const width of [375, 1280]) {
     await expect(currentOriginal).toHaveText("12345671B");
     await expect(decision).toHaveText("Pendiente");
     await previous.click();
-    await expect(currentOriginal).toHaveText("NHC 00442310");
+    await expect(currentOriginal).toHaveText("00442310");
     await next.click();
     await expect(currentOriginal).toHaveText("12345671B");
     await next.press("k");
@@ -168,7 +168,7 @@ for (const width of [375, 1280]) {
     // Every earlier detection is decided, so the only previous pending is the
     // first one — the explicit continuity witness.
     await previous.click();
-    await expect(currentOriginal).toHaveText("NHC 00442310");
+    await expect(currentOriginal).toHaveText("00442310");
     await previous.click();
     await expect(currentOriginal).toHaveText("12345670A");
     await noOverflow();
