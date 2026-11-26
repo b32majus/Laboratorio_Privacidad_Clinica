@@ -10,7 +10,7 @@
  * fails closed instead of guessing.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { classifyProcessingFailure } from "../../processing-outcome";
 import { PolicyError } from "../policy";
@@ -230,5 +230,59 @@ describe("engine Worker boundary (T22 #26 WU-E)", () => {
     }
     expect(failure).toBeInstanceOf(Error);
     expect((failure as Error).message).toMatch(/terminated/i);
+  });
+});
+
+describe("F-010 bounded worker lifecycle", () => {
+  it("rejects unanswered work at the deadline and terminates once", async () => {
+    vi.useFakeTimers();
+    const fake = new FakeWorker();
+    fake.postMessage = () => undefined;
+    const killed = vi.spyOn(fake, "terminate");
+    const bridge = createWorkerEngineFrom(fake as unknown as Worker);
+    try {
+      const first = bridge.engine.process(INPUT);
+      const failure = first.catch((error: unknown) => error);
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(killed).toHaveBeenCalledTimes(1);
+      expect(await failure).toMatchObject({ code: "processing-timeout" });
+      await expect(bridge.engine.process(INPUT)).rejects.toThrow();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      bridge.terminate();
+      vi.useRealTimers();
+    }
+    expect(killed).toHaveBeenCalledTimes(1);
+  });
+  it("clears watchdog on success and cancellation", async () => {
+    vi.useFakeTimers();
+    const fake = new FakeWorker();
+    const bridge = createWorkerEngineFrom(fake as unknown as Worker);
+    try {
+      await bridge.engine.process(INPUT);
+      expect(vi.getTimerCount()).toBe(0);
+      fake.postMessage = () => undefined;
+      const rejection = expect(bridge.engine.process(INPUT)).rejects.toThrow(/terminated/i);
+      bridge.terminate();
+      await rejection;
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      bridge.terminate();
+      vi.useRealTimers();
+    }
+  });
+  it("sanitizes synchronous transport failures and terminates the worker", async () => {
+    const fake = new FakeWorker();
+    fake.postMessage = () => {
+      throw new Error("synthetic-private-marker");
+    };
+    const killed = vi.spyOn(fake, "terminate");
+    const bridge = createWorkerEngineFrom(fake as unknown as Worker);
+    try {
+      await expect(bridge.engine.process(INPUT)).rejects.not.toThrow(/synthetic-private-marker/);
+      expect(killed).toHaveBeenCalledTimes(1);
+    } finally {
+      bridge.terminate();
+    }
   });
 });

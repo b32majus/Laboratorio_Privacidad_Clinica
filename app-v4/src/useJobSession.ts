@@ -139,9 +139,6 @@ import {
   bindStructuredOutputAvailability,
 } from "./privacy-gate/output-authorization.d026";
 
-/** Production engine loader: heavy processing runs in the engine Worker. */
-const DEFAULT_ENGINE_LOADER = createDefaultEngineLoader();
-
 /**
  * State bridge between the React shell and the pure domain models (SPEC §3).
  *
@@ -414,6 +411,7 @@ export async function runBatchReviewAsync(
   job: Job,
   options: BatchReviewRunOptions = {}
 ): Promise<BatchReviewRun> {
+  const ownedLoader = options.engineLoader ? null : createDefaultEngineLoader();
   let working = job;
   const sessions: Record<number, ReviewSession> = {};
   // REC-02 WU-B: the FIRST item starts from the policy-owned initial context
@@ -426,7 +424,7 @@ export async function runBatchReviewAsync(
     // Inside the try (T22 #26 review correction): a rejected engine load is a
     // classified processing failure recorded on the job, never an unhandled
     // rejection or a permanently `running` attempt.
-    const engine = await (options.engineLoader ?? DEFAULT_ENGINE_LOADER)();
+    const engine = await (options.engineLoader ?? ownedLoader!)();
     const totalItems = job.source.type === "files" ? job.source.files.length : 0;
     for (let index = 0; index < totalItems; index += 1) {
       if (batchItemStatus(working, index) !== "queued") continue;
@@ -464,6 +462,8 @@ export async function runBatchReviewAsync(
   } catch (error) {
     const failure = classifyProcessingFailure(error);
     return { ok: false, job: failProcessing(working, failure), failure };
+  } finally {
+    ownedLoader?.cancel();
   }
 }
 
@@ -497,6 +497,8 @@ type SingleAttemptGuard = {
 };
 
 export function useJobSession() {
+  const engineLoader = useMemo(createDefaultEngineLoader, []);
+  useEffect(() => () => engineLoader.cancel(), [engineLoader]);
   const [state, setState] = useState<SessionState>(EMPTY_STATE);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -646,20 +648,23 @@ export function useJobSession() {
    */
   const create = useCallback(
     (input: JobInput, policyId: PrivacyPolicyId = "standard") => {
+      const job = setPolicy(createJob(input), policyId);
+      engineLoader.cancel();
       replaceStructured(null);
       setStructuredOptions(null);
       setFreeText(null);
-      setState({ job: setPolicy(createJob(input), policyId), review: null, batch: null });
+      setState({ job, review: null, batch: null });
     },
-    [replaceStructured]
+    [engineLoader, replaceStructured]
   );
 
   const clear = useCallback(() => {
+    engineLoader.cancel();
     replaceStructured(null);
     setStructuredOptions(null);
     setFreeText(null);
     setState(EMPTY_STATE);
-  }, [replaceStructured]);
+  }, [engineLoader, replaceStructured]);
 
   const navigate = useCallback((step: FlowStep) => {
     setState((current) =>
@@ -1008,6 +1013,7 @@ export function useJobSession() {
       // T17 #21 SD-8: for a batch the domain returns non-error items to
       // `queued`, so every per-item session is dropped in the same write.
       const next = setPolicy(current.job, policyId);
+      engineLoader.cancel();
       let job: Job = next;
       const structuredState = structuredRef.current;
       if (
@@ -1041,7 +1047,7 @@ export function useJobSession() {
       }
       setState({ job, review: null, batch: null });
     },
-    [optionsForJob, replaceStructured]
+    [engineLoader, optionsForJob, replaceStructured]
   );
 
   /**
@@ -1124,7 +1130,7 @@ export function useJobSession() {
     if (job.kind === "document-batch") {
       const begun = beginProcessing(job);
       setState((state) => (state.job ? { ...state, job: begun } : state));
-      const run = await runBatchReviewAsync(begun);
+      const run = await runBatchReviewAsync(begun, { engineLoader });
       if (!jobStillCurrent()) return null;
       if (!run.ok) {
         setState((state) =>
@@ -1254,7 +1260,7 @@ export function useJobSession() {
     // violation in composition is never masked as a typed attempt failure.
     let review: ReviewSession;
     try {
-      review = await startReviewSessionAsync(job, DEFAULT_ENGINE_LOADER);
+      review = await startReviewSessionAsync(job, engineLoader);
     } catch (error) {
       // Async gap guard: a cleared, replaced or policy-changed session drops
       // the stale outcome instead of attaching it to the wrong job. The
@@ -1355,7 +1361,7 @@ export function useJobSession() {
       };
     });
     return null;
-  }, []);
+  }, [engineLoader]);
 
   const decide = useCallback(
     (id: string, decision: ExplicitDecisionStatus, extras?: DecisionExtras) => {
@@ -1744,7 +1750,7 @@ export function useJobSession() {
 
         let outcome: BatchItemProcessing;
         try {
-          const engine = await (options?.engineLoader ?? DEFAULT_ENGINE_LOADER)();
+          const engine = await (options?.engineLoader ?? engineLoader)();
           outcome = await processBatchItem(started, index, sharedContextAtStart, engine);
         } catch (error) {
           // A throwing engine load is a classified processing failure like
@@ -1810,7 +1816,7 @@ export function useJobSession() {
         if (retryInFlightRef.current === jobId) retryInFlightRef.current = null;
       }
     },
-    []
+    [engineLoader]
   );
 
   /**
@@ -1957,7 +1963,7 @@ export function useJobSession() {
       );
 
       try {
-        const engine = await (options.engineLoader ?? DEFAULT_ENGINE_LOADER)();
+        const engine = await (options.engineLoader ?? engineLoader)();
         const produced = await processStructuredFreeTextCells({
           jobId: job.id,
           jobName: job.name,
@@ -2005,7 +2011,7 @@ export function useJobSession() {
         if (freeTextAttemptRef.current === attempt) freeTextAttemptRef.current = null;
       }
     },
-    [installStructured, optionsForJob]
+    [engineLoader, installStructured, optionsForJob]
   );
 
   /**

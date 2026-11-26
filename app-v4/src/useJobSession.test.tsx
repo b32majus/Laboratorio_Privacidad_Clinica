@@ -910,8 +910,8 @@ describe("useJobSession zero-pending batch completion (T17 #21 CORR-A)", () => {
       },
     };
     const job = domainBatchJob([
-      { name: "doc-a.txt", read: { ok: true, extractedText: BATCH_DOC_A } },
-      { name: "doc-b.txt", read: { ok: true, extractedText: BATCH_DOC_B } },
+      { name: "doc-a.txt", read: { ok: true, extractedText: "Control estable." } },
+      { name: "doc-b.txt", read: { ok: true, extractedText: "Sin incidencias." } },
     ]);
 
     const run = await runBatchReviewAsync(beginProcessing(job), {
@@ -934,6 +934,24 @@ describe("useJobSession zero-pending batch completion (T17 #21 CORR-A)", () => {
     expect(run.job.outputs.safeOutputReady).toBe(true);
     expect(run.job.outputs.confidentialAuditReady).toBe(true);
     expect(run.activeIndex).toBe(0);
+  });
+
+  it("F-033: zero detections do not authorize a batch containing an explicit missed name", async () => {
+    const job = domainBatchJob([
+      { name: "doc-a.txt", read: { ok: true, extractedText: "Nombre: LUCÍA ZAFIRO" } },
+      { name: "doc-b.txt", read: { ok: true, extractedText: "Control estable." } },
+    ]);
+    const run = await runBatchReviewAsync(beginProcessing(job), {
+      engineLoader: async () => ({
+        process: async (input) => ({
+          result: zeroPendingResult(input.text),
+          context: input.context,
+        }),
+      }),
+    });
+    if (!run.ok) throw Error("fixture must complete processing");
+    expect(run.job.review.complete).toBe(true);
+    expect(run.job.outputs.safeOutputReady).toBe(false);
   });
 
   it("keeps a session with pending detections review-required in the same mixed run", async () => {
