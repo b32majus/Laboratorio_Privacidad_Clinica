@@ -81,7 +81,7 @@ const TEXT_CASES: readonly TextCase[] = [
     id: "C1-T511",
     file: "C1-T511.txt",
     protectedValues: ["PAS-FICT-0001234"],
-    absent: ["Avenida de los Olmos", "28080", "Madrid"],
+    absent: ["Avenida de los Olmos", "28080", "Madrid", "º B"],
     removedLabels: ["Pasaporte ficticio"],
     kept: ["Mismo domicilio."],
   },

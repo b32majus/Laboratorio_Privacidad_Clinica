@@ -251,15 +251,26 @@ export function detectIdentificadores(text) {
         });
     }
 
+    // OBS-RCC-02: extend only explicit comma-delimited dwelling ordinals,
+    // never arbitrary sentence boundaries. Postal code/locality are handled
+    // by their existing recognizers.
+    const extendDwellingOrdinal = (start, value) => {
+        if (!/,[ \t]*(?:(?:piso|planta)[ \t]+)?\d{1,3}$/iu.test(value)) return value;
+        const tail = text.slice(start + value.length, start + value.length + 100);
+        const suffix = /^\.[ºª°](?:[ \t]+(?:[A-Z](?![\p{L}\p{N}])|planta\b))?(?:[ \t]*,[ \t]*(?:puerta|portal|escalera|bloque)[ \t]+(?:\d{1,3}[A-Z]?|[A-Z])(?=$|[^\p{L}\p{N}])){0,3}(?=[ \t]*(?:[.,;\r\n]|$))/iu.exec(tail);
+        return suffix ? value + suffix[0] : value;
+    };
+
     // Direcciones
     const direccionRegex = /\b(?:Calle|C\/|Avda\.?|Avenida|Plaza|Pza\.?|Paseo|Camino)\s+[^\n\r\.]{3,120}/gi;
     while ((match = direccionRegex.exec(text)) !== null) {
+        const dir = extendDwellingOrdinal(match.index, match[0]);
         addEntity({
             type: 'UBICACION',
             subtype: 'direccion',
-            text: match[0],
-            original: match[0],
-            position: { start: match.index, end: match.index + match[0].length },
+            text: dir,
+            original: dir,
+            position: { start: match.index, end: match.index + dir.length },
             confidence: 0.97
         });
     }
@@ -267,9 +278,10 @@ export function detectIdentificadores(text) {
     // Direcciones con etiqueta
     const dirLabelRegex = /(?:Direcci[oó]n|Domicilio)\s*:\s*([^\n\r\.]{5,140})/gmi;
     while ((match = dirLabelRegex.exec(text)) !== null) {
-        const dir = match[1].trim();
-        if (dir.length > 5) {
-            const startPos = match.index + match[0].indexOf(dir);
+        const rawDir = match[1].trim();
+        if (rawDir.length > 5) {
+            const startPos = match.index + match[0].indexOf(rawDir);
+            const dir = extendDwellingOrdinal(startPos, rawDir);
             addEntity({
                 type: 'UBICACION',
                 subtype: 'direccion',

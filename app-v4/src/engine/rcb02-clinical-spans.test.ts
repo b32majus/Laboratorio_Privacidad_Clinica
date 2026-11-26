@@ -213,3 +213,33 @@ describe.each(policies)("RC-C F-030 %s", (policyId) => {
     expect(risk.checksPassed).toBe(true);
   });
 });
+
+describe.each(policies)("RC-C OBS-RCC-02 %s", (policyId) => {
+  it.each([
+    "Avenida de los Olmos 45, 3.º B",
+    "Calle Zafiro 45, 2.ª planta",
+    "Calle Zafiro 45, portal 2, 4.° A",
+    "Calle Zafiro 45, piso 3.º, puerta B",
+  ])("covers the dwelling component without capturing the following sentence: %s", (address) => {
+    const clinical = "Grado 3.º de gravedad. Budesonida 200 mcg cada 12 horas. No suspender.";
+    const text = "Domicilio: " + address + ". " + clinical;
+    const { result, safe, risk } = reviewed(text, policyId);
+    expect(
+      result.entities.some(
+        (e) => e.subtype === "direccion" && text.slice(e.position.start, e.position.end) === address
+      )
+    ).toBe(true);
+    expect(safe.text).toContain(clinical);
+    expect(safe.text).not.toContain(address);
+    expect(safe.text).not.toMatch(/(?:[ºª°] B|[ºª°] planta|[ºª°] A|puerta B)/);
+    expect(risk.checksPassed).toBe(true);
+  });
+  it("does not join a clinical ordinal to a prior address sentence", () => {
+    const clinical = "3.º grado de bloqueo. Dosis 2,5 mg. No suspender.";
+    const { result, safe } = reviewed("Domicilio: Calle Zafiro 45. " + clinical, policyId);
+    expect(result.entities.some((e) => e.subtype === "direccion" && e.text.includes("grado"))).toBe(
+      false
+    );
+    expect(safe.text).toContain(clinical);
+  });
+});
