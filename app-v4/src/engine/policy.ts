@@ -28,8 +28,10 @@
  *   (`ProcessingContext.options.dateShift` is owned by the context seam), so
  *   it never silently passes the original date through.
  *
- * `EDAD` remains banded under all four policies (R-E-C-02 acceptance: no
- * policy keeps an exact age). The mapping is data-owned and deeply frozen
+ * `EDAD` defaults to age bands under all four policies. D-026 permits an
+ * eligible exact age with specific review confirmation in Standard and External AI;
+ * the exception authority lives in purpose-policy.d026, not this operator table.
+ * The mapping is data-owned and deeply frozen
  * here; no policy is a fallback for another.
  *
  * Deliberately out of scope: review/requiresReview semantics (ARCH-011

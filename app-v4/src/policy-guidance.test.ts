@@ -183,3 +183,19 @@ describe("policy guidance text/document facts (REC-02)", () => {
     }
   });
 });
+
+describe("F-008 exact clinical exceptions are described for the correct purpose", () => {
+  for (const kind of ["text", "document", "document-batch", "structured"] as const) {
+    it(kind + " distinguishes default age bands from confirmed exceptions", () => {
+      expect(entryFor(kind, "standard").guidance).toMatch(/edad exacta.*confirmaci[oó]n/i);
+      expect(entryFor(kind, "standard").guidance).toMatch(/fecha asistencial exacta/i);
+      expect(entryFor(kind, "external-ai").guidance).toMatch(/edad exacta.*confirmaci[oó]n/i);
+      expect(entryFor(kind, "external-ai").guidance).not.toMatch(
+        /fecha asistencial exacta.*confirmaci[oó]n/i
+      );
+      for (const policy of ["strict", "longitudinal-research"] as const) {
+        expect(entryFor(kind, policy).guidance).toMatch(/no se permite conservar la edad exacta/i);
+      }
+    });
+  }
+});
