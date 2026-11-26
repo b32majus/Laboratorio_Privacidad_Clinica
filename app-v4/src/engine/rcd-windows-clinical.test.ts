@@ -65,6 +65,11 @@ describe.each(policies)("Windows T524 %s", (policy) => {
   it.each([
     "Paciente J. R. M., estable.",
     "Paciente: J.R.M.",
+    "Paciente:J.R.M. Estable.",
+    "(Paciente J. R. M.) Sin fiebre.",
+    "Conforme Dra. M. R.)",
+    "Nombre: J.R.M./Control estable.",
+    "Paciente: T. A. normal.",
     "Nombre: Á. B.",
     "Dra. M. R.\nControl estable.",
     "Dr. X.Y.",
@@ -83,9 +88,19 @@ describe.each(policies)("Windows T524 %s", (policy) => {
     "Diagnóstico: E.P.O.C. Control estable.",
     "Hb 12,4 g/dL. T. A. normal.",
     "Paciente con EPOC. No suspender.",
+    "Paciente T. A. normal.",
+    "Paciente T.A. 120/80 mmHg.",
   ])("does not treat clinical abbreviations as identities: %s", (text) => {
     const s = review(text, policy);
     expect(s.detections.some((d) => d.subtype === "iniciales_identificativas")).toBe(false);
+    if (text.startsWith("Paciente T.")) {
+      const decided = getPendingDetections(s).reduce(
+        (current, d) => applyDecision(current, d.id, "accepted"),
+        s
+      );
+      expect(buildSafeOutput(decided).text).toBe(text);
+      expect(assessTextResidualRisk(decided, policy).checksPassed).toBe(true);
+    }
     const empty = createReviewSession({ originalText: text, detections: [] });
     expect(
       assessTextResidualRisk(empty, policy, buildSafeOutput(empty)).findings.some(
@@ -127,6 +142,8 @@ describe("Bounded narrative exact age", () => {
     "Paciente, 47 años de tratamiento.",
     "Paciente, 47 años de tabaquismo.",
     "Varón, 47 años fumando.",
+    "Paciente, 3 años, duración del seguimiento.",
+    "Paciente J. R. M., varón, 3 años\nde abstinencia alcohólica.",
     "Antecedentes: 47 años.",
     "Paciente, 999 años.",
   ])("does not authorize ambiguous duration or invalid age %s", (text) => {

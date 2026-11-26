@@ -145,9 +145,26 @@ function hasDirectSignal(s: string): boolean {
   // Independent check on the actual output: dotted uppercase initials after
   // an explicit personal label are not generic clinical abbreviations.
   const labelledInitials =
-    /(?:^|[^\p{L}\p{N}])(?:paciente[ \t]*:?[ \t]+|nombre(?:[ \t]+y[ \t]+apellidos)?[ \t]*:[ \t]*|(?:dr\.|dra\.)[ \t]+|profesional[ \t]*:[ \t]*)((?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)(?![ \t]*\p{L}\p{M}*\.)(?=$|[ \t\r\n,;:])/giu;
-  const survivingInitials = Array.from(s.normalize("NFC").matchAll(labelledInitials)).some((m) =>
-    /^(?:\p{Lu}\p{M}*\.[ \t]*){1,3}\p{Lu}\p{M}*\.$/u.test(m[1])
+    /(?:^|[^\p{L}\p{N}])(?:paciente(?:[ \t]*:[ \t]*|[ \t]+)|nombre(?:[ \t]+y[ \t]+apellidos)?[ \t]*:[ \t]*|(?:dr\.|dra\.)[ \t]+|profesional[ \t]*:[ \t]*)((?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)(?![ \t]*\p{L}\p{M}*\.)(?=$|[ \t\r\n,;:)\]/])/giu;
+  const normalizedInitialsText = s.normalize("NFC");
+  const survivingInitials = Array.from(normalizedInitialsText.matchAll(labelledInitials)).some(
+    (m) => {
+      if (!/^(?:\p{Lu}\p{M}*\.[ \t]*){1,3}\p{Lu}\p{M}*\.$/u.test(m[1])) return false;
+      const prefix = m[0].slice(0, m[0].lastIndexOf(m[1]));
+      const suffix = normalizedInitialsText.slice(
+        m.index + m[0].length,
+        m.index + m[0].length + 64
+      );
+      // Require a positive BP cue after bare patient prose. Explicit identity
+      // fields and titles remain blockers even for the same two letters.
+      return !(
+        /(?:^|[^\p{L}\p{N}])paciente[ \t]+$/iu.test(prefix) &&
+        /^T\.[ \t]*A\.$/u.test(m[1]) &&
+        /^[ \t]+(?:normal(?:es)?|\d{2,3}[ \t]*\/[ \t]*\d{2,3}(?:[ \t]+mmHg)?)(?=$|[ \t\r\n,.;:)\]])/iu.test(
+          suffix
+        )
+      );
+    }
   );
   const labelledPassport =
     /(?:^|[^\p{L}\p{N}])(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)[A-Z0-9]+(?:[-/][A-Z0-9]+)*(?![\p{L}\p{N}/-])/iu;

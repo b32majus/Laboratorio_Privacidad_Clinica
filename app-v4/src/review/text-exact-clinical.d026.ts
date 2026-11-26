@@ -35,7 +35,9 @@ function recognized(d: ReviewDetection, s: ReviewSession): ExactClinicalTreatmen
           (/(?:^|[^\p{L}\p{N}])(?:paciente(?:[ \t]*:?[ \t]+(?:\p{L}\p{M}*\.[ \t]*){1,3}\p{L}\p{M}*\.)?[ \t]*,[ \t]*(?:(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)?|(?:varón|mujer|hombre|niña|niño)[ \t]*,[ \t]*)$/iu.test(
             prefix
           ) &&
-            /^[ \t]*(?:de[ \t]+edad[ \t]*)?(?:$|[,.;:\r\n])/iu.test(suffix))) &&
+            /^[ \t]*(?:de[ \t]+edad(?=[ \t]*(?:$|[,.;:\r\n]))|\.(?![\p{L}\p{N}])|$)/iu.test(
+              suffix
+            ))) &&
         !/^\s+de\s+(?:evolución|duración|tratamiento|seguimiento|enfermedad|diagnóstico|experiencia)/iu.test(
           suffix
         )
