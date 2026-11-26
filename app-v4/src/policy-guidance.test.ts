@@ -5,6 +5,7 @@ import {
   POLICY_AVAILABILITY_LABELS,
   POLICY_IDS,
   buildPolicyGuidance,
+  entryPolicySummary,
   isPolicyAvailableForJobKind,
   isPolicySelectableForJobKind,
   requiresPatientIdColumn,
@@ -197,5 +198,19 @@ describe("F-008 exact clinical exceptions are described for the correct purpose"
         expect(entryFor(kind, policy).guidance).toMatch(/no se permite conservar la edad exacta/i);
       }
     });
+  }
+});
+
+it("keeps the compact entry summary consistent with the full precision policy", () => {
+  expect(entryPolicySummary("standard")).toMatch(/elegibles.*confirmación específica/);
+  expect(entryPolicySummary("external-ai")).toMatch(
+    /Edad exacta elegible.*Fechas exactas no autorizadas/
+  );
+  for (const policy of ["strict", "longitudinal-research"] as const) {
+    expect(entryPolicySummary(policy)).toContain("exactas no autorizadas");
+  }
+  // Full details remain present in the existing choice dialog's guidance.
+  for (const entry of buildPolicyGuidance("text")) {
+    expect(entry.guidance.length).toBeGreaterThan(entryPolicySummary(entry.policyId).length);
   }
 });

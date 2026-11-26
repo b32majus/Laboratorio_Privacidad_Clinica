@@ -160,6 +160,16 @@ function guidanceFor(policyId: PrivacyPolicyId, jobKind: JobKind | null): string
   return base + age + date;
 }
 
+/** Compact entry card; the policy dialog retains the complete guidance. */
+export function entryPolicySummary(policyId: PrivacyPolicyId): string {
+  const age = purposeTreatmentAllowed(policyId, "exact-age");
+  const date = purposeTreatmentAllowed(policyId, "exact-care-date");
+  if (age && date)
+    return "Edad y fecha asistencial exactas elegibles: solo con confirmación específica.";
+  if (age) return "Edad exacta elegible: confirmar. Fechas exactas no autorizadas.";
+  return "Edad y fechas asistenciales exactas no autorizadas.";
+}
+
 /**
  * Builds the guidance entries for the current job kind (or for no job yet).
  * Availability, guidance copy and the patient-ID requirement all derive from

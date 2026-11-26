@@ -51,6 +51,7 @@ import { deriveStructuredSummary } from "./structured/transformed-dataset";
 import { readStructuredFile, readStructuredSheet } from "./structured/intake";
 import {
   buildPolicyGuidance,
+  entryPolicySummary,
   isPolicySelectableForJobKind,
   NO_JOB_AVAILABILITY_NOTE,
   POLICY_AVAILABILITY_LABELS,
@@ -2046,8 +2047,6 @@ function InputStep(props: {
    * is claimed here.
    */
   const policyEntries = buildPolicyGuidance("text");
-  const selectedPolicyEntry =
-    policyEntries.find((entry) => entry.policyId === props.draftPolicy) ?? policyEntries[0];
 
   const openPolicyDialog = () => {
     setPolicyDraft(props.draftPolicy);
@@ -2269,7 +2268,7 @@ function InputStep(props: {
                     Política para este trabajo
                   </p>
                   <strong className="sx-v3-policy-name">{POLICY_LABELS[props.draftPolicy]}</strong>
-                  <p className="sx-v3-policy-desc">{selectedPolicyEntry.guidance}</p>
+                  <p className="sx-v3-policy-desc">{entryPolicySummary(props.draftPolicy)}</p>
                 </div>
                 <button
                   ref={policyTriggerRef}
