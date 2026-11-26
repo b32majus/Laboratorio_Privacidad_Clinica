@@ -135,3 +135,57 @@ describe("D026 E2a positive clinical preservation evidence (advisory only)", () 
     expect(r.columns.filter((x) => x.eligible).map((x) => x.columnIndex)).toEqual([0, 1, 2]);
   });
 });
+
+describe("F-005 repeated clinical measurements", () => {
+  it("recognizes repeated known measures in a wide synthetic table", () => {
+    const schemas = [
+      ["PCR mg/L", 3.2],
+      ["DLQI", 12],
+      ["Peso_kg", 70],
+      ["Talla_cm", 170],
+      ["IMC", 24],
+      ["DAS28", 3.2],
+      ["IHS4", 4],
+      ["Glucosa mg/dL", 99],
+      ["Hemoglobina g/dL", 12.5],
+    ] as const;
+    const headers = [
+      "NHC",
+      ...schemas.flatMap(([name]) => Array.from({ length: 55 }, (_, i) => name + "_T" + (i + 1))),
+      "VARIABLE_T1_001",
+    ];
+    const values = [
+      "SYNTH",
+      ...schemas.flatMap(([, value]) => Array.from({ length: 55 }, () => value)),
+      1,
+    ];
+    const config = createStructuredConfiguration({ headers, rows: [values, values.slice()] });
+    const r = deriveClinicalPreservationCandidates(config);
+    expect(r.coverage).toEqual({ scannedCells: 994, totalCells: 994, complete: true });
+    expect(r.columns.filter((c) => c.eligible)).toHaveLength(495);
+    expect(r.columns[0].eligible).toBe(false);
+    expect(r.columns[496].eligible).toBe(false);
+    expect(config.exportReady).toBe(false);
+  });
+  it("keeps ambiguous names and incompatible values unresolved", () => {
+    const headers = [
+      "DLQI_T1",
+      "DLQI visita 2",
+      "DLQI_T3_DNI",
+      "DLQI_T004",
+      "DLQI_123",
+      "Campo_T1",
+      "Peso_kg_T1",
+      "IMC_T2",
+      "DAS28_T3",
+    ];
+    const result = derive({
+      headers,
+      rows: [
+        [5, 7, 1, 5, 5, 5, 70, 23, 3.1],
+        [6, 8, 2, 6, 6, 6, "SYNTH_NON_NUMERIC", 24, 99],
+      ],
+    });
+    expect(result.columns.filter((c) => c.eligible).map((c) => c.columnIndex)).toEqual([0, 1, 7]);
+  });
+});

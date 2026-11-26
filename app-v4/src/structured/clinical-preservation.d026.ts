@@ -113,7 +113,13 @@ export function deriveClinicalPreservationCandidates(
   const columns = config.columns.map((column) => {
     const columnIndex = column.columnIndex;
     const schema = /^[\p{L}\p{N}][\p{L}\p{N} _/()\-]*$/u.test(column.header)
-      ? SCHEMAS.find((s) => s.aliases.includes(key(column.header)))
+      ? SCHEMAS.find((s) => {
+          const normalized = key(column.header);
+          // A recognized measure may be repeated at explicitly numbered visits.
+          // Never infer meaning from a generic prefix or an arbitrary number.
+          const measure = normalized.replace(/ (?:t|visita )[1-9][0-9]?$/, "");
+          return s.aliases.includes(measure);
+        })
       : undefined;
     let nonEmptyCount = 0;
     const record = (reason: ClinicalPreservationReason): ClinicalPreservationCandidate =>

@@ -486,11 +486,13 @@ export function StructuredClinicalExceptions({
               />
               <span>
                 He revisado las detecciones y he señalado los campos adicionales que conozco.
+                (Comprobación orientativa opcional.)
               </span>
             </label>
             <p className="sx-d026-hint">
-              Confirmar no demuestra que el archivo sea anónimo ni permite saltar la comprobación de
-              privacidad.
+              Esta casilla es un recordatorio de revisión, no una autorización de salida. Las
+              decisiones obligatorias y la confirmación específica de conservación clínica siguen
+              siendo necesarias.
             </p>
           </section>
           {clinicalPreservation && (
