@@ -9,9 +9,9 @@
 6. Pulsar `Borrar sesion` al terminar.
 
 ## 2. Política de privacidad operativa
-- Los datos sensibles se guardan en sesión efímera del navegador (`sessionStorage`) mientras dura el trabajo.
+- Los datos del trabajo y las decisiones de revisión se mantienen en memoria volátil del navegador, no en `sessionStorage` ni en almacenamiento persistente de la aplicación. Recargar, cerrar la pestaña o borrar el trabajo supone perder la revisión.
 - No se deben mantener pestañas con datos clínicos abiertas tras finalizar.
-- El botón global `Borrar sesion` elimina artefactos sensibles de la sesión.
+- La acción de borrar el trabajo descarta su estado en memoria. No borra los archivos originales, las descargas ya realizadas ni el portapapeles del sistema.
 - Mantener revisión humana antes de cualquier intercambio con IA externa.
 - El `Modo estricto` reduce riesgo residual pero no sustituye revisión del DPO/comité.
 
@@ -44,4 +44,4 @@
 ## 6. Incidencias y recuperación
 - Si una vista queda sin datos de sesión, volver al flujo desde la entrada canónica V4 (`app-v4/index.html`).
 - Si falla lectura de archivo, validar extensión y tamaño.
-- Si una exportación falla, refrescar y reprocesar el documento.
+- Si una exportación falla, consulta el aviso y prueba un formato compatible antes de recargar. Recargar destruye el trabajo en memoria y obliga a repetir la revisión.

@@ -98,7 +98,7 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
   margin: 6px 0 0;
-  color: #a9837e;
+  color: #875e59;
 }
 
 .sx-sitebar-actions {
@@ -2606,7 +2606,7 @@
   padding: 14px 5px;
   font-size: 11px;
   line-height: 1.6;
-  color: #928b86;
+  color: #706862;
 }
 
 .sophilux-shell[data-step="input"] .sx-v3-entry-main {
@@ -2701,7 +2701,7 @@
   max-width: none;
   text-align: center;
   font-size: 11px;
-  color: #8d8078;
+  color: #70645c;
 }
 
 @media (max-width: 1023px) {

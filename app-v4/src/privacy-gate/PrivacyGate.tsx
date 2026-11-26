@@ -237,6 +237,8 @@ const RISK_LABELS: Readonly<Record<RiskCode, string>> = {
   "direct-signal": "Señal de posible identificador directo",
   "exact-age-date-unconfirmed": "Edad o fecha exacta sin confirmación específica",
   "exact-age-date-incompatible": "Edad o fecha exacta incompatible con la finalidad",
+  "exact-precision-in-other-edit":
+    "Una sustitución contiene una posible edad, duración o fecha exacta sin tratamiento específico",
   "formula-like-cell": "Contenido con apariencia de fórmula",
   "clinical-values-retained": "Variables clínicas conservadas",
   "quasi-values-retained": "Cuasiidentificadores conservados",
@@ -422,18 +424,16 @@ function BatchItems({ view }: { view: PrivacyGateView }): ReactElement | null {
       className="mt-4 rounded-xl border border-primary/40 bg-white p-4"
     >
       <h3 className="font-display text-base font-bold text-neutral-800">Documentos del lote</h3>
-      <dl
-        role="group"
-        aria-label="Recuentos de documentos del lote"
-        className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1 text-sm text-neutral-800"
-      >
-        <dt className="font-semibold">Pendientes:</dt>
-        <dd> {batch.pendingCount}</dd>
-        <dt className="font-semibold">Completados:</dt>
-        <dd> {batch.completedCount}</dd>
-        <dt className="font-semibold">Con error:</dt>
-        <dd> {batch.failedCount}</dd>
-      </dl>
+      <div role="group" aria-label="Recuentos de documentos del lote">
+        <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1 text-sm text-neutral-800">
+          <dt className="font-semibold">Pendientes:</dt>
+          <dd> {batch.pendingCount}</dd>
+          <dt className="font-semibold">Completados:</dt>
+          <dd> {batch.completedCount}</dd>
+          <dt className="font-semibold">Con error:</dt>
+          <dd> {batch.failedCount}</dd>
+        </dl>
+      </div>
       <ul
         aria-label="Estado de los documentos del lote"
         className="mt-3 space-y-1 text-sm text-neutral-800"
@@ -466,18 +466,16 @@ function StructuredSummary({ facts }: { facts: PrivacyGateStructuredFacts }): Re
       className="mt-4 rounded-xl border border-primary/40 bg-white p-4"
     >
       <h3 className="font-display text-base font-bold text-neutral-800">Salida estructurada</h3>
-      <dl
-        role="status"
-        aria-label="Datos de la salida estructurada"
-        className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-800"
-      >
-        <dt className="font-semibold">Columnas:</dt>
-        <dd> {facts.columns.length}</dd>
-        <dt className="font-semibold">Columnas que requieren revisión:</dt>
-        <dd> {facts.columnsRequiringReview}</dd>
-        <dt className="font-semibold">Columnas no compatibles:</dt>
-        <dd> {facts.blockingCount}</dd>
-      </dl>
+      <div role="status" aria-label="Datos de la salida estructurada">
+        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-800">
+          <dt className="font-semibold">Columnas:</dt>
+          <dd> {facts.columns.length}</dd>
+          <dt className="font-semibold">Columnas que requieren revisión:</dt>
+          <dd> {facts.columnsRequiringReview}</dd>
+          <dt className="font-semibold">Columnas no compatibles:</dt>
+          <dd> {facts.blockingCount}</dd>
+        </dl>
+      </div>
       {facts.reasons.length > 0 && (
         <ul
           role="alert"
@@ -523,18 +521,16 @@ function AvailabilityFacts({ view }: { view: PrivacyGateView }): ReactElement {
       <h3 className="font-display text-base font-bold text-neutral-800">
         Disponibilidad de la salida
       </h3>
-      <dl
-        role="status"
-        aria-label="Datos de la disponibilidad de la salida"
-        className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-800"
-      >
-        <dt className="font-semibold">Política de privacidad usada:</dt>
-        <dd> {POLICY_LABELS[view.policyId]}</dd>
-        <dt className="font-semibold">Salida segura:</dt>
-        <dd> {view.safeOutputReady ? "Preparada" : "No preparada"}</dd>
-        <dt className="font-semibold">Auditoría confidencial:</dt>
-        <dd> {view.confidentialAuditReady ? "Disponible" : "No disponible"}</dd>
-      </dl>
+      <div role="status" aria-label="Datos de la disponibilidad de la salida">
+        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-800">
+          <dt className="font-semibold">Política de privacidad usada:</dt>
+          <dd> {POLICY_LABELS[view.policyId]}</dd>
+          <dt className="font-semibold">Salida segura:</dt>
+          <dd> {view.safeOutputReady ? "Preparada" : "No preparada"}</dd>
+          <dt className="font-semibold">Auditoría confidencial:</dt>
+          <dd> {view.confidentialAuditReady ? "Disponible" : "No disponible"}</dd>
+        </dl>
+      </div>
 
       {view.batch !== null && (
         <div className="mt-3 space-y-1 text-sm text-neutral-800">
@@ -554,33 +550,31 @@ function ReviewSummary({ view }: { view: PrivacyGateView }): ReactElement {
       className="mt-4 rounded-xl border border-primary/40 bg-white p-4"
     >
       <h3 className="font-display text-base font-bold text-neutral-800">Resumen de la revisión</h3>
-      <dl
-        role="group"
-        aria-label="Datos del resumen de la revisión"
-        className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-800"
-      >
-        <dt className="font-semibold">Hallazgos tratados:</dt>
-        <dd>
-          {view.reviewedAccepted} aceptados, {view.reviewedModified} modificados
-        </dd>
-        <dt className="font-semibold">Sustituciones aceptadas:</dt>
-        <dd> {view.reviewedAccepted}</dd>
-        <dt className="font-semibold">Sustituciones modificadas:</dt>
-        <dd> {view.reviewedModified}</dd>
-        <dt className="font-semibold">Hallazgos manuales:</dt>
-        <dd> {view.manualDetections}</dd>
-        <dt className="font-semibold">Originales conservados (restaurados):</dt>
-        <dd> {view.restoredCount}</dd>
-        {view.lowConfidenceCount > 0 && (
-          <>
-            <dt className="font-semibold">Candidatos de baja confianza:</dt>
-            <dd>
-              {" "}
-              {view.lowConfidenceCount} en total, {view.lowConfidencePendingCount} pendientes
-            </dd>
-          </>
-        )}
-      </dl>
+      <div role="group" aria-label="Datos del resumen de la revisión">
+        <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-sm text-neutral-800">
+          <dt className="font-semibold">Hallazgos tratados:</dt>
+          <dd>
+            {view.reviewedAccepted} aceptados, {view.reviewedModified} modificados
+          </dd>
+          <dt className="font-semibold">Sustituciones aceptadas:</dt>
+          <dd> {view.reviewedAccepted}</dd>
+          <dt className="font-semibold">Sustituciones modificadas:</dt>
+          <dd> {view.reviewedModified}</dd>
+          <dt className="font-semibold">Hallazgos manuales:</dt>
+          <dd> {view.manualDetections}</dd>
+          <dt className="font-semibold">Originales conservados (restaurados):</dt>
+          <dd> {view.restoredCount}</dd>
+          {view.lowConfidenceCount > 0 && (
+            <>
+              <dt className="font-semibold">Candidatos de baja confianza:</dt>
+              <dd>
+                {" "}
+                {view.lowConfidenceCount} en total, {view.lowConfidencePendingCount} pendientes
+              </dd>
+            </>
+          )}
+        </dl>
+      </div>
     </section>
   );
 }

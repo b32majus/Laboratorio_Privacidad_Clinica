@@ -56,7 +56,10 @@ import {
   POLICY_AVAILABILITY_LABELS,
   POLICY_IDS,
 } from "./policy-guidance";
-import { ENCODING_REFUSAL_ES, localizeDomainErrorMessage } from "./presentation/domain-message-labels";
+import {
+  ENCODING_REFUSAL_ES,
+  localizeDomainErrorMessage,
+} from "./presentation/domain-message-labels";
 import { useJobSession } from "./useJobSession";
 
 const STEP_LABELS: Record<FlowStep, string> = {
@@ -1483,7 +1486,7 @@ function PolicyGuidance({ job }: { job: Job | null }) {
           aria-expanded={detailsExpanded}
           aria-controls="privacy-policy-guidance-details"
           onClick={() => setDetailsExpanded((expanded) => !expanded)}
-          className={`mt-3 rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
+          className={`mt-3 rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-[#80554d] hover:bg-surface-dark hover:text-white ${focusRing}`}
         >
           Guía detallada de políticas
         </button>
@@ -2212,7 +2215,7 @@ function InputStep(props: {
                     <button
                       type="button"
                       onClick={() => handleExample(example.text)}
-                      aria-label={example.label}
+                      aria-label={`${example.label} ${example.description}`}
                       className={`sx-v3-entry-example ${focusRing}`}
                     >
                       <span className="sx-v3-entry-example-label">{example.label}</span>

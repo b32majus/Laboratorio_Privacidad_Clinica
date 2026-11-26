@@ -148,3 +148,23 @@ describe("D026 E3a residual evidence on canonical Safe output", () => {
     expect(codes(r)).toContain("coverage-incomplete");
   });
 });
+
+it.each(["standard", "external-ai", "strict", "longitudinal-research"] as const)(
+  "F-016 identifies an unverified exact value introduced by an unrelated edit (%s)",
+  (policy) => {
+    const session = createReviewSession({
+      originalText: "Centro Aurora",
+      detections: [
+        { type: "UBICACION", subtype: "hospital", start: 0, end: 13, proposed: "Centro A" },
+      ],
+    });
+    const edited = applyDecision(session, session.detections[0].id, "modified", {
+      replacement: "01/03/2024",
+    });
+    const risk = assessTextResidualRisk(edited, policy);
+    expect(risk.checksPassed).toBe(false);
+    expect(codes(risk)).toContain("exact-precision-in-other-edit");
+    expect(codes(risk)).not.toContain("exact-age-date-unconfirmed");
+    expect(codes(risk)).not.toContain("exact-age-date-incompatible");
+  }
+);

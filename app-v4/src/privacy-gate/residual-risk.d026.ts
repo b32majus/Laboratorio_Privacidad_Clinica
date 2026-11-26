@@ -29,6 +29,7 @@ export type RiskCode =
   | "direct-signal"
   | "exact-age-date-unconfirmed"
   | "exact-age-date-incompatible"
+  | "exact-precision-in-other-edit"
   | "formula-like-cell"
   | "clinical-values-retained"
   | "quasi-values-retained"
@@ -252,10 +253,7 @@ export function assessTextResidualRisk(
       typeof effective === "string" &&
       editedExactPrecision(effective, d.type, policy);
     if (editedExact && d.type !== "EDAD" && d.type !== "FECHA")
-      add(
-        policy === "standard" ? "exact-age-date-unconfirmed" : "exact-age-date-incompatible",
-        "blocker"
-      );
+      add("exact-precision-in-other-edit", "blocker");
     if (direct(d.type)) {
       const original = normal(
         d.subtype === "nhc" ? (identityReferenceValue(d.original) ?? d.original) : d.original
