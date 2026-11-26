@@ -122,7 +122,7 @@ function hasDirectSignal(s: string): boolean {
   const labelledRecord =
     /(?:^|[^\p{L}\p{N}])(?:nhc|n\.?h\.?c\.?|n[º°]?\s*historia(?:\s+cl[ií]nica)?|historia\s+cl[ií]nica|h\.?c\.?)\s*[:.\-]?\s*[a-z]{0,4}\d(?:[\s.\-]?\d){2,}[a-z0-9/.\-]*/iu;
   const labelledCard =
-    /(?:^|[^\p{L}\p{N}])(?:cip|sip|tis|tsi|ts|tarjeta\s+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mico)?\s*[:.\-]?\s*[a-z]{0,4}[\s.\-]?\d(?:[\s.\-]?\d){5,15}[a-z0-9/.\-]*/iu;
+    /(?:^|[^\p{L}\p{N}])(?:cip|sip|tis|tsi|ts|tarjeta\s+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mic[oa])?\s*[:.\-]?\s*[a-z]{0,4}[\s.\-]?\d(?:[\s.\-]?\d){5,15}[a-z0-9/.\-]*/iu;
   // Independent high-signal check on the actual output, not the detector's
   // inventory. A labelled multiword capitalized identity must not survive.
   // Numeric canonical patient pseudonyms do not match the letter-only field.

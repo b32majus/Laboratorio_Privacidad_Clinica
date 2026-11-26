@@ -176,7 +176,7 @@ export function detectIdentificadores(text) {
     // admitidos entre etiqueta y valor y dentro del código; solo variantes
     // alfanuméricas acotadas con dígitos.
     const tarjetaSanitariaRegex = new RegExp(
-        '\\b(?:CIP|SIP|TIS|TSI|TS|Tarjeta\\s+Sanitaria|N[úu]mero\\s+de\\s+Tarjeta\\s+Sanitaria)(?:[ \\t]+auton(?:ó|o\\u0301?)mico)?' +
+        '\\b(?:CIP|SIP|TIS|TSI|TS|Tarjeta\\s+Sanitaria|N[úu]mero\\s+de\\s+Tarjeta\\s+Sanitaria)(?:[ \\t]+auton(?:ó|o\\u0301?)mic[oa])?' +
             '\\s*[:.\\-]?\\s*([A-Z]{0,4}[\\s\\-]?\\d(?:[\\s\\-]?\\d){5,15}[A-Z0-9]{0,4})\\b',
         'giu'
     );

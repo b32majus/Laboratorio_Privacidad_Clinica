@@ -243,3 +243,56 @@ describe.each(policies)("RC-C OBS-RCC-02 %s", (policyId) => {
     expect(safe.text).toContain(clinical);
   });
 });
+
+describe.each(policies)("RC-D F-020 linguistic family %s", (policyId) => {
+  const clinical = "No refiere dolor. Budesonida 200 mcg cada 12 horas.";
+  const labels = [
+    "Tarjeta sanitaria",
+    "Número de tarjeta sanitaria",
+    "CIP",
+    "SIP",
+    "TIS",
+    "TSI",
+    "TS",
+  ];
+  const qualifiers = [
+    "autonómica",
+    "autonómico",
+    "AUTONOMICA",
+    "AUTONOMICO",
+    "autonómica".normalize("NFD"),
+    "autonómico".normalize("NFD"),
+  ];
+  it.each(labels)(
+    "protects the complete explicit family for %s, with six qualifier forms and separators",
+    (label) => {
+      for (const qualifier of qualifiers) {
+        for (const separator of [": ", "- ", " "]) {
+          const marker = "5918273640";
+          const originalText = label + " " + qualifier + separator + marker;
+          const { result, safe, risk } = reviewed(originalText + ". " + clinical, policyId);
+          expect(
+            result.entities.some((e) => e.subtype === "tarjeta_sanitaria" && e.text === marker),
+            originalText
+          ).toBe(true);
+          expect(safe.text, originalText).not.toContain(marker);
+          expect(safe.text, originalText).toContain(clinical);
+          expect(risk.checksPassed, originalText).toBe(true);
+          const missed = createReviewSession({ originalText, detections: [] });
+          const independent = assessTextResidualRisk(missed, policyId, buildSafeOutput(missed));
+          expect(
+            independent.findings.some(
+              (f) => f.code === "direct-signal" && f.severity === "blocker"
+            ),
+            originalText
+          ).toBe(true);
+        }
+      }
+    }
+  );
+  it("preserves a clinical number after an unrelated mention", () => {
+    const text =
+      "Tarjeta sanitaria autonómica pendiente de renovación. Hb 12,4 g/dL. No refiere dolor.";
+    expect(reviewed(text, policyId).safe.text).toContain(text);
+  });
+});

@@ -423,7 +423,7 @@ function composeText(session) {
         email: /(^|[.;\n\r][ \t]*)(?:Correo|Email|E-mail)[ \t]*:[ \t]*$/iu,
         telefono: /(^|[.;\n\r][ \t]*)(?:(?:Tel[eé]fono|Tfno|M[oó]vil|Tel)[ \t]*(?::[ \t]*|[ \t]+)(?:\+34[ \t]+)?|\+34[ \t]+)$/iu,
         nhc: /(^|[.;\n\r][ \t]*)(?:N[úu]mero[ \t]+de[ \t]+historia(?:[ \t]+cl[ií]nica)?|NHC)[ \t]*[:\-][ \t]*$/iu,
-        tarjeta_sanitaria: /(^|[.;\n\r][ \t]*)(?:CIP|SIP|TIS|TSI|Tarjeta[ \t]+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mico)?[ \t]*[:\-][ \t]*$/iu,
+        tarjeta_sanitaria: /(^|[.;\n\r][ \t]*)(?:CIP|SIP|TIS|TSI|Tarjeta[ \t]+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mic[oa])?[ \t]*[:\-][ \t]*$/iu,
         dni: /(^|[.;\n\r][ \t]*)(?:DNI|NIF|NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
         nie: /(^|[.;\n\r][ \t]*)(?:NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
         pasaporte: /(^|[.;\n\r][ \t]*)(?:pasaporte|passport)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
