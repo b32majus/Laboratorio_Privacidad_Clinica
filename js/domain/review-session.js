@@ -406,6 +406,7 @@ function composeText(session) {
   const sorted = [...session.detections].sort((a, b) => a.start - b.start || a.end - b.end);
   let cursor = 0;
   let out = '';
+  let afterDeletedField = false;
   for (const [index, detection] of sorted.entries()) {
     if (detection.end <= cursor) continue; // fully covered by a previous span
     const before = session.originalText.slice(cursor, Math.max(cursor, detection.start));
@@ -413,23 +414,36 @@ function composeText(session) {
     const decision = session.decisions[detection.id];
     if (
       replacement === '' && (decision?.status === 'accepted' || decision?.status === 'modified') &&
-      detection.type === 'IDENTIFICADOR' && ['email', 'telefono'].includes(detection.subtype)
+      detection.type === 'IDENTIFICADOR'
     ) {
-      // Only a complete, empty contact field after a sentence/line boundary.
-      // No global post-processing of unrelated source punctuation or words.
-      const label = detection.subtype === 'email'
-        ? /(^|[.\n\r][ \t]*)(?:Correo|Email|E-mail)[ \t]*:[ \t]*$/iu
-        : /(^|[.\n\r][ \t]*)(?:(?:Tel[eé]fono|Tfno|M[oó]vil|Tel)[ \t]*:[ \t]*)?\+34[ \t]+$/iu;
-      const prefix = label.exec(before);
-      const suffix = /^\.[ \t]*(?=[A-ZÁÉÍÓÚÑ]|[\r\n]|$)/u.exec(session.originalText.slice(detection.end));
-      // A preceding edited span is not evidence of a new sentence boundary.
-      if (prefix && suffix && (prefix[1] !== '' || cursor === 0) &&
+      // Match only a recognized label for this specific deleted identifier.
+      // No global cleanup, no inference about clinical prose, and no edits
+      // to undecided/restored spans. Horizontal whitespace only.
+      const labels = {
+        email: /(^|[.;\n\r][ \t]*)(?:Correo|Email|E-mail)[ \t]*:[ \t]*$/iu,
+        telefono: /(^|[.;\n\r][ \t]*)(?:(?:Tel[eé]fono|Tfno|M[oó]vil|Tel)[ \t]*(?::[ \t]*|[ \t]+)(?:\+34[ \t]+)?|\+34[ \t]+)$/iu,
+        nhc: /(^|[.;\n\r][ \t]*)(?:N[úu]mero[ \t]+de[ \t]+historia(?:[ \t]+cl[ií]nica)?|NHC)[ \t]*[:\-][ \t]*$/iu,
+        tarjeta_sanitaria: /(^|[.;\n\r][ \t]*)(?:CIP|SIP|TIS|TSI|Tarjeta[ \t]+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mico)?[ \t]*[:\-][ \t]*$/iu,
+        dni: /(^|[.;\n\r][ \t]*)(?:DNI|NIF|NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+        nie: /(^|[.;\n\r][ \t]*)(?:NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+        pasaporte: /(^|[.;\n\r][ \t]*)(?:pasaporte|passport)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+      };
+      const label = Object.prototype.hasOwnProperty.call(labels, detection.subtype)
+        ? labels[detection.subtype] : null;
+      const prefix = label?.exec(before);
+      const suffix = /^(?:\.[ \t]*(?=[A-ZÁÉÍÓÚÑ]|[\r\n]|$)|[ \t]*;[ \t]*(?=\S))/u.exec(session.originalText.slice(detection.end));
+      // An earlier edited span is not a new field boundary unless it was
+      // itself a complete deleted field. Keep the preceding delimiter.
+      if (prefix && suffix &&
+          (prefix[1] !== '' || cursor === 0 || afterDeletedField) &&
           (sorted[index + 1]?.start ?? Infinity) >= detection.end + suffix[0].length) {
         out += before.slice(0, prefix.index) + prefix[1];
         cursor = detection.end + suffix[0].length;
+        afterDeletedField = true;
         continue;
       }
     }
+    afterDeletedField = false;
     out += before;
     out += replacement;
     cursor = detection.end;

@@ -374,3 +374,48 @@ describe("F-030 scope-bound contact deletion", () => {
     );
   });
 });
+
+describe("RC-C F-030 decision-local identity field cleanup", () => {
+  it("preserves a restored field and never deletes a pre-existing empty label", () => {
+    const text =
+      "DNI ficticio 00000000T; NIE ficticio X0000000T; Dosis 2,5 mg. CIP: . No suspender.";
+    const fields = ["00000000T", "X0000000T"];
+    let session = createReviewSession({
+      originalText: text,
+      detections: fields.map((original, i) => ({
+        type: "IDENTIFICADOR",
+        subtype: i === 0 ? "dni" : "nie",
+        start: text.indexOf(original),
+        end: text.indexOf(original) + original.length,
+        proposed: "",
+      })),
+    });
+    for (const detection of session.detections)
+      session = applyDecision(session, detection.id, "accepted");
+    expect(buildSafeOutput(session).text).toBe("Dosis 2,5 mg. CIP: . No suspender.");
+    session = applyDecision(session, session.detections[1].id, "restored");
+    expect(buildSafeOutput(session).text).toBe(
+      "NIE ficticio X0000000T; Dosis 2,5 mg. CIP: . No suspender."
+    );
+  });
+  it("does not remove a neighbouring clinical clause or an unrelated documentary word", () => {
+    const text = "No consta DNI ficticio 00000000T; se mantiene tratamiento 2,5 mg.";
+    const original = "00000000T";
+    const start = text.indexOf(original);
+    const session = createReviewSession({
+      originalText: text,
+      detections: [
+        {
+          type: "IDENTIFICADOR",
+          subtype: "dni",
+          start,
+          end: start + original.length,
+          proposed: "",
+        },
+      ],
+    });
+    expect(buildSafeOutput(applyDecision(session, session.detections[0].id, "accepted")).text).toBe(
+      "No consta DNI ficticio ; se mantiene tratamiento 2,5 mg."
+    );
+  });
+});

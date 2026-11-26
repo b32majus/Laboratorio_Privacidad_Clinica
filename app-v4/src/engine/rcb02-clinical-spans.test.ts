@@ -187,3 +187,29 @@ describe.each(policies)("RC-C F-020/F-034 qualifiers %s", (policyId) => {
     expect(reviewed(clinical, policyId).safe.text).toContain(clinical);
   });
 });
+
+describe.each(policies)("RC-C F-030 %s", (policyId) => {
+  it("removes empty health identity fields, preserving the complete clinical witness", () => {
+    const clinical =
+      "Diagnóstico: asma bronquial. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.";
+    const { safe, risk } = reviewed(
+      "Número de historia: 88-112233. CIP autonómico: 4600012345.\n" + clinical,
+      policyId
+    );
+    expect(safe.text.trim()).toBe(clinical);
+    expect(risk.checksPassed).toBe(true);
+  });
+  it("removes a chain of deleted documentary fields without losing the retained location or clinical clauses", () => {
+    const clinical =
+      "Diagnóstico: asma bronquial. Sin fiebre. Budesonida 200 mcg cada 12 horas. Hb 12,4 g/dL.";
+    const { safe, risk } = reviewed(
+      "DNI ficticio 00000000T; NIE ficticio X0000000T; pasaporte ficticio PAS-FICT-0001234; teléfono 600123456; dirección Calle Falsa 123, 28080 Madrid.\n" +
+        clinical,
+      policyId
+    );
+    expect(safe.text).toMatch(/^dirección /);
+    expect(safe.text).not.toMatch(/(?:ficticio|teléfono)\s*[;.]/i);
+    expect(safe.text).toContain(clinical);
+    expect(risk.checksPassed).toBe(true);
+  });
+});
