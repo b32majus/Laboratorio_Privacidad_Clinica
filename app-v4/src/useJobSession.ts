@@ -29,7 +29,11 @@ import {
   assertTextIdentityManualAllowed,
   type TextIdentityInput,
 } from "./review/text-identity.d026";
-import { confirmDirectDeletions } from "./review/text-exceptions.d026";
+import {
+  confirmDirectDeletions,
+  confirmSelectedTextProposals,
+  type SelectedProposalAction,
+} from "./review/text-exceptions.d026";
 import { confirmTextAgeBand } from "./review/text-age.d026";
 import {
   confirmTextLocationTreatment,
@@ -1525,6 +1529,21 @@ export function useJobSession() {
       changeNarrative(expected, undefined, (s) => confirmDirectDeletions(s, expected, ids)),
     [changeNarrative]
   );
+  const confirmTextSelectedProposals = useCallback(
+    (
+      expected: ReviewSession,
+      ids: readonly string[],
+      action: SelectedProposalAction,
+      policy: PrivacyPolicyId
+    ) =>
+      changeNarrative(
+        expected,
+        policy,
+        (s) => confirmSelectedTextProposals(s, expected, ids, action),
+        true
+      ),
+    [changeNarrative]
+  );
   const confirmNarrativeAgeBand = useCallback(
     (expected: ReviewSession, id: string, width: AgeBandWidth, policy: PrivacyPolicyId) =>
       changeNarrative(expected, policy, (s) => confirmTextAgeBand(s, expected, id, width, policy)),
@@ -2342,6 +2361,7 @@ export function useJobSession() {
     startReview,
     decide,
     confirmTextDirectDeletions,
+    confirmTextSelectedProposals,
     confirmNarrativeAgeBand,
     confirmNarrativeExactClinical,
     confirmTextFalsePositive,

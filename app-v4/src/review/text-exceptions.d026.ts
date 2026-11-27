@@ -1,4 +1,5 @@
 import { applyDecision, type ReviewDetection, type ReviewSession } from "./review-domain";
+import { eligibleNarrativeTreatmentDetection } from "./text-treatment-eligibility.d026";
 import { decisionStatusOf } from "./reviewWorkspaceModel";
 
 export type TextExceptionCategory =
@@ -122,6 +123,58 @@ export function confirmDirectDeletions(
     throw new Error("Invalid direct deletion confirmation");
 
   return ids.reduce((session, id) => applyDecision(session, id, "accepted"), current);
+}
+
+export type SelectedProposalAction = "accept" | "delete";
+
+/** Only existing independent proposals; never grant identity or clinical exceptions. */
+export function eligibleSelectedProposalIds(session: ReviewSession): readonly string[] {
+  return session.detections
+    .filter((d) => {
+      const category = categoryOf(d);
+      if (category === "direct") return isEligibleDirectDeletion(session, d);
+      if (category !== "patient" && category !== "professional" && category !== "place")
+        return false;
+      if (!eligibleNarrativeTreatmentDetection(session, d.id)) return false;
+      if (session.identityGroups?.some((g) => g.memberIds.includes(d.id))) return false;
+      return (
+        d.proposed !== undefined &&
+        (d.proposed === "" ||
+          (d.proposed.trim().length > 0 &&
+            d.proposed.normalize("NFKC").trim().toLowerCase() !==
+              d.original.normalize("NFKC").trim().toLowerCase()))
+      );
+    })
+    .map((d) => d.id);
+}
+
+export function confirmSelectedTextProposals(
+  current: ReviewSession,
+  expected: ReviewSession,
+  ids: readonly string[],
+  action: SelectedProposalAction
+): ReviewSession {
+  const eligible = new Set(eligibleSelectedProposalIds(current));
+  const selected = ids.map((id) => current.detections.find((d) => d.id === id));
+  if (
+    current !== expected ||
+    (action !== "accept" && action !== "delete") ||
+    ids.length === 0 ||
+    new Set(ids).size !== ids.length ||
+    ids.some((id) => !eligible.has(id)) ||
+    selected.some((d) => !d || categoryOf(d) !== categoryOf(selected[0]!))
+  ) {
+    throw new Error("Invalid selected proposal confirmation");
+  }
+  // The complete selection is validated before any canonical decision is derived.
+  // Accept preserves each proposal exactly; delete is the existing empty modification.
+  return selected.reduce(
+    (s, d) =>
+      action === "accept" || d!.proposed === ""
+        ? applyDecision(s, d!.id, "accepted")
+        : applyDecision(s, d!.id, "modified", { replacement: "" }),
+    current
+  );
 }
 
 export function nextExceptionPending(session: ReviewSession, afterId: string): string | null {

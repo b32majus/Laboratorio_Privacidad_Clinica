@@ -9,6 +9,8 @@ import type { ReviewSession } from "./review-domain";
 import { decisionStatusOf, statusLabel } from "./reviewWorkspaceModel";
 import {
   eligibleDirectDeletionIds,
+  eligibleSelectedProposalIds,
+  type SelectedProposalAction,
   textExceptionGroups,
   type TextExceptionCategory,
 } from "./text-exceptions.d026";
@@ -103,6 +105,7 @@ type Selection = {
   selectedId: string | null;
   ids: readonly string[];
   confirming: boolean;
+  action: SelectedProposalAction;
 };
 export function TextExceptionTreatment({
   session,
@@ -110,12 +113,25 @@ export function TextExceptionTreatment({
   selectedId,
   onSelect,
   onConfirm,
+  onConfirmProposals,
   blocked,
 }: Shared & {
   onConfirm: (expected: ReviewSession, ids: readonly string[]) => void;
+  onConfirmProposals?: (
+    expected: ReviewSession,
+    ids: readonly string[],
+    action: SelectedProposalAction
+  ) => void;
   blocked: boolean;
 }): ReactElement {
-  const empty = (): Selection => ({ session, category, selectedId, ids: [], confirming: false });
+  const empty = (): Selection => ({
+    session,
+    category,
+    selectedId,
+    ids: [],
+    confirming: false,
+    action: "accept",
+  });
   const [selection, setSelection] = useState<Selection>(empty);
   const valid =
     selection.session === session &&
@@ -135,7 +151,23 @@ export function TextExceptionTreatment({
   const intentRef = useRef<Selection | null>(null);
   intentRef.current = current.confirming ? current : null;
   const group = textExceptionGroups(session).find((g) => g.category === category);
-  const eligible = new Set(eligibleDirectDeletionIds(session));
+  const direct = category === "direct";
+  const eligible = new Set(
+    direct
+      ? eligibleDirectDeletionIds(session)
+      : onConfirmProposals
+        ? eligibleSelectedProposalIds(session)
+        : []
+  );
+  const selectable =
+    direct ||
+    Boolean(
+      onConfirmProposals &&
+      (category === "patient" || category === "professional" || category === "place")
+    );
+  const allDelete = current.ids.every(
+    (id) => session.detections.find((d) => d.id === id)?.proposed === ""
+  );
   if (!group)
     return (
       <section aria-label="Tratamientos por categoría" className={card}>
@@ -143,9 +175,13 @@ export function TextExceptionTreatment({
         <p className="text-sm">Selecciona un hallazgo o marca un dato no detectado.</p>
       </section>
     );
-  const update = (ids: readonly string[], confirming = false) => {
+  const update = (
+    ids: readonly string[],
+    confirming = false,
+    action: SelectedProposalAction = "accept"
+  ) => {
     intentRef.current = null;
-    setSelection({ session, category, selectedId, ids, confirming });
+    setSelection({ session, category, selectedId, ids, confirming, action });
   };
   return (
     <section aria-label="Tratamientos por categoría" className={card}>
@@ -154,7 +190,9 @@ export function TextExceptionTreatment({
       <p className="mt-1 text-xs text-neutral-700">
         {group.category === "direct"
           ? "Selecciona expresamente los fragmentos que quieras eliminar. Ninguno está preseleccionado."
-          : "Revisa cada detección según su contexto y la propuesta de la política vigente."}
+          : selectable
+            ? "Selecciona propuestas compatibles o revisa cada hallazgo en contexto. No se vinculan pacientes por seleccionar juntos."
+            : "Revisa cada detección según su contexto y la propuesta de la política vigente."}
       </p>
       {group.category === "direct" && (
         <p className="mt-2 text-sm font-semibold">
@@ -166,7 +204,7 @@ export function TextExceptionTreatment({
           const status = decisionStatusOf(session, d.id);
           return (
             <li key={d.id} className="sx-d026-text-occurrence" data-selected={d.id === selectedId}>
-              {group.category === "direct" && (
+              {selectable && (
                 <input
                   type="checkbox"
                   aria-label={`Seleccionar ${d.original}`}
@@ -194,7 +232,7 @@ export function TextExceptionTreatment({
                     : d.proposed === ""
                       ? "Propuesta: eliminar"
                       : `Propuesta: ${d.proposed}`}
-                  {group.category === "direct" && status === "pending" && !eligible.has(d.id)
+                  {selectable && status === "pending" && !eligible.has(d.id)
                     ? " · Revisión individual necesaria"
                     : ""}
                 </p>
@@ -207,7 +245,7 @@ export function TextExceptionTreatment({
           );
         })}
       </ul>
-      {group.category === "direct" && group.pendingCount > 0 && (
+      {selectable && group.pendingCount > 0 && (
         <div className="mt-3 rounded border border-primary bg-white p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm">{current.ids.length} hallazgos seleccionados</span>
@@ -217,22 +255,40 @@ export function TextExceptionTreatment({
               disabled={blocked || current.ids.length === 0}
               onClick={() => update(current.ids, true)}
             >
-              Revisar selección
+              {direct ? "Revisar selección" : "Aceptar propuestas"}
             </button>
+            {!direct && !allDelete && (
+              <button
+                type="button"
+                className={button}
+                disabled={blocked || current.ids.length === 0}
+                onClick={() => update(current.ids, true, "delete")}
+              >
+                Eliminar seleccionados
+              </button>
+            )}
           </div>
           {current.confirming && (
             <div
               role="group"
-              aria-label="Confirmar eliminaciones"
+              aria-label={
+                direct ? "Confirmar eliminaciones" : "Confirmar tratamientos seleccionados"
+              }
               className="mt-2 border-t border-primary pt-2"
             >
               <p className="text-sm font-semibold">
-                Confirma la eliminación de estos {current.ids.length} fragmentos.
+                {direct || current.action === "delete"
+                  ? "Confirma la eliminación de"
+                  : "Confirma las propuestas individuales de"}{" "}
+                estos {current.ids.length} fragmentos.
               </p>
               <ul className="mt-2 text-sm break-words">
                 {current.ids.map((id) => (
                   <li key={id}>
-                    {session.detections.find((d) => d.id === id)?.original} → eliminado
+                    {session.detections.find((d) => d.id === id)?.original} →{" "}
+                    {current.action === "delete"
+                      ? "eliminado"
+                      : session.detections.find((d) => d.id === id)?.proposed || "eliminado"}
                   </li>
                 ))}
               </ul>
@@ -246,11 +302,13 @@ export function TextExceptionTreatment({
                   onClick={() => {
                     if (intentRef.current !== current || !valid || blocked) return;
                     intentRef.current = null;
-                    onConfirm(session, current.ids);
+                    if (direct) onConfirm(session, current.ids);
+                    else onConfirmProposals?.(session, current.ids, current.action);
                     setSelection(empty());
                   }}
                 >
-                  Confirmar {current.ids.length} eliminaciones
+                  Confirmar {current.ids.length}{" "}
+                  {direct || current.action === "delete" ? "eliminaciones" : "propuestas"}
                 </button>
               </div>
             </div>

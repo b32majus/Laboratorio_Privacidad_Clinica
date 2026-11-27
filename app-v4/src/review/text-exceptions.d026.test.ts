@@ -3,6 +3,8 @@ import { createReviewSession, applyDecision, getFinalText } from "./review-domai
 import {
   textExceptionGroups,
   eligibleDirectDeletionIds,
+  eligibleSelectedProposalIds,
+  confirmSelectedTextProposals,
   confirmDirectDeletions,
   nextExceptionPending,
 } from "./text-exceptions.d026";
@@ -92,5 +94,38 @@ describe("D026 narrative exception authority", () => {
     let complete = s;
     for (const d of s.detections) complete = applyDecision(complete, d.id, "accepted");
     expect(nextExceptionPending(complete, a)).toBeNull();
+  });
+});
+
+describe("B1 · selected compatible proposals", () => {
+  it("accepts independent identity proposals without creating a group or touching other decisions", () => {
+    const s = fixture(),
+      ids = [s.detections[1].id, s.detections[3].id];
+    expect(eligibleSelectedProposalIds(s)).toEqual(expect.arrayContaining(ids));
+    const next = confirmSelectedTextProposals(s, s, ids, "accept");
+    expect(Object.keys(next.decisions)).toEqual(ids);
+    expect(next.identityGroups).toBeUndefined();
+    expect(next.detections).toBe(s.detections);
+    expect(next.decisions[ids[0]].status).toBe("accepted");
+    expect(next.decisions[ids[1]].status).toBe("accepted");
+    expect(() => confirmSelectedTextProposals(next, s, ids, "accept")).toThrow();
+    expect(() => confirmSelectedTextProposals(next, next, ids, "accept")).toThrow();
+    const removed = confirmSelectedTextProposals(s, s, ids, "delete");
+    expect(removed.decisions[ids[0]]).toEqual({ status: "modified", replacement: "" });
+    expect(removed.decisions[ids[1]].status).toBe("accepted");
+    expect(s.decisions).toEqual({});
+  });
+  it("rejects mixed categories, low-confidence, manual, overlap, age, missing and duplicates atomically", () => {
+    const s = fixture(),
+      id = s.detections[1].id;
+    for (const ids of [
+      [],
+      [id, id],
+      [id, "missing"],
+      ...[0, 4, 5, 6, 7, 8, 9, 10].map((i) => [id, s.detections[i].id]),
+    ]) {
+      expect(() => confirmSelectedTextProposals(s, s, ids, "accept")).toThrow();
+      expect(s.decisions).toEqual({});
+    }
   });
 });

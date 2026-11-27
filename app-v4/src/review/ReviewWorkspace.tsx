@@ -15,6 +15,7 @@ import {
 } from "./TextExceptionPanels.d026";
 import {
   nextExceptionPending,
+  type SelectedProposalAction,
   textExceptionCategory,
   textExceptionGroups,
 } from "./text-exceptions.d026";
@@ -170,6 +171,12 @@ export type ReviewWorkspaceProps = {
     action: TextLocationTreatment,
     policy: PrivacyPolicyId
   ) => void;
+  readonly onConfirmSelectedProposals?: (
+    expected: ReviewSession,
+    ids: readonly string[],
+    action: SelectedProposalAction,
+    policy: PrivacyPolicyId
+  ) => void;
   readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
   readonly onConfirmIdentity?: (
     expected: ReviewSession,
@@ -299,6 +306,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     ids: readonly string[];
     code?: string;
     undo?: boolean;
+    action?: SelectedProposalAction;
   } | null>(null);
   const [keepOriginalIntent, setKeepOriginalIntent] = useState<KeepOriginalIntent | null>(null);
   // Canonical decisions retain detection identity; manual appends retain the
@@ -531,7 +539,13 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                 g.memberIds.length === groupReceipt.ids.length &&
                 g.memberIds.every((id, i) => id === groupReceipt.ids[i])
             )
-        : groupReceipt.ids.every((id) => session.decisions[id]?.status === "accepted"))
+        : groupReceipt.ids.every((id) => {
+            const d = groupReceipt.session.detections.find((x) => x.id === id);
+            const decision = session.decisions[id];
+            return groupReceipt.action === "delete" && d?.proposed !== ""
+              ? decision?.status === "modified" && decision.replacement === ""
+              : decision?.status === "accepted";
+          }))
     ) {
       setSelectedId(
         groupReceipt.undo
@@ -789,11 +803,31 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     groupReceipt
   );
 
+  const confirmSelectedProposals =
+    props.onConfirmSelectedProposals && props.policyId
+      ? (expected: ReviewSession, ids: readonly string[], action: SelectedProposalAction) => {
+          if (
+            groupBlocked ||
+            currentContextRef.current.session !== expected ||
+            disposedRef.current ||
+            currentContextRef.current.policyId !== props.policyId
+          )
+            return;
+          try {
+            props.onConfirmSelectedProposals?.(expected, ids, action, props.policyId!);
+            setGroupReceipt({ session: expected, ids, action });
+          } catch {
+            setError("No se pudo confirmar la selección. Revisa los hallazgos actuales.");
+          }
+        }
+      : undefined;
+
   const secondaryTreatment = layout !== "single" && clinical && props.onConfirmDirectDeletions && (
     <div className="min-w-0">
       <TextExceptionTreatment
         {...categoryProps}
         onSelect={reviewOccurrence}
+        onConfirmProposals={confirmSelectedProposals}
         blocked={groupBlocked}
         onConfirm={(expected, ids) => {
           if (groupBlocked || currentContextRef.current.session !== expected || disposedRef.current)
@@ -1234,6 +1268,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                   <TextExceptionTreatment
                     {...categoryProps}
                     onSelect={reviewOccurrence}
+                    onConfirmProposals={confirmSelectedProposals}
                     blocked={groupBlocked}
                     onConfirm={(expected, ids) => {
                       if (groupBlocked || expected !== session) return;

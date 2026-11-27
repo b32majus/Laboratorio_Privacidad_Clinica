@@ -1289,6 +1289,11 @@ export function App() {
                   ? session.confirmTextDirectDeletions
                   : undefined
               }
+              onConfirmSelectedProposals={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmTextSelectedProposals
+                  : undefined
+              }
               onConfirmIdentity={
                 job?.kind === "text" || job?.kind === "document"
                   ? session.confirmNarrativeIdentity
