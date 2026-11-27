@@ -359,10 +359,14 @@ export function TextExceptionTreatment({
 export function TextReferencePanel({
   session,
   blocked,
+  expanded,
+  onExpandedChange,
   onConfirm,
 }: {
   session: ReviewSession;
   blocked: boolean;
+  expanded: boolean;
+  onExpandedChange: (expanded: boolean) => void;
   onConfirm: (
     expected: ReviewSession,
     kind: ReferenceKind,
@@ -373,14 +377,13 @@ export function TextReferencePanel({
   const available = REFERENCE_KINDS.filter(
     (kind) => eligibleReferenceCandidates(session, kind).length > 0
   );
-  const [expanded, setExpanded] = useState(false);
   const [draft, setDraft] = useState<{
     session: ReviewSession;
     kind: ReferenceKind;
     ids: readonly string[];
     plan: ReferenceIdentityPlan | null;
   } | null>(null);
-  const current = draft?.session === session && !blocked ? draft : null;
+  const current = draft?.session === session && !blocked && expanded ? draft : null;
   if (draft && !current) setDraft(null);
   const authority = getTextIdentityGroups(session)[0];
   const allowed = available.filter((k) => !authority || (authority.referenceKind ?? "nhc") === k);
@@ -409,12 +412,12 @@ export function TextReferencePanel({
         aria-expanded={expanded}
         className={button + " mt-3"}
         onClick={() => {
-          setExpanded((v) => !v);
+          onExpandedChange(!expanded);
           setDraft(null);
           setError(false);
         }}
       >
-        {expanded ? "Cerrar seudonimización" : "Elegir referencia y seudonimizar"}
+        {expanded ? "Volver al tratamiento individual" : "Elegir referencia y seudonimizar"}
       </button>
       {expanded &&
         (!allowed.length ? (
@@ -445,7 +448,7 @@ export function TextReferencePanel({
               Confirma que los fragmentos seleccionados identifican pacientes, no profesionales.{" "}
               {kind === "paciente"
                 ? "Cada aparición de nombre se trata por separado: no se vinculan homónimos por coincidencia."
-                : "Un identificador único exacto se trata de forma coherente; no se deducen vínculos entre identificadores distintos."}
+                : "Confirma que los identificadores son únicos en el mismo ámbito de identificación. Las referencias exactas repetidas reciben el mismo código; no se deducen vínculos entre identificadores distintos."}
             </p>
             <div className="mt-3">
               <label className="flex gap-2 items-center text-sm font-semibold">
@@ -568,7 +571,7 @@ export function TextIdentityPanel({
   blocked: boolean;
   onConfirm: (expected: ReviewSession, input: TextIdentityInput, code: string) => void;
   onUndo: (expected: ReviewSession, code: string) => void;
-}): ReactElement {
+}): ReactElement | null {
   type Draft = {
     session: ReviewSession;
     selectedId: string | null;
@@ -615,12 +618,19 @@ export function TextIdentityPanel({
     intent.current = null;
     setDraft({ ...current, ...change, code: null });
   };
+  const canLink =
+    refs.length > 0 &&
+    names.length > 0 &&
+    !groups.some((g) => (g.referenceKind ?? "nhc") !== "nhc");
+  if (!canLink && groups.length === 0) return null;
   return (
     <section aria-label="Vinculación de identidad" className={card}>
-      <h3 className={heading}>Vincular hallazgos de un paciente</h3>
+      <h3 className={heading}>
+        {groups.length ? "Correspondencias confirmadas" : "Vincular referencias adicionales"}
+      </h3>
       <p className="mt-1 text-xs">
-        Opcional. Confirma solo fragmentos que sabes que pertenecen a la misma persona. No se
-        deducen vínculos por nombres ni cercanía.
+        Opcional. No necesitas vincular dos datos para seudonimizar. Confirma varios fragmentos solo
+        si sabes que pertenecen a la misma persona.
       </p>
       {groups.map((g) => (
         <div key={g.code} className="mt-3 rounded border border-primary bg-white p-3 min-w-0">
@@ -646,19 +656,21 @@ export function TextIdentityPanel({
         </div>
       ))}
       {!current.open ? (
-        <button
-          type="button"
-          className={`${button} mt-3`}
-          disabled={
-            blocked ||
-            !refs.length ||
-            !names.length ||
-            groups.some((g) => (g.referenceKind ?? "nhc") !== "nhc")
-          }
-          onClick={() => update({ open: true })}
-        >
-          Vincular hallazgos
-        </button>
+        canLink && (
+          <button
+            type="button"
+            className={`${button} mt-3`}
+            disabled={
+              blocked ||
+              !refs.length ||
+              !names.length ||
+              groups.some((g) => (g.referenceKind ?? "nhc") !== "nhc")
+            }
+            onClick={() => update({ open: true })}
+          >
+            Vincular hallazgos
+          </button>
+        )
       ) : (
         <div className="mt-3 space-y-3 rounded border border-primary bg-white p-3">
           <label className="block text-sm font-semibold">

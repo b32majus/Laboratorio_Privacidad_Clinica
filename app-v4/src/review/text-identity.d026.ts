@@ -137,8 +137,8 @@ export function eligibleReferenceCandidates(
 ): readonly ReviewDetection[] {
   return session.detections.filter(
     (d) =>
-      eligibleNarrativeTreatmentDetection(session, d.id) &&
-      referenceKey(session, d, kind) !== undefined
+      referenceKey(session, d, kind) !== undefined &&
+      eligibleNarrativeTreatmentDetection(session, d.id)
   );
 }
 function groupReplacement(group: TextIdentityGroup, d: ReviewDetection): string {

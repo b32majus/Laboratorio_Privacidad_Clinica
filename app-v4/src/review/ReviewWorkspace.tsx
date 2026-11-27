@@ -282,6 +282,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   // D-025 C1: which accepted V3 mobile pane is visible on small screens.
   // Presentation only; it never selects, filters or decides anything.
   const [mobileView, setMobileView] = useState<"document" | "findings">("document");
+  const [referenceMode, setReferenceMode] = useState<{
+    session: ReviewSession;
+    category: string;
+  } | null>(null);
   const [replacementDraft, setReplacementDraft] = useState("");
   const [noteDraft, setNoteDraft] = useState("");
   const [navigationError, setNavigationError] = useState<string | null>(null);
@@ -610,6 +614,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       return false;
     }
     clearKeepOriginal();
+    setReferenceMode(null);
     setNavigationError(null);
     setError(null);
     setSelectedId(id);
@@ -809,6 +814,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const category = selected
     ? textExceptionCategory(selected)
     : (textExceptionGroups(session)[0]?.category ?? null);
+  const referenceExpanded =
+    referenceMode?.session === session &&
+    referenceMode.category === category &&
+    props.policyId === "standard";
   const categoryProps = {
     session,
     category,
@@ -1308,6 +1317,10 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                       key={category}
                       session={session}
                       blocked={groupBlocked}
+                      expanded={referenceExpanded}
+                      onExpandedChange={(open) =>
+                        setReferenceMode(open && category ? { session, category } : null)
+                      }
                       onConfirm={(expected, kind, ids, plan) => {
                         if (
                           groupBlocked ||
@@ -1327,7 +1340,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                       }}
                     />
                   )}
-                {clinical && props.onConfirmDirectDeletions && (
+                {clinical && props.onConfirmDirectDeletions && !referenceExpanded && (
                   <TextExceptionTreatment
                     {...categoryProps}
                     onSelect={reviewOccurrence}
@@ -1347,6 +1360,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                   />
                 )}
                 {clinical &&
+                  !referenceExpanded &&
                   (category === "patient" || getTextIdentityGroups(session).length > 0) &&
                   props.policyId === "standard" &&
                   props.onConfirmIdentity &&
