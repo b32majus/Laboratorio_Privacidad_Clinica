@@ -2212,12 +2212,12 @@
 .sophilux-shell .sx-v3-policy-name {
   display: block;
   margin-top: 2px;
-  font-family: var(--sx-serif);
-  font-size: 19px;
-  font-weight: 600;
+  font-family: var(--sx-sans);
+  font-size: 24px;
+  font-weight: 700;
   line-height: 1.2;
   letter-spacing: -0.01em;
-  color: #252b30;
+  color: var(--sx-rose-deep);
 }
 
 .sophilux-shell .sx-v3-policy-desc {

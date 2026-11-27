@@ -769,6 +769,17 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       } else revealWithFocus("document", "inspector");
     },
   };
+  // A category click opens the occurrence list; a row's explicit Review action
+  // opens the decision inspector even when the occurrence is already selected.
+  const reviewOccurrence = (id: string) => {
+    const changed = selectDetection(id);
+    if (layout === "single") {
+      revealWithFocus("document", "inspector");
+    } else if (changed) {
+      focusInspector();
+      inspectorRef.current?.scrollIntoView?.({ block: "start" });
+    }
+  };
   const groupBlocked = Boolean(
     replacementDraft ||
     noteDraft ||
@@ -782,6 +793,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     <div className="min-w-0">
       <TextExceptionTreatment
         {...categoryProps}
+        onSelect={reviewOccurrence}
         blocked={groupBlocked}
         onConfirm={(expected, ids) => {
           if (groupBlocked || currentContextRef.current.session !== expected || disposedRef.current)
@@ -1221,6 +1233,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                 {clinical && props.onConfirmDirectDeletions && (
                   <TextExceptionTreatment
                     {...categoryProps}
+                    onSelect={reviewOccurrence}
                     blocked={groupBlocked}
                     onConfirm={(expected, ids) => {
                       if (groupBlocked || expected !== session) return;
