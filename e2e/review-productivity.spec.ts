@@ -75,11 +75,11 @@ for (const width of [375, 1280]) {
 
     const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
     const decision = inspector.locator('dt:text-is("Decisión actual") + dd');
-    const context = inspector.locator('dt:text-is("Contexto") + dd');
+    const context = inspector.locator('dt:text-is("Contexto original") + dd');
     const currentOriginal = inspector.locator('dt:text-is("Original") + dd');
     const next = inspector.getByRole("button", { name: "Siguiente pendiente" });
     const previous = inspector.getByRole("button", { name: "Anterior pendiente" });
-    const accept = inspector.getByRole("button", { name: "Aceptar propuesta" });
+    const accept = inspector.getByRole("button", { name: "Aceptar propuesta", exact: true });
     const progress = page.getByRole("status", { name: "Progreso de la revisión" });
     const pendingCount = page.getByRole("status", { name: "Resumen de hallazgos" });
     const noOverflow = async () => {

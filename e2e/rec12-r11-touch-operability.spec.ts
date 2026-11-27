@@ -26,7 +26,7 @@ test("touch-only task starts, selects, decides and returns feedback in review", 
   await findings.getByRole("button", { name: /12345678A/ }).tap();
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
   await expect(inspector).toBeVisible();
-  const accept = inspector.getByRole("button", { name: "Aceptar propuesta" });
+  const accept = inspector.getByRole("button", { name: "Aceptar propuesta", exact: true });
   await expect(accept).toBeEnabled();
   await accept.tap();
   await page
@@ -53,7 +53,7 @@ test("one rapid repeated gesture never accepts the next finding", async ({ page 
   await expect(progress).toContainText("Decididos: 0");
   await findings.getByRole("button", { name: /12345678A/ }).tap();
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
-  const accept = inspector.getByRole("button", { name: "Aceptar propuesta" });
+  const accept = inspector.getByRole("button", { name: "Aceptar propuesta", exact: true });
   await accept.scrollIntoViewIfNeeded();
   const bounds = await accept.boundingBox();
   if (!bounds) throw Error("Missing visible decision control");

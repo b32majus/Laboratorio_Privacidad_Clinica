@@ -65,7 +65,7 @@ test("R3 Revisión at 1440: 24 real findings, document and decisions co-visible"
     .getByRole("button")
     .first()
     .click();
-  const accept = workspace.getByRole("button", { name: "Aceptar propuesta" });
+  const accept = workspace.getByRole("button", { name: "Aceptar propuesta", exact: true });
   await accept.scrollIntoViewIfNeeded();
   await expect(accept).toBeInViewport({ ratio: 1 });
   await workspace
@@ -98,7 +98,7 @@ test("D026 Revisión at 375: categories and explicit document route, filters rem
     .click();
   await expect(workspace.locator(".sx-review-document")).toBeVisible();
   await expect(workspace.locator(".sx-review-inspector")).toBeVisible();
-  const accept = workspace.getByRole("button", { name: "Aceptar propuesta" });
+  const accept = workspace.getByRole("button", { name: "Aceptar propuesta", exact: true });
   await accept.scrollIntoViewIfNeeded();
   await expect(accept).toBeInViewport({ ratio: 1 });
   await expectProgressFacts(page, "Pendientes: 4");

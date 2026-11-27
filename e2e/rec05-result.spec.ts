@@ -129,7 +129,7 @@ async function decideAllPendingThroughUi(page: Page): Promise<void> {
   for (let guard = 0; guard < 200; guard += 1) {
     if ((await detections.count()) === 0) break;
     await detections.first().click();
-    const accept = page.getByRole("button", { name: "Aceptar propuesta" });
+    const accept = page.getByRole("button", { name: "Aceptar propuesta", exact: true });
     if (await accept.isEnabled()) {
       await accept.click();
     } else {

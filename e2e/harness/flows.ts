@@ -234,9 +234,9 @@ export async function completeReview(page: Page, restoreEmail = false): Promise<
   if (restoreEmail) await keepOriginalThroughUi(page);
   else await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await select(new RegExp(REVIEW_TELEFONO));
-  await page.getByRole("button", { name: "Aceptar propuesta" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await select(new RegExp(REVIEW_NHC));
-  await page.getByRole("button", { name: "Aceptar propuesta" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await openDetailedReview(page);
   await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
     "Pendientes: 0"

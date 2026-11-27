@@ -165,10 +165,10 @@ for (const width of [375, 1280]) {
     // Accepted: phone and NHC disappear from the final text (deletion proposals).
     if (width === 375) await returnToList();
     await selectDetection(new RegExp(TELEFONO.replace("-", "-")));
-    await page.getByRole("button", { name: "Aceptar propuesta" }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
     if (width === 375) await returnToList();
     await selectDetection(new RegExp(NHC));
-    await page.getByRole("button", { name: "Aceptar propuesta" }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
     await expectProgressFacts(page, "Pendientes: 0");
 
     // --- Manual detection affects the final output --------------------------

@@ -81,7 +81,7 @@ async function acceptOpenDetection(page: Page): Promise<void> {
     .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar propuesta" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
 }
 
 const countOccurrences = (haystack: string, needle: string): number =>
