@@ -56,7 +56,7 @@ import { purposeTreatmentAllowed } from "../privacy-gate/purpose-policy.d026";
 import { codifyColumnValues } from "./codify";
 import type { StructuredConfiguration } from "./configuration";
 import { applyStructuredDateAgePolicy, type StructuredDateAgeApplication } from "./date-age-policy";
-import type { StructuredDateCellOutcome } from "./date-age";
+import { parseStructuredDateCell, type StructuredDateCellOutcome } from "./date-age";
 import {
   enumerateFreeTextCells,
   isFreeTextCellSetCurrent,
@@ -199,7 +199,9 @@ function dateRoleHeader(
 ): string | null {
   const column = plan.columns.find(
     (candidate) =>
-      (candidate.disposition.kind === "date-age" && candidate.disposition.role === role) ||
+      (candidate.disposition.kind === "date-age" &&
+        candidate.disposition.role === role &&
+        candidate.disposition.precision !== "year") ||
       (role === "visit-date" &&
         candidate.disposition.kind === "preserve-exact-pending" &&
         candidate.disposition.treatment === "exact-care-date" &&
@@ -607,7 +609,9 @@ function computeInternal(
     ? aliasCheck.secondaryToStudyId
     : new Map<number, ReadonlyMap<string, string>>();
 
-  const dateColumns = plan.columns.filter((column) => column.disposition.kind === "date-age");
+  const dateColumns = plan.columns.filter(
+    (column) => column.disposition.kind === "date-age" && column.disposition.precision !== "year"
+  );
   let dateApplication: StructuredDateAgeApplication | null = null;
   if (dateColumns.length > 0) {
     dateApplication = applyStructuredDateAgePolicy({
@@ -669,9 +673,18 @@ function computeInternal(
   const dateOutcomesFor = (
     column: StructuredTransformPlanColumn
   ): readonly StructuredDateCellOutcome[] =>
-    column.disposition.kind === "date-age" && column.disposition.role === "birth-date"
-      ? birthOutcomes
-      : visitOutcomes;
+    column.disposition.kind === "date-age" && column.disposition.precision === "year"
+      ? valuesFor(column.columnIndex).map((cell) => {
+          const parsed = parseStructuredDateCell(cell);
+          return parsed.kind === "parsed"
+            ? { kind: "transformed", value: String(parsed.date.year).padStart(4, "0") }
+            : parsed.kind === "absent"
+              ? { kind: "absent" }
+              : { kind: "review-required", reason: "Fecha de nacimiento no válida" };
+        })
+      : column.disposition.kind === "date-age" && column.disposition.role === "birth-date"
+        ? birthOutcomes
+        : visitOutcomes;
 
   // REC-03 WU-C: index the free-text sessions by cell so Safe reads the
   // canonical reviewed final text. Blank cells have no session by

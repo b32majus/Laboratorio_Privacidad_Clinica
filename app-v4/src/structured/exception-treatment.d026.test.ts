@@ -162,3 +162,89 @@ it("B2 · applies a complete compatible selection atomically and rejects incompa
   expect(() => applyBulkExceptionTreatment(c, [], "remove")).toThrow();
   expect(JSON.stringify(c)).toBe(before);
 });
+
+it("B2.6 · preserves only recognized clinical services through explicit quasi-identifier treatment", () => {
+  const c = createStructuredConfiguration({
+    headers: ["Servicio_Clinico", "Centro", "Medico"],
+    rows: [
+      ["Reumatología", "Centro A", "Persona A"],
+      ["Dermatología", "Centro B", "Persona B"],
+    ],
+  });
+  expect(availableExceptionTreatments(c, 0)).toContain("keep");
+  expect(availableExceptionTreatments(c, 1)).not.toContain("keep");
+  expect(availableExceptionTreatments(c, 2)).not.toContain("keep");
+  const next = [1, 2].reduce(
+    (current, index) => applyExceptionTreatment(current, index, "remove"),
+    applyExceptionTreatment(c, 0, "keep")
+  );
+  const result = prepareStructuredOutput(next, plan(next));
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") throw Error("not ready");
+  expect(result.output.safe.rows).toEqual([["Reumatología"], ["Dermatología"]]);
+  for (const v of ["Carmen Sánchez", "12345678Z", "=A1", "Reumatología - Hospital X"]) {
+    const bad = createStructuredConfiguration({ headers: ["Servicio"], rows: [[v]] });
+    expect(availableExceptionTreatments(bad, 0)).not.toContain("keep");
+    expect(() => applyExceptionTreatment(bad, 0, "keep")).toThrow();
+  }
+});
+
+it("B2.7 · transforms birth dates to year through canonical Safe and Confidential, not substring extraction", () => {
+  const c = createStructuredConfiguration(
+    {
+      headers: ["NHC", "Fecha_Nacimiento"],
+      rows: [
+        ["00012345", "1978-06-14"],
+        ["00067890", "21/11/1982"],
+        ["00012345", null],
+      ],
+    },
+    { selectedPatientIdColumn: "NHC" }
+  );
+  expect(availableExceptionTreatments(c, 1)).toContain("birth-year");
+  const next = applyExceptionTreatment(c, 1, "birth-year");
+  expect(plan(next).columns[1].disposition).toEqual({
+    kind: "date-age",
+    role: "birth-date",
+    precision: "year",
+  });
+  const result = prepareStructuredOutput(next, plan(next));
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") throw Error("not ready");
+  expect(result.output.safe.rows).toEqual([
+    ["PAC_001", "1978"],
+    ["PAC_002", "1982"],
+    ["PAC_001", null],
+  ]);
+  expect(result.output.confidential.columns.find((c) => c.columnIndex === 1)?.entries).toEqual([
+    { original: "1978-06-14", transformed: "1978" },
+    { original: "21/11/1982", transformed: "1982" },
+    { original: "", transformed: null },
+  ]);
+  for (const policyId of ["external-ai", "longitudinal-research"] as const) {
+    expect(
+      prepareStructuredOutput(
+        next,
+        buildStructuredTransformPlan(next, { policyId, jobSeed: "synthetic" })
+      ).status
+    ).toBe("blocked");
+  }
+  const month = applyExceptionTreatment(next, 1, "date-policy");
+  expect(plan(month).columns[1].disposition).toEqual({ kind: "date-age", role: "birth-date" });
+  expect(plan(applyExceptionTreatment(month, 1, "birth-year")).columns[1].disposition).toEqual({
+    kind: "date-age",
+    role: "birth-date",
+    precision: "year",
+  });
+  expect(plan(applyExceptionTreatment(next, 1, "remove")).columns[1].disposition).toEqual({
+    kind: "remove",
+  });
+  expect(plan(selectPatientIdColumn(next, "Fecha_Nacimiento")).columns[1].disposition).toEqual({
+    kind: "study-id",
+  });
+  const malformed = createStructuredConfiguration({
+    headers: ["Fecha_Nacimiento"],
+    rows: [["31/02/1978"]],
+  });
+  expect(availableExceptionTreatments(malformed, 0)).not.toContain("birth-year");
+});

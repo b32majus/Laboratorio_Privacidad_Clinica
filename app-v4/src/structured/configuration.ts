@@ -97,6 +97,7 @@ export const STRUCTURED_COLUMN_CLASSES: readonly ColumnClass[] = Object.freeze([
 export type StructuredAction =
   | "study-id"
   | "date-policy"
+  | "birth-year"
   | "remove"
   | "keep"
   | "pseudonymize"
@@ -114,6 +115,7 @@ export type StructuredAction =
 export const STRUCTURED_ACTIONS: readonly StructuredAction[] = Object.freeze([
   "study-id",
   "date-policy",
+  "birth-year",
   "remove",
   "keep",
   "pseudonymize",
@@ -444,8 +446,8 @@ function resolveColumnState(
     actionSource: resolved.source,
     actionLocked: locked,
     allowedActions:
-      resolved.action === "pseudonymize-entity" && !locked
-        ? Object.freeze([...allowedActions, "pseudonymize-entity"] as StructuredAction[])
+      (resolved.action === "pseudonymize-entity" || resolved.action === "birth-year") && !locked
+        ? Object.freeze([...allowedActions, resolved.action] as StructuredAction[])
         : allowedActions,
     requiresReview: resolved.action === "review-required",
     confidence: classification.confidence,
@@ -677,6 +679,23 @@ function buildConfiguration(
         throw new StructuredConfigurationError(
           "invalid-action",
           "La acción requiere una columna quasi-identificadora confirmada y compatible."
+        );
+      }
+      normalizedActionOverrides[columnIndex] = action;
+      continue;
+    }
+    if (action === "birth-year") {
+      if (
+        !ageInventory.coverage.complete ||
+        ageInventory.columns[columnIndex]?.category !== "birth-date" ||
+        (normalizedOverrides[columnIndex] ?? classification.columnClass) !== "quasi-identifier" ||
+        normalizedGroupIndices.includes(columnIndex) ||
+        (normalizedDateRoles[columnIndex] ?? "none") !== "none" ||
+        columnIndex === patientColumnIndex
+      ) {
+        throw new StructuredConfigurationError(
+          "invalid-action",
+          "El año de nacimiento requiere una columna de nacimiento compatible."
         );
       }
       normalizedActionOverrides[columnIndex] = action;
@@ -949,7 +968,11 @@ export function setStructuredDateRole(
             configuration.patientId.status === "resolved" &&
             configuration.patientId.columnIndex === columnIndex,
         })
-      : configuration.actionOverrides,
+      : Object.fromEntries(
+          Object.entries(configuration.actionOverrides).filter(
+            ([key, action]) => Number(key) !== columnIndex || action !== "birth-year"
+          )
+        ),
     configuration.groupClassifiedIndices
   );
 }
@@ -1020,7 +1043,11 @@ export function selectPatientIdColumn(
   }
   if (header !== configuration.selectedPatientIdColumn) {
     nextActionOverrides = Object.fromEntries(
-      Object.entries(nextActionOverrides).filter(([, action]) => action !== "reuse-study-id")
+      Object.entries(nextActionOverrides).filter(
+        ([key, action]) =>
+          action !== "reuse-study-id" &&
+          !(action === "birth-year" && configuration.grid.headers[Number(key)] === header)
+      )
     );
   }
   return buildConfiguration(
@@ -1094,6 +1121,27 @@ export function overrideColumnAction(
   const isPatientIdColumn =
     configuration.patientId.status === "resolved" &&
     configuration.patientId.columnIndex === columnIndex;
+  if (action === "birth-year") {
+    const inventory = deriveExceptionInventory(configuration);
+    if (
+      !inventory.coverage.complete ||
+      inventory.columns[columnIndex]?.category !== "birth-date" ||
+      column.effectiveClass !== "quasi-identifier" ||
+      column.actionLocked
+    )
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        "El año de nacimiento requiere una columna de nacimiento compatible."
+      );
+    return buildConfiguration(
+      configuration.grid,
+      configuration.selectedPatientIdColumn,
+      configuration.overrides,
+      configuration.dateRoles,
+      { ...configuration.actionOverrides, [columnIndex]: action },
+      configuration.groupClassifiedIndices
+    );
+  }
   if (action === "reuse-study-id") {
     const inventory = deriveExceptionInventory({ grid: configuration.grid });
     if (

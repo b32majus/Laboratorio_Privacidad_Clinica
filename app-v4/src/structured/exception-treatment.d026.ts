@@ -13,6 +13,8 @@ import {
 import { deriveExceptionInventory, type ExceptionCategory } from "./exception-inventory.d026";
 
 export type ExceptionTreatment =
+  | "keep"
+  | "birth-year"
   | "remove"
   | "reuse-study-id"
   | "pseudonymize"
@@ -23,6 +25,85 @@ export type ExceptionTreatment =
   | "age-band-10"
   | "age-band-15"
   | "age-band-20";
+
+/** Preserve only bounded, literal specialty labels; an arbitrary name in a
+ * Servicio column must not acquire a new shortcut to KEEP. */
+const serviceKey = (value: string) =>
+  value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim()
+    .replace(/[_ -]+/g, " ");
+const SERVICE_LABELS = new Set([
+  "alergologia",
+  "anestesiologia",
+  "anestesia",
+  "aparato digestivo",
+  "cardiologia",
+  "cirugia general",
+  "cirugia general y del aparato digestivo",
+  "cirugia cardiovascular",
+  "cirugia toracica",
+  "cirugia vascular",
+  "dermatologia",
+  "digestivo",
+  "endocrinologia",
+  "endocrinologia y nutricion",
+  "farmacia hospitalaria",
+  "geriatria",
+  "ginecologia",
+  "obstetricia y ginecologia",
+  "hematologia",
+  "medicina familiar y comunitaria",
+  "atencion primaria",
+  "medicina interna",
+  "medicina intensiva",
+  "medicina preventiva",
+  "medicina nuclear",
+  "nefrologia",
+  "neumologia",
+  "neurocirugia",
+  "neurologia",
+  "odontologia",
+  "oftalmologia",
+  "oncologia",
+  "oncologia medica",
+  "oncologia radioterapica",
+  "otorrinolaringologia",
+  "pediatria",
+  "psiquiatria",
+  "radiologia",
+  "rehabilitacion",
+  "reumatologia",
+  "traumatologia",
+  "cirugia ortopedica y traumatologia",
+  "urgencias",
+  "urologia",
+  "cuidados intensivos",
+  "enfermeria",
+  "fisioterapia",
+  "nutricion",
+  "salud mental",
+  "anatomia patologica",
+  "microbiologia",
+  "analisis clinicos",
+]);
+function serviceKeepEligible(configuration: StructuredConfiguration, index: number): boolean {
+  if (
+    !["servicio", "servicio clinico", "servicio asistencial"].includes(
+      serviceKey(configuration.grid.headers[index])
+    )
+  )
+    return false;
+  const values = configuration.grid.rows
+    .map((row) => row[index])
+    .filter((value) => value !== null && value !== undefined && value !== "");
+  return (
+    values.length > 0 &&
+    values.every((value) => typeof value === "string" && SERVICE_LABELS.has(serviceKey(value)))
+  );
+}
 
 function assertIndex(configuration: StructuredConfiguration, index: number): void {
   if (!Number.isInteger(index) || index < 0 || index >= configuration.columns.length) {
@@ -42,12 +123,21 @@ function treatmentOptions(
   if (configuration.groupClassifiedIndices.includes(index) || column.effectiveAction === "study-id")
     return [];
   if (category === "birth-date" || category === "care-date") {
-    if (column.dateRole !== "none") return ["date-policy", "remove"];
+    if (column.dateRole !== "none")
+      return category === "birth-date"
+        ? ["date-policy", "birth-year", "remove"]
+        : ["date-policy", "remove"];
     const role = category === "birth-date" ? "birth" : "visit";
     const assignedElsewhere = Object.entries(configuration.dateRoles).some(
       ([key, value]) => Number(key) !== index && value === role
     );
-    return assignedElsewhere ? ["remove"] : ["date-policy", "remove"];
+    return category === "birth-date"
+      ? assignedElsewhere
+        ? ["birth-year", "remove"]
+        : ["date-policy", "birth-year", "remove"]
+      : assignedElsewhere
+        ? ["remove"]
+        : ["date-policy", "remove"];
   }
   if (column.actionLocked) return [];
   switch (category) {
@@ -66,6 +156,12 @@ function treatmentOptions(
     case "professional":
       return ["pseudonymize", "remove"];
     case "center":
+      return [
+        ...(serviceKeepEligible(configuration, index) ? ["keep" as const] : []),
+        "pseudonymize",
+        "generalize-entity",
+        "remove",
+      ];
     case "locality":
       return ["pseudonymize", "generalize-entity", "remove"];
     case "age":
@@ -138,6 +234,22 @@ export function applyExceptionTreatment(
   }
   const category = deriveExceptionInventory(configuration).columns[index].category;
   switch (treatment) {
+    case "keep":
+      return overrideColumnAction(
+        overrideColumnClass(configuration, index, "quasi-identifier"),
+        index,
+        "keep"
+      );
+    case "birth-year":
+      return overrideColumnAction(
+        overrideColumnClass(
+          setStructuredDateRole(configuration, index, "none"),
+          index,
+          "quasi-identifier"
+        ),
+        index,
+        "birth-year"
+      );
     case "remove":
       if (category === "birth-date" || category === "care-date") {
         const cleared = setStructuredDateRole(configuration, index, "none");

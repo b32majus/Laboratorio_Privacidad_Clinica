@@ -113,6 +113,7 @@ const ACTION_LABELS: Record<StructuredAction, string> = {
   "study-id": "ID de estudio",
   "reuse-study-id": "Usar el mismo ID de estudio",
   "date-policy": "Política de fechas",
+  "birth-year": "Conservar únicamente el año de nacimiento",
   remove: "Eliminar",
   keep: "Conservar",
   pseudonymize: "Seudonimizar",

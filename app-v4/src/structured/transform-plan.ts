@@ -62,7 +62,11 @@ export type StructuredUnsupportedReason =
 
 /** The exact disposition of one column in the productive pipeline. */
 export type StructuredColumnDisposition =
-  | { readonly kind: "date-age"; readonly role: StructuredDateColumnRole }
+  | {
+      readonly kind: "date-age";
+      readonly role: StructuredDateColumnRole;
+      readonly precision?: "year";
+    }
   | { readonly kind: "study-id" }
   | { readonly kind: "reuse-study-id"; readonly primaryColumnIndex: number }
   | { readonly kind: "pseudonymize"; readonly prefix?: "MED" | "CENTRO" | "CIUDAD" }
@@ -131,6 +135,8 @@ function dispositionFor(
     case "study-id":
       return { kind: "study-id" };
     case "reuse-study-id":
+      return { kind: "unsupported", reason: "unsupported-action" };
+    case "birth-year":
       return { kind: "unsupported", reason: "unsupported-action" };
     case "date-policy":
       if (role === "visit") return { kind: "date-age", role: "visit-date" };
@@ -237,38 +243,50 @@ export function buildStructuredTransformPlan(
             kind: "preserve-clinical-pending" as const,
             schemaId: members.get(column.columnIndex)!,
           })
-        : column.effectiveAction === "generalize-entity"
-          ? column.effectiveClass === "quasi-identifier" &&
+        : column.effectiveAction === "birth-year"
+          ? inventory.coverage.complete &&
+            inventory.columns[column.columnIndex]?.category === "birth-date" &&
+            column.effectiveClass === "quasi-identifier" &&
+            !column.actionLocked &&
             !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
-            column.dateRole === "none" &&
-            (configuration.patientId.status !== "resolved" ||
-              configuration.patientId.columnIndex !== column.columnIndex) &&
-            inventory.coverage.complete &&
-            ["center", "locality"].includes(inventory.columns[column.columnIndex]?.category ?? "")
-            ? {
-                kind: "generalize-entity",
-                category: inventory.columns[column.columnIndex].category as "center" | "locality",
-              }
+            ageBandActionAllowed("birth-year", options.policyId)
+            ? { kind: "date-age", role: "birth-date", precision: "year" }
             : { kind: "unsupported", reason: "unsupported-action" }
-          : column.effectiveAction === "pseudonymize-entity"
-            ? inventory.coverage.complete &&
-              ["professional", "center", "locality"].includes(
-                inventory.columns[column.columnIndex]?.category ?? ""
-              )
+          : column.effectiveAction === "generalize-entity"
+            ? column.effectiveClass === "quasi-identifier" &&
+              !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
+              column.dateRole === "none" &&
+              (configuration.patientId.status !== "resolved" ||
+                configuration.patientId.columnIndex !== column.columnIndex) &&
+              inventory.coverage.complete &&
+              ["center", "locality"].includes(inventory.columns[column.columnIndex]?.category ?? "")
               ? {
-                  kind: "pseudonymize",
-                  prefix:
-                    entityPrefixes[
-                      ["professional", "center", "locality"].indexOf(
-                        inventory.columns[column.columnIndex].category
-                      )
-                    ],
+                  kind: "generalize-entity",
+                  category: inventory.columns[column.columnIndex].category as "center" | "locality",
                 }
               : { kind: "unsupported", reason: "unsupported-action" }
-            : column.effectiveAction === "reuse-study-id" &&
-                configuration.patientId.status === "resolved"
-              ? { kind: "reuse-study-id", primaryColumnIndex: configuration.patientId.columnIndex }
-              : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
+            : column.effectiveAction === "pseudonymize-entity"
+              ? inventory.coverage.complete &&
+                ["professional", "center", "locality"].includes(
+                  inventory.columns[column.columnIndex]?.category ?? ""
+                )
+                ? {
+                    kind: "pseudonymize",
+                    prefix:
+                      entityPrefixes[
+                        ["professional", "center", "locality"].indexOf(
+                          inventory.columns[column.columnIndex].category
+                        )
+                      ],
+                  }
+                : { kind: "unsupported", reason: "unsupported-action" }
+              : column.effectiveAction === "reuse-study-id" &&
+                  configuration.patientId.status === "resolved"
+                ? {
+                    kind: "reuse-study-id",
+                    primaryColumnIndex: configuration.patientId.columnIndex,
+                  }
+                : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
   }));
 
   const blockingColumns = columns

@@ -128,3 +128,34 @@ test("B2 · identity conflict is visible at source and cannot authorize result",
   await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(0);
   await page.screenshot({ path: test.info().outputPath("conflicto.png"), fullPage: true });
 });
+
+test("B2 · preserve clinical service and birth year in canonical downloads", async ({ page }) => {
+  await upload(
+    page,
+    [
+      "NHC,Servicio_Clinico,Fecha_Nacimiento",
+      "00012345,Reumatología,1978-06-14",
+      "00067890,Dermatología,21/11/1982",
+      "00012345,Reumatología,1978-06-14",
+    ].join("\n")
+  );
+  await page.getByLabel("Tratamiento Servicio_Clinico", { exact: true }).selectOption("keep");
+  await page.getByLabel("Tratamiento Fecha_Nacimiento", { exact: true }).selectOption("birth-year");
+  await expect(page.getByLabel("Tratamiento Fecha_Nacimiento", { exact: true })).toHaveValue(
+    "birth-year"
+  );
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const preview = page.getByRole("region", { name: "Vista previa de la tabla preparada" });
+  await expect(preview).toContainText("Reumatología");
+  await expect(preview).toContainText("1978");
+  await expect(preview).not.toContainText("1978-06-14");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const safe = readFileSync((await download.path())!, "utf8");
+  expect(safe).toContain("PAC_001,1,Reumatología,1978");
+  expect(safe).toContain("PAC_002,1,Dermatología,1982");
+  expect(safe).toContain("PAC_001,2,Reumatología,1978");
+  expect(safe).not.toMatch(/00012345|00067890|1978-06-14|21\/11\/1982/);
+});
