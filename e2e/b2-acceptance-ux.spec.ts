@@ -207,3 +207,25 @@ test("B2 · resolves uncertain and manually added columns in place without advan
   await expect(preview).not.toContainText("Notas");
   await expect(preview).not.toContainText("2024-03-12");
 });
+
+test("B2 · preserves existing visit sequence without sorting or overwriting it", async ({
+  page,
+}) => {
+  await upload(page, ["NHC,Visita_Num", "00012345,3", "00012345,1", "00067890,2"].join("\n"));
+  await page.getByRole("checkbox", { name: "Añadir columna Visita_Num" }).uncheck();
+  const clinical = page.getByRole("region", { name: "Conservación clínica" });
+  await clinical.getByRole("checkbox", { name: /Visita_Num/ }).check();
+  await clinical
+    .getByRole("checkbox", { name: /Confirmo que las variables seleccionadas/ })
+    .check();
+  await clinical.getByRole("button", { name: "Confirmar conservación clínica" }).click();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const out = readFileSync((await download.path())!, "utf8")
+    .trim()
+    .split(/\r?\n/);
+  expect(out).toEqual(["ID_ESTUDIO,Visita_Num", "PAC_001,3", "PAC_001,1", "PAC_002,2"]);
+});

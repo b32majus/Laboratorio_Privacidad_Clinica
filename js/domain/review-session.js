@@ -400,6 +400,38 @@ export function resolveSpan(session, detection) {
 }
 
 /**
+ * B2 longitudinality: only explicit encounter labels at a line or sentence
+ * boundary. The sentence boundary also supports flattened digital PDF text. The
+ * reviewer attests that they describe encounters of one patient; dates or
+ * narrative paragraphs alone are never inferred to be visits. The complete
+ * plan is suppressed if existing numbering, overlap or known distinct
+ * patient groups would make it ambiguous. No text from the source is copied
+ * into the plan. Offsets refer only to the immutable original source.
+ */
+export function getVisitHeadingPlan(session) {
+  assertSession(session);
+  const source = session.originalText;
+  if (source.length > 1000000 || (session.identityGroups?.length ?? 0) > 1 ||
+      /(?:^|[\r\n]|[.!?][ \t]+)[ \t]*(?:Visita|Consulta)[ \t]+[0-9]+\b/imu.test(source)) return Object.freeze([]);
+  const headings = [];
+  const pattern = /(^|[\r\n]|[.!?][ \t]+)([ \t]*)(Visita|Consulta)([ \t]+(?:inicial|de seguimiento))?([ \t]*):(?=[ \t\r\n]|$)/gimu;
+  const known = [...session.detections].sort((a,b) => a.start-b.start || a.end-b.end);
+  let cursor = 0;
+  for (const match of source.matchAll(pattern)) {
+    const start = match.index + match[1].length;
+    const end = match.index + match[0].length;
+    while (cursor < known.length && known[cursor].end <= start) cursor++;
+    if (cursor < known.length && known[cursor].start < end) return Object.freeze([]);
+    if (headings.length >= 1000) return Object.freeze([]);
+    const number = headings.length + 1;
+    const insertionOffset = start + match[2].length + match[3].length + (match[4]?.length ?? 0);
+    const suffix = /^visita$/iu.test(match[3]) && !match[4] ? ` ${number}` : ` (Visita ${number})`;
+    headings.push(Object.freeze({ insertionOffset, suffix }));
+  }
+  return Object.freeze(headings.length >= 2 ? headings : []);
+}
+
+/**
  * Deterministically compose source text + decisions. Spans are ordered by
  * source offsets (start, then end). The engine de-overlaps detections, but
  * if given adjacent or overlapping spans this still composes deterministically:
@@ -408,13 +440,28 @@ export function resolveSpan(session, detection) {
 function composeText(session) {
   const sorted = [...session.detections].sort((a, b) => a.start - b.start || a.end - b.end);
   let cursor = 0;
+  const headingPlan = session.visitNumbering === true ? getVisitHeadingPlan(session) : [];
+  // Only augment copied source segments, never an engine/manual replacement.
+  // The plan contains no insertion within a reviewed detection.
+  let headingCursor = 0;
+  const sourceSegment = (start, end) => {
+    let text = '';
+    let from = start;
+    while (headingCursor < headingPlan.length && headingPlan[headingCursor].insertionOffset < end) {
+      const heading = headingPlan[headingCursor++];
+      if (heading.insertionOffset < from) continue;
+      text += session.originalText.slice(from, heading.insertionOffset) + heading.suffix;
+      from = heading.insertionOffset;
+    }
+    return text + session.originalText.slice(from, end);
+  };
   let out = '';
   let afterDeletedField = false;
   let priorAddressGeneralization = false;
   let priorAddressPostal = false;
   for (const [index, detection] of sorted.entries()) {
     if (detection.end <= cursor) continue; // fully covered by a previous span
-    let before = session.originalText.slice(cursor, Math.max(cursor, detection.start));
+    let before = sourceSegment(cursor, Math.max(cursor, detection.start));
     let replacement = resolveSpan(session, detection);
     const decision = session.decisions[detection.id];
     if (
@@ -496,7 +543,7 @@ function composeText(session) {
     out += replacement;
     cursor = detection.end;
   }
-  out += session.originalText.slice(cursor);
+  out += sourceSegment(cursor, session.originalText.length);
   return out;
 }
 

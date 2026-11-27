@@ -216,3 +216,18 @@ it("B2 · recognizes only literal controlled sex categories and numeric glucose 
     derive({ headers: ["Sexo", "Sexo"], rows: [["M", "F"]] }).columns.every((c) => !c.eligible)
   ).toBe(true);
 });
+
+it("preserves a bounded existing visit reference without assuming chronology", () => {
+  const eligible = derive({
+    headers: ["Visita_Num", "Numero de visita", "Id_Visita"],
+    rows: [
+      [3, 3, 12345],
+      [1, 1, 54321],
+      [2, 2, 54322],
+    ],
+  });
+  expect(eligible.columns.map((c) => c.eligible)).toEqual([true, true, false]);
+  for (const value of ["2024-03-12", "=A1", 123456, 0, -1, 1.2, "12345678A"]) {
+    expect(derive({ headers: ["Visita_Num"], rows: [[value]] }).columns[0].eligible).toBe(false);
+  }
+});

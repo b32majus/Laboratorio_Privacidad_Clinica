@@ -59,6 +59,7 @@ import {
   processBatchItem,
   startReviewSessionAsync,
   withNarrativeDeletionMarker,
+  withNarrativeVisitNumbering,
 } from "./review/review-domain";
 import {
   type BatchItemReadOutcome,
@@ -1578,6 +1579,17 @@ export function useJobSession() {
     },
     [changeNarrative]
   );
+  const setNarrativeVisitNumbering = useCallback(
+    (expected: ReviewSession, enabled: boolean, policy: PrivacyPolicyId) => {
+      changeNarrative(
+        expected,
+        policy,
+        (session) => withNarrativeVisitNumbering(session, enabled),
+        true
+      );
+    },
+    [changeNarrative]
+  );
   const confirmTextDirectDeletions = useCallback(
     (expected: ReviewSession, ids: readonly string[]) =>
       changeNarrative(expected, undefined, (s) => confirmDirectDeletions(s, expected, ids)),
@@ -2457,6 +2469,7 @@ export function useJobSession() {
     decide,
     confirmTextDirectDeletions,
     setNarrativeDeletionMarker,
+    setNarrativeVisitNumbering,
     confirmTextSelectedProposals,
     confirmNarrativeAgeBand,
     confirmNarrativeExactClinical,

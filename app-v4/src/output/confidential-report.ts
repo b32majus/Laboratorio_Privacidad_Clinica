@@ -118,6 +118,11 @@ export function buildConfidentialReport(
         : "Revisión no completada. Este informe no autoriza la salida del resultado.",
     },
   ];
+  if (audit.visitHeadingCount)
+    blocks.push({
+      kind: "paragraph",
+      text: `Se han numerado ${audit.visitHeadingCount} encabezados de visita tras confirmación del usuario (orden del texto, no cronología inferida).`,
+    });
   if (audit.identityGroups?.length) {
     blocks.push(
       { kind: "heading", text: "Correspondencias de identidad" },

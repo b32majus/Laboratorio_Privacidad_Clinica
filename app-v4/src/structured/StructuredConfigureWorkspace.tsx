@@ -972,7 +972,9 @@ function IdentityAndNumberingPanel(props: {
                 </label>
                 <p className="sx-d026-hint">
                   Añade una columna independiente del código del paciente. Cuenta las ocurrencias en
-                  el orden de las filas; no indica orden cronológico.
+                  el orden de las filas; no indica orden cronológico. Si ya dispones de una fecha
+                  asistencial o número de visita, puedes conservar esa referencia y desmarcar esta
+                  opción.
                 </p>
               </>
             )}

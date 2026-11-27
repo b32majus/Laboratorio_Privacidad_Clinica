@@ -24,6 +24,14 @@ type ClinicalSchema = {
 };
 const SCHEMAS: readonly ClinicalSchema[] = [
   {
+    id: "existing-visit-number",
+    label: "Número de visita original (sin reordenar)",
+    aliases: ["visita num", "numero de visita", "numero visita", "n visita", "visit number"],
+    min: 1,
+    max: 999,
+    integer: true,
+  },
+  {
     id: "sex-literal",
     label: "Sexo (categoría literal, sin reinterpretar)",
     aliases: ["sexo", "sex"],

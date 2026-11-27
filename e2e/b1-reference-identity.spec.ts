@@ -272,3 +272,66 @@ for (const format of ["paste", "txt", "docx", "pdf"] as const) {
     });
   });
 }
+
+for (const format of ["paste", "txt", "docx", "pdf"] as const) {
+  test(`B1 explicit visit headings: ${format}`, async ({ page }) => {
+    const source = "NHC: 00442310.\nVisita:\nAsma.\nVisita:\nMejoría clínica.";
+    await page.goto("/");
+    if (format === "paste") await page.getByRole("textbox", { name: "Pegar texto" }).fill(source);
+    else {
+      let bytes: Uint8Array;
+      if (format === "txt") bytes = Buffer.from(source);
+      else if (format === "docx") {
+        const paras = source
+          .split("\n")
+          .map((line) => `<w:p><w:r><w:t>${line}</w:t></w:r></w:p>`)
+          .join("");
+        bytes = await packWordprocessingDocument(
+          `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paras}</w:body></w:document>`
+        );
+      } else {
+        const pdf = await PDFDocument.create();
+        const font = await pdf.embedFont(StandardFonts.Helvetica);
+        const sheet = pdf.addPage([800, 600]);
+        source
+          .split("\n")
+          .forEach((line, i) => sheet.drawText(line, { x: 35, y: 550 - i * 23, size: 12, font }));
+        bytes = await pdf.save();
+      }
+      await selectFiles(page, {
+        name: `synthetic-visits.${format}`,
+        mimeType:
+          format === "txt"
+            ? "text/plain"
+            : format === "docx"
+              ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              : "application/pdf",
+        buffer: Buffer.from(bytes),
+      });
+    }
+    await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+    const numbering = page.getByRole("checkbox", {
+      name: /encabezados corresponden a visitas del mismo paciente/,
+    });
+    await expect(numbering).not.toBeChecked();
+    await numbering.check();
+    await expect(numbering).toBeChecked();
+    await numbering.uncheck();
+    await numbering.check();
+    const group = await preview(page, "nhc", 1);
+    await group.getByRole("button", { name: /Confirmar tratamiento de 1 identificador/ }).click();
+    const out = await safe(page);
+    expect(out.replace(/\s+/g, " ").trim()).toBe(
+      "NHC: PAC_001. Visita 1: Asma. Visita 2: Mejoría clínica."
+    );
+    await page.getByRole("button", { name: "Descargar informe de auditoría", exact: true }).click();
+    await page.getByLabel("Formato de informe").selectOption("txt");
+    const [audit] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
+    ]);
+    expect(readFileSync(await audit.path(), "utf8")).toContain(
+      "Se han numerado 2 encabezados de visita"
+    );
+  });
+}

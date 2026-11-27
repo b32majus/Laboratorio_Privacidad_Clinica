@@ -73,6 +73,11 @@ export function serializeConfidentialAudit(audit: ConfidentialAudit): string {
     `restored (kept original): ${t.restored}`,
     `pending: ${t.pending}`,
     `manual detections: ${t.manual}`,
+    ...(audit.visitHeadingCount
+      ? [
+          `Visit headings numbered by explicit confirmation: ${audit.visitHeadingCount} (source order, not inferred chronology)`,
+        ]
+      : []),
     "",
     "Original ↔ replacement mapping",
     "------------------------------",

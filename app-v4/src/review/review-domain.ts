@@ -36,6 +36,7 @@ import {
   getFinalText,
   getPendingDetections,
   getPreview,
+  getVisitHeadingPlan,
   getProgress,
   resolveSpan,
   ReviewSessionError,
@@ -190,6 +191,18 @@ export function withNarrativeDeletionMarker(
   const { deletionMarker: _old, ...rest } = session;
   void _old;
   return Object.freeze({ ...rest, ...(enabled ? { deletionMarker: "XXX" as const } : {}) });
+}
+
+/** Opt-in presentation of explicit, single-patient encounter headings. */
+export function withNarrativeVisitNumbering(
+  session: ReviewSession,
+  enabled: boolean
+): ReviewSession {
+  if (enabled && getVisitHeadingPlan(session).length === 0) return session;
+  if ((session.visitNumbering === true) === enabled) return session;
+  const { visitNumbering: _old, ...rest } = session;
+  void _old;
+  return Object.freeze({ ...rest, ...(enabled ? { visitNumbering: true as const } : {}) });
 }
 
 /**

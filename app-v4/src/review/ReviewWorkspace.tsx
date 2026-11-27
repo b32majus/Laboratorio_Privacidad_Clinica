@@ -66,7 +66,7 @@ import {
 } from "react";
 
 import type { ReviewDetection, ReviewSession } from "../../../js/domain/review-session.js";
-import { getPreview, getProgress } from "../../../js/domain/review-session.js";
+import { getPreview, getProgress, getVisitHeadingPlan } from "../../../js/domain/review-session.js";
 import {
   type DecisionExtras,
   type ExplicitDecisionStatus,
@@ -181,6 +181,11 @@ export type ReviewWorkspaceProps = {
     expected: ReviewSession,
     ids: readonly string[],
     action: SelectedProposalAction,
+    policy: PrivacyPolicyId
+  ) => void;
+  readonly onSetVisitNumbering?: (
+    expected: ReviewSession,
+    enabled: boolean,
     policy: PrivacyPolicyId
   ) => void;
   readonly onSetDeletionMarker?: (
@@ -1246,6 +1251,38 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     </p>
   );
 
+  const headingCount = props.onSetVisitNumbering ? getVisitHeadingPlan(session).length : 0;
+  const visitControl = props.onSetVisitNumbering &&
+    props.policyId &&
+    (headingCount > 0 || session.visitNumbering) && (
+      <div className="mb-3 rounded border border-primary/30 bg-surface-light p-3 text-sm">
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={session.visitNumbering === true && headingCount > 0}
+            disabled={groupBlocked || headingCount === 0}
+            onChange={(e) =>
+              props.onSetVisitNumbering?.(session, e.target.checked, props.policyId!)
+            }
+          />
+          Confirmo que los encabezados corresponden a visitas del mismo paciente y quiero numerarlas
+        </label>
+        <p className="mt-1 text-xs text-neutral-700">
+          {headingCount > 0
+            ? `${headingCount} encabezados explícitos. Numeración según el orden del texto; no se deduce cronología ni se numeran otras fechas.`
+            : "La numeración se ha suspendido: los encabezados ya no son compatibles o hay más de una identidad confirmada."}
+        </p>
+        {headingCount === 0 && session.visitNumbering && (
+          <button
+            type="button"
+            className="mt-1 text-xs underline"
+            onClick={() => props.onSetVisitNumbering?.(session, false, props.policyId!)}
+          >
+            Quitar numeración
+          </button>
+        )}
+      </div>
+    );
   const markerControl = props.onSetDeletionMarker && props.policyId && (
     <label className="mb-3 flex items-center gap-2 rounded border border-primary/30 bg-surface-light p-3 text-sm">
       <input
@@ -1276,6 +1313,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       aria-labelledby="review-step-heading"
     >
       {markerControl}
+      {visitControl}
       <h2 id="review-step-heading" className="font-display text-xl font-bold text-primary-dark">
         {clinical ? "Protege la identidad. Conserva el dato clínico." : "Revisión"}
       </h2>

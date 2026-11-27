@@ -49,7 +49,11 @@ import {
   isReferenceKind,
   referenceIdentityKey,
 } from "../review/text-identity.d026";
-import { getEffectiveStatus, resolveSpan } from "../../../js/domain/review-session.js";
+import {
+  getEffectiveStatus,
+  resolveSpan,
+  getVisitHeadingPlan,
+} from "../../../js/domain/review-session.js";
 
 /**
  * Decision status of one mapping entry, derived through the single review
@@ -129,6 +133,7 @@ export interface ConfidentialAudit {
   /** Restored (kept-original) decisions as first-class data. */
   readonly restoredEntries: readonly ConfidentialAuditEntry[];
   readonly identityGroups?: readonly ConfidentialIdentityGroup[];
+  readonly visitHeadingCount?: number;
 }
 
 /**
@@ -224,6 +229,7 @@ export function buildConfidentialAudit(session: ReviewSession): ConfidentialAudi
     .map((detection) => buildEntry(session, detection))
     .sort(bySourceOffset);
   const identityGroups = getTextIdentityGroups(session);
+  const visitHeadingCount = session.visitNumbering ? getVisitHeadingPlan(session).length : 0;
   const audit = Object.freeze({
     kind: "confidential-audit" as const,
     confidential: true as const,
@@ -240,6 +246,7 @@ export function buildConfidentialAudit(session: ReviewSession): ConfidentialAudi
     }),
     restoredEntries: Object.freeze(mapping.filter((entry) => entry.keptOriginal)),
     ...(identityGroups?.length ? { identityGroups } : {}),
+    ...(visitHeadingCount > 0 ? { visitHeadingCount } : {}),
   });
   if (!isConfidentialAudit(audit)) {
     throw new ConfidentialAuditError(
@@ -322,6 +329,13 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
   if (typeof candidate.sessionId !== "string") {
     return false;
   }
+  if (
+    Object.prototype.hasOwnProperty.call(candidate, "visitHeadingCount") &&
+    (!Number.isInteger(candidate.visitHeadingCount) ||
+      Number(candidate.visitHeadingCount) < 2 ||
+      Number(candidate.visitHeadingCount) > 1000)
+  )
+    return false;
   const trace = candidate.trace;
   if (typeof trace !== "object" || trace === null) {
     return false;
@@ -449,5 +463,13 @@ function candidateKeysForAudit(value: unknown): string[] {
     typeof value === "object" &&
     value !== null &&
     Object.prototype.hasOwnProperty.call(value, "identityGroups");
-  return [...AUDIT_KEYS, ...(hasGroups ? ["identityGroups"] : [])].sort();
+  const hasVisits =
+    typeof value === "object" &&
+    value !== null &&
+    Object.prototype.hasOwnProperty.call(value, "visitHeadingCount");
+  return [
+    ...AUDIT_KEYS,
+    ...(hasGroups ? ["identityGroups"] : []),
+    ...(hasVisits ? ["visitHeadingCount"] : []),
+  ].sort();
 }

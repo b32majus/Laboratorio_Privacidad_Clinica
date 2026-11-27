@@ -1445,6 +1445,7 @@ export function App() {
                   : undefined
               }
               onSetDeletionMarker={session.setNarrativeDeletionMarker}
+              onSetVisitNumbering={session.setNarrativeVisitNumbering}
               onConfirmDirectDeletions={
                 job?.kind === "text" || job?.kind === "document"
                   ? session.confirmTextDirectDeletions

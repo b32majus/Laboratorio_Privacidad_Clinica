@@ -92,7 +92,9 @@ export function ClinicalPreservationPanel({
         Se propone conservar solo variables con significado clínico reconocido y valores
         compatibles. Una columna sin señales no es necesariamente segura. Las categorías literales
         se conservan sin reinterpretarlas; una unidad ausente no se deduce. Diagnósticos o
-        tratamientos redactados como texto requieren revisión de su contenido.
+        tratamientos redactados como texto requieren revisión de su contenido. Para conservar un
+        número de visita ya existente, desmarca la generación de Visita_Num antes de confirmar la
+        conservación.
       </p>
       <p>
         {evidence.coverage.scannedCells.toLocaleString("es-ES")} de{" "}
