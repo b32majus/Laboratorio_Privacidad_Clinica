@@ -69,6 +69,7 @@ export type ConfidentialAuditEntryStatus =
 export interface ConfidentialAuditEntry {
   readonly detectionId: string;
   readonly type: string;
+  readonly subtype?: string;
   readonly start: number;
   readonly end: number;
   /** Exact original span text, taken from the immutable session source offsets. */
@@ -189,6 +190,7 @@ function buildEntry(session: ReviewSession, detection: ReviewDetection): Confide
   return Object.freeze({
     detectionId: detection.id,
     type: detection.type,
+    ...(detection.subtype !== undefined ? { subtype: detection.subtype } : {}),
     start: detection.start,
     end: detection.end,
     original: detection.original,
@@ -254,7 +256,14 @@ function isAuditEntry(value: unknown): boolean {
   }
   const candidate = value as Record<string, unknown>;
   const own = new Set(Object.keys(candidate));
-  if (!ENTRY_KEYS.every((key) => own.has(key))) {
+  if (
+    !ENTRY_KEYS.every((key) => own.has(key)) ||
+    [...own].some(
+      (key) =>
+        !ENTRY_KEYS.includes(key) &&
+        !["type", "subtype", "note", "proposed", "replacement", "deletionMarked"].includes(key)
+    )
+  ) {
     return false;
   }
   if (
@@ -284,7 +293,7 @@ function isAuditEntry(value: unknown): boolean {
   ) {
     return false;
   }
-  for (const key of ["note", "proposed", "replacement"] as const) {
+  for (const key of ["note", "proposed", "replacement", "subtype"] as const) {
     if (candidate[key] !== undefined && typeof candidate[key] !== "string") {
       return false;
     }
