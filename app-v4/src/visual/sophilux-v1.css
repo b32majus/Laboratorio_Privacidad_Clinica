@@ -4482,3 +4482,31 @@
   .sophilux-shell .sx-sitebar .sx-brand-name { font-size: 20px; }
   .sophilux-shell .sx-sitebar .sx-brand-sub { display: block; }
 }
+
+/* B1: compact, contextual inspector. */
+.sophilux-shell .sx-review-inspector { background: var(--sx-paper); border: 1px solid var(--sx-line-strong); border-radius: 12px; padding: 16px; }
+.sx-inspector-heading { min-width: 0; }
+.sx-inspector-heading h3 { font-family: var(--sx-sans); font-size: 20px; font-weight: 650; color: var(--sx-rose-deep); }
+.sx-inspector-progress { font-size: 12px; color: var(--sx-ink-soft); }
+.sx-inspector-facts { display: grid; gap: 12px; margin-top: 12px; }
+.sx-inspector-status { justify-self: start; padding: 4px 9px; border: 1px solid var(--sx-line-strong); border-radius: 8px; color: var(--sx-ink); font-size: 12px; font-weight: 600; }
+.sx-inspector-status[data-status="accepted"], .sx-inspector-status[data-status="modified"] { color: var(--sx-sage); border-color: var(--sx-sage); }
+.sx-inspector-context { background: white; border: 1px solid var(--sx-line); border-radius: 8px; padding: 12px; }
+.sx-inspector-context dt, .sx-inspector-transformation dt { font-size: 12px; font-weight: 600; color: var(--sx-ink-soft); margin-bottom: 6px; }
+.sx-inspector-context dd { font-size: 14px; line-height: 1.6; }
+.sx-inspector-context mark { background: var(--sx-rose-soft); color: var(--sx-ink); border-radius: 3px; padding: 1px 2px; font-weight: 650; }
+.sx-inspector-transformation { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: center; background: var(--sx-paper-muted); border: 1px solid var(--sx-line); border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.sx-inspector-original dd { text-decoration: line-through; color: var(--sx-ink-soft); }
+.sx-inspector-proposed dd { color: var(--sx-sage); font-weight: 650; }
+.sx-inspector-arrow { color: var(--sx-sage); font-size: 18px; }
+.sx-inspector-actions { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.sx-inspector-actions > button { flex: 1 1 auto; width: auto; min-height: 40px; }
+.sx-inspector-actions > [role="status"], .sx-inspector-actions > p { flex-basis: 100%; }
+.sx-inspector-replacement { display: flex; gap: 8px; align-items: stretch; }
+.sx-inspector-replacement input { min-width: 0; flex: 1 1 0; width: auto; }
+.sx-inspector-replacement button { flex: 0 0 auto; width: auto; min-height: 40px; }
+@media (max-width: 480px) {
+  .sx-inspector-actions > button { flex: 1 1 130px; }
+  .sx-inspector-replacement { flex-wrap: wrap; }
+  .sx-inspector-replacement input { flex: 1 1 100%; }
+}

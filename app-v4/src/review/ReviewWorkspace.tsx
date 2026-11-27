@@ -2033,7 +2033,31 @@ function InspectorPane(props: {
       className={`sx-review-inspector min-w-0 break-words rounded border border-primary bg-surface-light p-3 self-start ${focusRing}`}
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="font-display text-base font-bold text-primary-dark">Decisión actual</h3>
+        <div className="sx-inspector-heading">
+          <p className="sx-d026-eyebrow">Revisión individual</p>
+          <h3>
+            {selected
+              ? ((
+                  {
+                    dni: "Documento de identidad",
+                    nie: "Documento de identidad",
+                    nhc: "Número de historia clínica",
+                    telefono: "Teléfono de contacto",
+                    email: "Correo electrónico",
+                    paciente: "Nombre del paciente",
+                    profesional: "Nombre del profesional",
+                    iniciales_identificativas: "Iniciales identificativas",
+                    hospital: "Centro sanitario",
+                    ciudad: "Localidad",
+                  } as Record<string, string>
+                )[selected.subtype ?? ""] ?? selected.type)
+              : "Revisión de hallazgos"}
+          </h3>
+          <p className="sx-inspector-progress">
+            {session.detections.filter((d) => decisionStatusOf(session, d.id) !== "pending").length}{" "}
+            de {session.detections.length} revisados
+          </p>
+        </div>
         <button
           ref={props.shortcutHelpRef}
           type="button"
@@ -2134,23 +2158,46 @@ function InspectorPane(props: {
         </p>
       ) : (
         <>
-          <dl className="mt-2 space-y-1 text-sm text-neutral-800">
-            <div className="flex flex-wrap gap-x-2">
-              <dt className="font-semibold">Original</dt>
-              <dd aria-live="polite" aria-atomic="true">
-                <code className="font-mono">{selected.original}</code>
-              </dd>
-            </div>
-            <div>
-              <dt className="font-semibold">Contexto</dt>
-              <dd className="font-mono">
-                {session.originalText.slice(Math.max(0, selected.start - 24), selected.start)}[
-                {selected.original}]{session.originalText.slice(selected.end, selected.end + 24)}
-              </dd>
-            </div>
-            <div className="flex flex-wrap gap-x-2">
-              <dt className="font-semibold">Decisión actual</dt>
+          <dl className="sx-inspector-facts">
+            <div
+              className="sx-inspector-status"
+              data-status={decisionStatusOf(session, selected.id)}
+            >
+              <dt className="sr-only">Decisión actual</dt>
               <dd>{CURRENT_DECISION_LABELS[decisionStatusOf(session, selected.id)]}</dd>
+            </div>
+            <div className="sx-inspector-context">
+              <dt>Contexto original</dt>
+              <dd className="whitespace-pre-wrap">
+                {session.originalText.slice(Math.max(0, selected.start - 48), selected.start)}
+                <mark>{selected.original}</mark>
+                {session.originalText.slice(selected.end, selected.end + 48)}
+              </dd>
+            </div>
+            <div className="sx-inspector-transformation">
+              <div className="sx-inspector-original">
+                <dt>Original</dt>
+                <dd aria-live="polite" aria-atomic="true">
+                  <code>{selected.original}</code>
+                </dd>
+              </div>
+              <span aria-hidden="true" className="sx-inspector-arrow">
+                →
+              </span>
+              <div className="sx-inspector-proposed">
+                <dt className="font-semibold">Sustitución propuesta</dt>
+                <dd>
+                  {selected.proposed === undefined ? (
+                    <span>Sin propuesta</span>
+                  ) : selected.proposed === "" ? (
+                    <span>
+                      <code className="font-mono">(vacío)</code> — eliminación
+                    </span>
+                  ) : (
+                    <code className="font-mono">{selected.proposed}</code>
+                  )}
+                </dd>
+              </div>
             </div>
           </dl>
           <details className="mt-2 text-sm">
@@ -2163,20 +2210,6 @@ function InspectorPane(props: {
                 <dd>
                   {selected.type}
                   {selected.subtype ? ` / ${selected.subtype}` : ""}
-                </dd>
-              </div>
-              <div>
-                <dt className="font-semibold">Sustitución propuesta</dt>
-                <dd>
-                  {selected.proposed === undefined ? (
-                    <span>Sin propuesta</span>
-                  ) : selected.proposed === "" ? (
-                    <span>
-                      <code className="font-mono">(vacío)</code> — eliminación
-                    </span>
-                  ) : (
-                    <code className="font-mono">{selected.proposed}</code>
-                  )}
                 </dd>
               </div>
               <div>
@@ -2216,56 +2249,86 @@ function InspectorPane(props: {
       )}
       {selected && !linkedGroup && (
         <div className="mt-3 space-y-3 border-t border-primary pt-3">
-          {selected.proposed !== undefined && (
-            <p className="text-sm">
-              Propuesta: {selected.proposed === "" ? "eliminar este dato" : selected.proposed}.
-            </p>
-          )}
           {selected.lowConfidence === true && (
             <p className="text-sm font-semibold">
               Candidato de baja confianza: requiere una decisión explícita.
             </p>
           )}
-          {props.reviewComplete ? (
-            finishedNotice
-          ) : selected.proposed === undefined ? (
-            <>
-              {/*
+          <div className="sx-inspector-actions">
+            {props.reviewComplete ? (
+              finishedNotice
+            ) : selected.proposed === undefined ? (
+              <>
+                {/*
                 Corrective C1: 'accepted' completes an EXISTING proposal; a
                 detection without one must not offer a working Accept action.
                 The factual reason is visible text (never color alone) and
                 linked via aria-describedby; modification/restore stay
                 available so the review can still be completed legitimately.
               */}
+                <button
+                  type="button"
+                  disabled
+                  aria-describedby="accept-no-proposal-note"
+                  className={`w-full cursor-not-allowed rounded bg-neutral-200 px-3 py-1.5 text-sm font-semibold text-neutral-600 ${focusRing}`}
+                >
+                  Aceptar propuesta
+                </button>
+                <p id="accept-no-proposal-note" className="text-xs text-neutral-700">
+                  No hay propuesta que aceptar: aplica una modificación o conserva el original.
+                </p>
+              </>
+            ) : (
               <button
                 type="button"
-                disabled
-                aria-describedby="accept-no-proposal-note"
-                className={`w-full cursor-not-allowed rounded bg-neutral-200 px-3 py-1.5 text-sm font-semibold text-neutral-600 ${focusRing}`}
+                data-guard-repeated-decision
+                onClick={() => props.onDecide(selected.id, "accepted")}
+                onKeyDown={(event) => {
+                  // Enter autorepeat can synthesize successive clicks on the
+                  // newly selected entity without a second deliberate keypress.
+                  if (event.repeat && (event.key === "Enter" || event.key === " ")) {
+                    event.preventDefault();
+                  }
+                }}
+                className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
               >
-                Aceptar detección
+                Aceptar propuesta
               </button>
-              <p id="accept-no-proposal-note" className="text-xs text-neutral-700">
-                No hay propuesta que aceptar: aplica una modificación o conserva el original.
-              </p>
-            </>
-          ) : (
+            )}
+            {props.clinicalExceptions &&
+              props.onRemove &&
+              selected.proposed !== "" &&
+              decisionStatusOf(session, selected.id) === "pending" && (
+                <button
+                  type="button"
+                  className={`w-full rounded border border-primary-dark px-3 py-2 text-sm font-semibold ${focusRing}`}
+                  onClick={(e) => {
+                    if (e.detail < 2) props.onRemove?.(selected.id);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
+                  }}
+                  disabled={Boolean(
+                    props.replacementDraft ||
+                    props.noteDraft ||
+                    props.manualCapture ||
+                    props.keepOriginalPending
+                  )}
+                >
+                  Eliminar fragmento
+                </button>
+              )}
             <button
+              ref={props.keepOriginalRef}
               type="button"
-              data-guard-repeated-decision
-              onClick={() => props.onDecide(selected.id, "accepted")}
-              onKeyDown={(event) => {
-                // Enter autorepeat can synthesize successive clicks on the
-                // newly selected entity without a second deliberate keypress.
-                if (event.repeat && (event.key === "Enter" || event.key === " ")) {
-                  event.preventDefault();
-                }
-              }}
-              className={`w-full rounded bg-primary-dark px-3 py-1.5 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
+              onClick={props.onKeepOriginal}
+              aria-expanded={props.keepOriginalPending}
+              aria-controls={props.keepOriginalPending ? "keep-original-confirmation" : undefined}
+              className={`w-full rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
             >
-              Aceptar detección
+              Conservar original
             </button>
-          )}
+          </div>
           {props.clinicalExceptions &&
             props.policyId &&
             props.onConfirmFalsePositive &&
@@ -2371,28 +2434,6 @@ function InspectorPane(props: {
             />
           )}
           {props.clinicalExceptions &&
-            props.onRemove &&
-            decisionStatusOf(session, selected.id) === "pending" && (
-              <button
-                type="button"
-                className={`w-full rounded border border-primary-dark px-3 py-2 text-sm font-semibold ${focusRing}`}
-                onClick={(e) => {
-                  if (e.detail < 2) props.onRemove?.(selected.id);
-                }}
-                onKeyDown={(e) => {
-                  if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
-                }}
-                disabled={Boolean(
-                  props.replacementDraft ||
-                  props.noteDraft ||
-                  props.manualCapture ||
-                  props.keepOriginalPending
-                )}
-              >
-                Eliminar fragmento
-              </button>
-            )}
-          {props.clinicalExceptions &&
             props.onResetDecision &&
             decisionStatusOf(session, selected.id) !== "pending" && (
               <button
@@ -2423,41 +2464,33 @@ function InspectorPane(props: {
                 modificación. Conservar las iniciales originales bloquea la salida.
               </p>
             )}
-            <input
-              ref={props.replacementRef}
-              id="replacement-input"
-              type="text"
-              value={props.replacementDraft}
-              onChange={(event) => props.onReplacementDraft(event.target.value)}
-              className={`mt-1 w-full rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
-            />
-            <button
-              type="button"
-              data-guard-repeated-decision={props.clinicalExceptions || undefined}
-              onClick={() => props.onDecide(selected.id, "modified")}
-              onKeyDown={(event) => {
-                if (
-                  props.clinicalExceptions &&
-                  event.repeat &&
-                  (event.key === "Enter" || event.key === " ")
-                )
-                  event.preventDefault();
-              }}
-              className={`mt-1 w-full rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
-            >
-              Aplicar modificación
-            </button>
+            <div className="sx-inspector-replacement">
+              <input
+                ref={props.replacementRef}
+                id="replacement-input"
+                type="text"
+                value={props.replacementDraft}
+                onChange={(event) => props.onReplacementDraft(event.target.value)}
+                className={`mt-1 w-full rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
+              />
+              <button
+                type="button"
+                data-guard-repeated-decision={props.clinicalExceptions || undefined}
+                onClick={() => props.onDecide(selected.id, "modified")}
+                onKeyDown={(event) => {
+                  if (
+                    props.clinicalExceptions &&
+                    event.repeat &&
+                    (event.key === "Enter" || event.key === " ")
+                  )
+                    event.preventDefault();
+                }}
+                className={`mt-1 w-full rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
+              >
+                Aplicar modificación
+              </button>
+            </div>
           </div>
-          <button
-            ref={props.keepOriginalRef}
-            type="button"
-            onClick={props.onKeepOriginal}
-            aria-expanded={props.keepOriginalPending}
-            aria-controls={props.keepOriginalPending ? "keep-original-confirmation" : undefined}
-            className={`w-full rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
-          >
-            Conservar original
-          </button>
           {props.keepOriginalPending && (
             <div
               id="keep-original-confirmation"

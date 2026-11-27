@@ -243,7 +243,7 @@ test("mobile selection routes directly to the decision controls without recordin
   // Focus is handed to the inspector, so the decision controls are directly operable.
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
   await expect(inspector).toBeFocused();
-  await expect(inspector.getByRole("button", { name: "Aceptar detección" })).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "Aceptar propuesta" })).toBeVisible();
 
   // The route is navigation only: selection never records a decision.
   await expectProgressFacts(page, "Pendientes: 4");

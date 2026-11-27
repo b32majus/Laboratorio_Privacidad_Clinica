@@ -233,7 +233,7 @@ describe("network invariant monitor", () => {
         .querySelector("button");
       expect(firstDetectionButton).not.toBeNull();
       fireEvent.click(firstDetectionButton as HTMLElement);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
       expect(progress).toHaveTextContent("Aceptadas: 1");
       expect(monitor.attempts()).toHaveLength(0);
 

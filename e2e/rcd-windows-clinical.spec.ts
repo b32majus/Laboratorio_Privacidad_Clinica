@@ -16,7 +16,7 @@ for (const [policy, exact] of [["Estándar",true],["IA externa",true],["Estricta
     const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
     for(const marker of [/J\. R\. M\./,/M\. R\./]){
       await hits.getByRole("button",{name:marker}).click();
-      await inspector.getByRole("button",{name:"Aceptar detección",exact:true}).click();
+      await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
     }
     await hits.getByRole("button",{name:/54 años/}).click();
     const control=inspector.getByRole("combobox",{name:"Conservación clínica exacta"});
@@ -28,7 +28,7 @@ for (const [policy, exact] of [["Estándar",true],["IA externa",true],["Estricta
       await confirm.click();
     }else{
       await expect(control).toHaveCount(0);
-      await inspector.getByRole("button",{name:"Aceptar detección",exact:true}).click();
+      await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
     }
     await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
     await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
@@ -69,7 +69,7 @@ test("Short discharge date does not exempt patient initials", async ({page}) => 
   await openDetailedReview(page);
   await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/T\. A\./}).click();
   const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
-  await inspector.getByRole("button",{name:"Aceptar detección",exact:true}).click();
+  await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
   await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
   await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
   const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);

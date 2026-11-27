@@ -79,7 +79,7 @@ for (const width of [375, 1280]) {
     const currentOriginal = inspector.locator('dt:text-is("Original") + dd');
     const next = inspector.getByRole("button", { name: "Siguiente pendiente" });
     const previous = inspector.getByRole("button", { name: "Anterior pendiente" });
-    const accept = inspector.getByRole("button", { name: "Aceptar detección" });
+    const accept = inspector.getByRole("button", { name: "Aceptar propuesta" });
     const progress = page.getByRole("status", { name: "Progreso de la revisión" });
     const pendingCount = page.getByRole("status", { name: "Resumen de hallazgos" });
     const noOverflow = async () => {

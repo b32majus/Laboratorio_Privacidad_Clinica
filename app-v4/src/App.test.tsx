@@ -564,7 +564,7 @@ describe("App review workspace (T07)", () => {
       .getAllByRole("list", { name: /hallazgos/i })[0]
       .querySelector("button") as HTMLElement;
     fireEvent.click(firstDetection);
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(screen.getByRole("status", { name: /progreso de la revisión/i })).toHaveTextContent(
       "Aceptadas: 1"
     );
@@ -680,7 +680,7 @@ describe("App privacy gate (T08 U3)", () => {
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -722,7 +722,7 @@ describe("App privacy gate (T08 U3)", () => {
     await createReviewJob();
     const list = screen.getAllByRole("list", { name: /hallazgos/i })[0];
     fireEvent.click(within(list).queryAllByRole("button")[0] as HTMLElement);
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     const pending = pendingCount();
     expect(pending).toBeGreaterThan(0);
 
@@ -783,7 +783,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -972,7 +972,7 @@ describe("App single-item Result revisit provenance (issue #84 correction)", () 
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -1038,7 +1038,7 @@ describe("App document intake (T06)", () => {
     expect(screen.getByRole("status", { name: "Revisión completada" })).toHaveTextContent(
       "Todas las propuestas revisadas"
     );
-    expect(screen.queryByRole("button", { name: "Aceptar detección" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Aceptar propuesta" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Conservar original$/ }));
     const oldConfirm = screen.getByRole("button", { name: "Sí, conservar original" });
     fireEvent.click(screen.getByRole("button", { name: "Nuevo trabajo" }));
@@ -1235,7 +1235,7 @@ describe("App export step (T08 U4)", () => {
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -1393,7 +1393,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
       fireEvent.click(first);
       fireEvent.click(
         screen.getByRole("button", {
-          name: restore ? /^Conservar original$/ : /^Aceptar detección$/,
+          name: restore ? /^Conservar original$/ : /^Aceptar propuesta$/,
         })
       );
       const confirm = screen.queryByRole("button", { name: "Sí, conservar original" });
@@ -1765,7 +1765,7 @@ describe("App structured Configure workspace (T20 #24)", () => {
         name: /12345678A/,
       })
     );
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Continuar a la comprobación de privacidad" })
     );

@@ -148,7 +148,7 @@ describe("Review productivity — current context", () => {
     expect(inspector).toHaveTextContent("612345678");
     expect(ref.current).toBe(initial);
     fireEvent.click(detectionSpanButton("2024/089756"));
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     view.rerender(<Harness initial={initial} sessionRef={ref} />);
     expect(inspector).toHaveTextContent("2024/089756");
     expect(inspector).toHaveTextContent("Decisión actualAceptada");
@@ -295,7 +295,7 @@ describe("Review productivity — decision continuity", () => {
     fireEvent.change(screen.getByLabelText("Nota (opcional)"), {
       target: { value: "Nota guardada" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(ref.current.decisions[initial.detections[0].id].note).toBe("Nota guardada");
     // D-025 V3: successful Accept now selects the next pending item. Explicit
     // navigation is no longer needed; every pending item still needs its own click.
@@ -304,12 +304,12 @@ describe("Review productivity — decision continuity", () => {
       "612345678"
     );
     expect(ref.current.decisions[initial.detections[1].id]).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(screen.getByRole("complementary", { name: "Inspector del hallazgo" })).toHaveTextContent(
       "2024/089756"
     );
     expect(ref.current.decisions[initial.detections[2].id]).toBeUndefined();
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(screen.getByText(/^Sin pendientes\./)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Siguiente pendiente" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anterior pendiente" })).toBeDisabled();
@@ -731,7 +731,7 @@ describe("ReviewWorkspace — decision actions mutate the session", () => {
     const sessionRef = { current: buildSession() };
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
-    fireEvent.click(screen.getByRole("button", { name: /aceptar detección/i }));
+    fireEvent.click(screen.getByRole("button", { name: /aceptar propuesta/i }));
 
     const progress = screen.getByRole("status", { name: /progreso de la revisión/i });
     expect(progress).toHaveTextContent("Pendientes: 2");
@@ -793,7 +793,7 @@ describe("ReviewWorkspace — decision actions mutate the session", () => {
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     // Make one explicit decision first.
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
-    fireEvent.click(screen.getByRole("button", { name: /aceptar detección/i }));
+    fireEvent.click(screen.getByRole("button", { name: /aceptar propuesta/i }));
 
     const before = sessionRef.current;
     selectSource(WORD_START, WORD_END);
@@ -837,7 +837,7 @@ describe("ReviewWorkspace — decision actions mutate the session", () => {
     const sessionRef = { current: buildSession() };
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
-    fireEvent.click(screen.getByRole("button", { name: /aceptar detección/i }));
+    fireEvent.click(screen.getByRole("button", { name: /aceptar propuesta/i }));
     // D-025 auto-advances after confirmed Accept; return intentionally to the
     // already-decided entity to verify manual-marking Cancel preserves it.
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
@@ -1191,7 +1191,7 @@ describe("ReviewWorkspace — accepted requires an existing proposal (C1)", () =
     const sessionRef = { current: manualNoProposalSession() };
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("2024/089756"));
-    const accept = screen.getByRole("button", { name: /aceptar detección/i });
+    const accept = screen.getByRole("button", { name: /aceptar propuesta/i });
     expect(accept).toBeDisabled();
     // Clicking the disabled action records no decision (domain unchanged).
     fireEvent.click(accept);
@@ -1223,7 +1223,7 @@ describe("ReviewWorkspace — accepted requires an existing proposal (C1)", () =
     const sessionRef = { current: buildSession() };
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("612345678")); // proposed === "" (deletion)
-    const accept = screen.getByRole("button", { name: /aceptar detección/i });
+    const accept = screen.getByRole("button", { name: /aceptar propuesta/i });
     expect(accept).toBeEnabled();
     fireEvent.click(accept);
     expect(screen.getByRole("status", { name: /progreso de la revisión/i })).toHaveTextContent(
@@ -1239,7 +1239,7 @@ describe("ReviewWorkspace — transient UI state never certifies or mutates revi
     const sessionRef = { current: buildSession() };
     const { rerender } = render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
-    fireEvent.click(screen.getByRole("button", { name: /aceptar detección/i }));
+    fireEvent.click(screen.getByRole("button", { name: /aceptar propuesta/i }));
     const afterDecision = sessionRef.current;
 
     // Re-render with the same domain state (navigation away/back in App).
@@ -1262,7 +1262,7 @@ describe("ReviewWorkspace — filters", () => {
     const sessionRef = { current: buildSession() };
     render(<Harness initial={sessionRef.current} sessionRef={sessionRef} />);
     fireEvent.click(detectionSpanButton("Carmen Sánchez"));
-    fireEvent.click(screen.getByRole("button", { name: /aceptar detección/i }));
+    fireEvent.click(screen.getByRole("button", { name: /aceptar propuesta/i }));
 
     fireEvent.click(screen.getByRole("button", { name: /^Pendientes/ }));
     let list = screen.getByRole("list", { name: /hallazgos/i });

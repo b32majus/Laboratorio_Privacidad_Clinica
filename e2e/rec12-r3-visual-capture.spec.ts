@@ -132,7 +132,7 @@ for (const width of [1440, 375]) {
       .getByRole("button", { name: new RegExp(REVIEW_EMAIL.replace(".", "\\.")) })
       .click();
     await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
-    await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
     await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })

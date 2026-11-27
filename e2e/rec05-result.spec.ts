@@ -129,7 +129,7 @@ async function decideAllPendingThroughUi(page: Page): Promise<void> {
   for (let guard = 0; guard < 200; guard += 1) {
     if ((await detections.count()) === 0) break;
     await detections.first().click();
-    const accept = page.getByRole("button", { name: "Aceptar detección" });
+    const accept = page.getByRole("button", { name: "Aceptar propuesta" });
     if (await accept.isEnabled()) {
       await accept.click();
     } else {
@@ -389,7 +389,7 @@ test("a deliberately kept identifier blocks Safe; correcting it permits identica
   // D026: a recorded decision (the deliberately restored original) is corrected
   // through the explicit undo — never silently overwritten (D026_C1_DISENO_TEXTO.md).
   await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
-  await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
   // Positive byte-exact oracle after correcting the incompatible decision.

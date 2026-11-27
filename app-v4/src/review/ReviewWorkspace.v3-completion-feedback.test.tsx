@@ -57,7 +57,7 @@ describe("D025 UX · comunicar estado de cada palabra y final de revisión", () 
     expect(pending).toHaveClass("sx-v3-source-status--pending");
     expect(source()).toHaveTextContent("Carmen Sánchez");
     expect(screen.getByText("Pendiente", { selector: ".sx-v3-review-legend-label" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     const accepted = within(source()).getByRole("button", { name: /Carmen Sánchez/ });
     const next = within(source()).getByRole("button", { name: /05\/01\/2024/ });
     expect(accepted).toHaveClass("sx-v3-source-status--accepted");
@@ -74,16 +74,16 @@ describe("D025 UX · comunicar estado de cada palabra y final de revisión", () 
   it("al terminar muestra aviso junto al antiguo botón Aceptar y no deja un botón que parece atascado", () => {
     const ref = { current: base };
     render(<Harness initial={base} current={ref} />);
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(screen.queryByRole("status", { name: "Revisión completada" })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(getProgress(ref.current).pending).toBe(0);
     expect(getProgress(ref.current).canFinalize).toBe(true);
     const complete = within(inspector()).getByRole("status", { name: "Revisión completada" });
     expect(complete).toBeVisible();
     expect(complete).toHaveTextContent("Todas las propuestas revisadas");
     expect(complete).toHaveTextContent("Ver resultado");
-    expect(within(inspector()).queryByRole("button", { name: "Aceptar detección" })).toBeNull();
+    expect(within(inspector()).queryByRole("button", { name: "Aceptar propuesta" })).toBeNull();
     expect(screen.getByText(/^Sin pendientes\./)).toBeVisible();
     expect(within(inspector()).getByRole("button", { name: "Aplicar modificación" })).toBeEnabled();
     expect(within(source()).getByRole("button", { name: /05\/01\/2024/ })).toHaveClass(

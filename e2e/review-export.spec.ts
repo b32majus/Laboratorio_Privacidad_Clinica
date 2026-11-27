@@ -165,10 +165,10 @@ for (const width of [375, 1280]) {
     // Accepted: phone and NHC disappear from the final text (deletion proposals).
     if (width === 375) await returnToList();
     await selectDetection(new RegExp(TELEFONO.replace("-", "-")));
-    await page.getByRole("button", { name: "Aceptar detección" }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta" }).click();
     if (width === 375) await returnToList();
     await selectDetection(new RegExp(NHC));
-    await page.getByRole("button", { name: "Aceptar detección" }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta" }).click();
     await expectProgressFacts(page, "Pendientes: 0");
 
     // --- Manual detection affects the final output --------------------------
@@ -275,7 +275,7 @@ for (const width of [375, 1280]) {
     await openDetailedReview(page);
     await selectDetection(new RegExp(EMAIL.replace(".", "\\.")));
     await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
-    await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
     await expectProgressFacts(page, "Original conservado: 0", "Pendientes: 0");
     await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
     await page.getByRole("button", { name: "Ir al resultado" }).click();

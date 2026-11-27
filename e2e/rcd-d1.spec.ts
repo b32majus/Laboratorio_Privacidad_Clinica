@@ -19,7 +19,7 @@ for (const [source, expected] of forms) {
     await openDetailedReview(page);
     await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/J\. R\. M\./}).click();
     const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
-    await inspector.getByRole("button",{name:"Aceptar detección",exact:true}).click();
+    await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
     await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
     await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);

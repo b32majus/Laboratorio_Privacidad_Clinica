@@ -65,7 +65,7 @@ test("R3 Revisión at 1440: 24 real findings, document and decisions co-visible"
     .getByRole("button")
     .first()
     .click();
-  const accept = workspace.getByRole("button", { name: "Aceptar detección" });
+  const accept = workspace.getByRole("button", { name: "Aceptar propuesta" });
   await accept.scrollIntoViewIfNeeded();
   await expect(accept).toBeInViewport({ ratio: 1 });
   await workspace
@@ -98,7 +98,7 @@ test("D026 Revisión at 375: categories and explicit document route, filters rem
     .click();
   await expect(workspace.locator(".sx-review-document")).toBeVisible();
   await expect(workspace.locator(".sx-review-inspector")).toBeVisible();
-  const accept = workspace.getByRole("button", { name: "Aceptar detección" });
+  const accept = workspace.getByRole("button", { name: "Aceptar propuesta" });
   await accept.scrollIntoViewIfNeeded();
   await expect(accept).toBeInViewport({ ratio: 1 });
   await expectProgressFacts(page, "Pendientes: 4");
@@ -177,7 +177,7 @@ for (const width of [1440, 375]) {
       .getByRole("button", { name: new RegExp(REVIEW_EMAIL.replace(".", "\\.")) })
       .click();
     await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
-    await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+    await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
     await page.getByRole("button", { name: "Ver resultado" }).click();
     await expect(result).toHaveAttribute("data-result-state", "ready");
     const preview = result.getByRole("region", { name: "Vista previa de salida Safe" });

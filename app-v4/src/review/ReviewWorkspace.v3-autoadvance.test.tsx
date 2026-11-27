@@ -57,7 +57,7 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
     const ref = { current: session };
     render(<Harness initial={session} current={ref} />);
     expect(within(inspector()).getByText("DATOS_01", { selector: "code" })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(within(inspector()).getByText("DATOS_02", { selector: "code" })).toBeInTheDocument();
     expect(getProgress(ref.current).accepted).toBe(1);
     expect(getProgress(ref.current).pending).toBe(23);
@@ -73,7 +73,7 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
   it("24 aceptaciones son 24 actos humanos, sin decisión automática sobre el siguiente", () => {
     const ref = { current: session };
     render(<Harness initial={session} current={ref} />);
-    const accept = screen.getByRole("button", { name: "Aceptar detección" });
+    const accept = screen.getByRole("button", { name: "Aceptar propuesta" });
     for (let i = 0; i < TOKENS.length; i++) {
       expect(within(inspector()).getByText(TOKENS[i], { selector: "code" })).toBeInTheDocument();
       expect(getProgress(ref.current).accepted).toBe(i);
@@ -91,7 +91,7 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
   it("un doble clic del ratón no acepta involuntariamente dos hallazgos consecutivos", () => {
     const ref = { current: session };
     render(<Harness initial={session} current={ref} />);
-    const accept = screen.getByRole("button", { name: "Aceptar detección" });
+    const accept = screen.getByRole("button", { name: "Aceptar propuesta" });
     fireEvent.click(accept, { detail: 1 });
     expect(getProgress(ref.current).accepted).toBe(1);
     expect(within(inspector()).getByText("DATOS_02", { selector: "code" })).toBeInTheDocument();
@@ -106,7 +106,7 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
     render(<Harness initial={session} current={ref} />);
     const list = screen.getByRole("list", { name: /^Hallazgos$/ });
     fireEvent.click(within(list).getByRole("button", { name: /DATOS_02/ }), { detail: 1 });
-    const accept = screen.getByRole("button", { name: "Aceptar detección" });
+    const accept = screen.getByRole("button", { name: "Aceptar propuesta" });
     fireEvent.click(accept, { detail: 2 });
     expect(getProgress(ref.current).accepted).toBe(1);
     expect(ref.current.decisions[session.detections[1].id]?.status).toBe("accepted");
@@ -119,7 +119,7 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
     render(<Harness initial={session} current={ref} />);
     const original = within(inspector()).getByText("DATOS_01", { selector: "code" });
     expect(original.parentElement).toHaveAttribute("aria-live", "polite");
-    const accept = screen.getByRole("button", { name: "Aceptar detección" });
+    const accept = screen.getByRole("button", { name: "Aceptar propuesta" });
     expect(fireEvent.keyDown(accept, { key: "Enter", repeat: true })).toBe(false);
     expect(ref.current.decisions).toEqual({});
     fireEvent.click(accept, { detail: 1 });
@@ -132,7 +132,7 @@ describe("D-025 C2 · aceptar y avanzar en ReviewSession REAL", () => {
   it("si el puente no confirma un guardado, no avanza ni acepta la siguiente entidad", () => {
     const onDecide = vi.fn();
     render(<ReviewWorkspace session={session} onDecide={onDecide} onAddManual={vi.fn()} />);
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(onDecide).toHaveBeenCalledExactlyOnceWith(session.detections[0].id, "accepted", {});
     expect(within(inspector()).getByText("DATOS_01", { selector: "code" })).toBeInTheDocument();
     expect(session.decisions).toEqual({});

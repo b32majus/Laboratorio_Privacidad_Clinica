@@ -254,7 +254,7 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
     .getByRole("button", { name: new RegExp(REVIEW_EMAIL.replace(".", "\.")) })
     .click();
   await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
-  await page.getByRole("button", { name: "Aceptar detección", exact: true }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
 
   // Export: both artifact zones, including the dark confidential band and the buttons.

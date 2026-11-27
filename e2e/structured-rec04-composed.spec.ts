@@ -254,7 +254,7 @@ async function decideActiveCell(page: Page): Promise<void> {
       .getByRole("button")
       .first()
       .click();
-    const accept = page.getByRole("button", { name: "Aceptar detección" });
+    const accept = page.getByRole("button", { name: "Aceptar propuesta" });
     if (await accept.isEnabled()) await accept.click();
     else await keepOriginalThroughUi(page);
   }

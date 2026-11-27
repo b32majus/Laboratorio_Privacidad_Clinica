@@ -58,7 +58,7 @@ describe("D026 real text review", () => {
     expect(Object.keys(refState.current.decisions)).toHaveLength(2);
     expect(inspector().getByText("AAA", { selector: "code" })).toBeInTheDocument();
     expect(refState.current.decisions[s.detections[0].id]).toBeUndefined();
-    fireEvent.click(inspector().getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(inspector().getByRole("button", { name: "Aceptar propuesta" }));
     expect(inspector().getByText("DDD", { selector: "code" })).toBeInTheDocument();
     fireEvent.click(inspector().getByRole("button", { name: "Eliminar fragmento" }));
     expect(screen.getByRole("status", { name: "Revisión completada" })).toHaveTextContent(
