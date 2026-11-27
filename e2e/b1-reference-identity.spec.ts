@@ -1,3 +1,36 @@
+import { createRequire } from "node:module";
+import { selectFiles } from "./harness/flows";
+import { packWordprocessingDocument } from "../app-v4/src/output/word-package";
+import { PDFDocument, StandardFonts } from "pdf-lib";
+const XLSX = createRequire(__filename)("../lib/xlsx.full.min.js");
+// Independent synthetic inputs: no dependence on the Safe output serializer.
+async function narrativeDocx(source: string) {
+  const escaped = source.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return packWordprocessingDocument(
+    `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>${escaped}</w:t></w:r></w:p></w:body></w:document>`
+  );
+}
+async function narrativePdf(source: string) {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  pdf.addPage([800, 600]).drawText(source, { x: 35, y: 550, size: 11, font });
+  return pdf.save();
+}
+function readCorrespondence(bytes: Buffer) {
+  const wb = XLSX.read(bytes, { type: "buffer" });
+  expect(wb.SheetNames).toEqual([
+    "Aviso confidencial",
+    "Identidad del paciente",
+    "Otras correspondencias",
+  ]);
+  const rows = (name: string): string[][] =>
+    XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: "" });
+  for (const name of wb.SheetNames) {
+    for (const cell of Object.values(wb.Sheets[name]) as Array<{ f?: string }>)
+      expect(cell?.f).toBeUndefined();
+  }
+  return { identity: rows("Identidad del paciente"), other: rows("Otras correspondencias") };
+}
 import JSZip from "jszip";
 import { extractPdfText, readableText } from "./harness/pdf-readback";
 import { openPrivacyGate } from "./harness/flows";
@@ -113,14 +146,15 @@ test("B1: modified contact, undo, all contacts then six independent NHC codes an
     page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
   ]);
   expect(table.suggestedFilename()).toMatch(/xlsx$/);
-  const zip = await JSZip.loadAsync(readFileSync(await table.path()));
-  const sheet = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
-  const strings = (await zip.file("xl/sharedStrings.xml")?.async("string")) ?? "";
-  expect(sheet + strings).toContain("00442310");
-  expect(sheet + strings).toContain("PAC_001");
-  expect(sheet + strings).toContain("Valor original");
-  expect(sheet + strings).toContain("Valor sustituido");
-  expect(sheet).not.toMatch(/<f[ >]/);
+  const mapping = readCorrespondence(readFileSync(await table.path()));
+  expect(mapping.identity).toEqual([
+    ["Identificador original", "Código asignado"],
+    ...Array.from({ length: 6 }, (_, i) => ["0044231" + i, "PAC_00" + (i + 1)]),
+  ]);
+  expect(mapping.other).toHaveLength(19);
+  expect(mapping.other.slice(1).every((row) => row[1] === "XXX")).toBe(true);
+  expect(mapping.other.flat()).not.toContain("00442310");
+  expect(mapping.other.flat()).toContain("12345670A");
   await table.saveAs(test.info().outputPath("correspondencias-synthetic.xlsx"));
   await page.screenshot({ path: test.info().outputPath("resultado-t3.png"), fullPage: true });
   for (const width of [1440, 375]) {
@@ -132,9 +166,15 @@ test("B1: modified contact, undo, all contacts then six independent NHC codes an
     await expect(page.getByLabel("Formato de informe")).toBeVisible();
     await confirm.scrollIntoViewIfNeeded();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-    await page.screenshot({ path: test.info().outputPath(`confirmacion-${width}.png`), fullPage: true });
+    await page.screenshot({
+      path: test.info().outputPath(`confirmacion-${width}.png`),
+      fullPage: true,
+    });
     await page.getByRole("button", { name: "Cancelar descarga confidencial", exact: true }).click();
-    await page.screenshot({ path: test.info().outputPath(`resultado-${width}.png`), fullPage: true });
+    await page.screenshot({
+      path: test.info().outputPath(`resultado-${width}.png`),
+      fullPage: true,
+    });
   }
 });
 for (const [kind, source, original, count] of [
@@ -159,5 +199,76 @@ for (const [kind, source, original, count] of [
       expect(out.match(/PAC_001/g)).toHaveLength(2);
       expect(out.match(/PAC_002/g)).toHaveLength(1);
     }
+    await page
+      .getByRole("button", { name: "Descargar tabla de correspondencias (.xlsx)", exact: true })
+      .click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
+    ]);
+    const mapping = readCorrespondence(readFileSync(await download.path()));
+    expect(mapping.identity).toEqual([
+      ["Identificador original", "Código asignado"],
+      [original, "PAC_001"],
+      ...(kind === "nhc" ? [["00067890", "PAC_002"]] : []),
+    ]);
+    expect(mapping.other).toEqual([["Valor original", "Valor sustituido"]]);
+  });
+}
+
+for (const format of ["paste", "txt", "docx", "pdf"] as const) {
+  test(`B1 narrative parity: ${format}`, async ({ page }) => {
+    const source = "Documento del paciente: NIE X1234567L. NHC: 00442310. Diagnóstico: asma.";
+    await page.goto("/");
+    if (format === "paste") await page.getByRole("textbox", { name: "Pegar texto" }).fill(source);
+    else {
+      const bytes =
+        format === "txt"
+          ? Buffer.from(source)
+          : Buffer.from(
+              format === "docx" ? await narrativeDocx(source) : await narrativePdf(source)
+            );
+      await selectFiles(page, {
+        name: `synthetic.${format}`,
+        mimeType:
+          format === "txt"
+            ? "text/plain"
+            : format === "docx"
+              ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              : "application/pdf",
+        buffer: bytes,
+      });
+    }
+    await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+    await expect(page.getByRole("checkbox", { name: /Mostrar XXX/ })).toBeChecked();
+    const treatment = page.getByRole("region", { name: "Tratamientos por categoría" });
+    await treatment
+      .getByRole("checkbox", { name: "Seleccionar todos los compatibles", exact: true })
+      .check();
+    await treatment.getByRole("button", { name: "Revisar selección", exact: true }).click();
+    await treatment.getByRole("button", { name: /Confirmar 1 eliminaci/ }).click();
+    const group = await preview(page, "nhc", 1);
+    await group.getByRole("button", { name: /Confirmar tratamiento de 1 identificador/ }).click();
+    const out = await safe(page);
+    expect(out.replace(/\s+/g, " ").trim()).toBe(
+      "Documento del paciente: NIE XXX. NHC: PAC_001. Diagnóstico: asma."
+    );
+    await page
+      .getByRole("button", { name: "Descargar tabla de correspondencias (.xlsx)", exact: true })
+      .click();
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
+    ]);
+    expect(readCorrespondence(readFileSync(await download.path()))).toEqual({
+      identity: [
+        ["Identificador original", "Código asignado"],
+        ["00442310", "PAC_001"],
+      ],
+      other: [
+        ["Valor original", "Valor sustituido"],
+        ["X1234567L", "XXX"],
+      ],
+    });
   });
 }

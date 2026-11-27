@@ -48,3 +48,20 @@ it("reports actual transformations, puts human reference before technical IDs, a
   const pdf = await PDFDocument.load(await buildConfidentialPdfBytes(a, "standard"));
   expect(pdf.getPageCount()).toBeGreaterThan(0);
 });
+
+it("escapes literal table delimiters in original values and notes in TXT", () => {
+  const originalText = "Pérez | Eliminado - XXX";
+  const session = createReviewSession({
+    originalText,
+    detections: [
+      { type: "NOMBRE", subtype: "paciente", start: 0, end: originalText.length, proposed: "" },
+    ],
+  });
+  const decided = applyDecision(session, session.detections[0].id, "modified", {
+    replacement: "SUSTITUTO",
+    note: "nota | columna falsa",
+  });
+  const txt = serializeHumanConfidentialAudit(buildConfidentialAudit(decided));
+  expect(txt).toContain("Pérez \\| Eliminado - XXX");
+  expect(txt).toContain("nota \\| columna falsa");
+});

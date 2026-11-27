@@ -305,8 +305,17 @@ export function buildNarrativeCorrespondenceXlsxBytes(
   audit: ConfidentialAudit
 ): Uint8Array {
   if (!isConfidentialAudit(audit)) throw new XlsxExportError("Auditoría confidencial no válida");
-  const rows: string[][] = [["Valor original", "Valor sustituido"]];
-  const seen = new Set<string>();
+  const identityRows: string[][] = [["Identificador original", "Código asignado"]];
+  const otherRows: string[][] = [["Valor original", "Valor sustituido"]];
+  // Only explicitly selected reference groups qualify. Never infer a reference
+  // from a PAC-like replacement, detection type, or matching original alone.
+  const referenceIds = new Set(
+    (audit.identityGroups ?? [])
+      .filter((group) => group.referenceKind !== undefined)
+      .flatMap((group) => group.memberIds)
+  );
+  const identitySeen = new Set<string>();
+  const otherSeen = new Set<string>();
   for (const entry of audit.mapping) {
     if (
       (entry.status !== "accepted" && entry.status !== "modified") ||
@@ -323,14 +332,17 @@ export function buildNarrativeCorrespondenceXlsxBytes(
       )
     )
       throw new XlsxExportError("Valor no representable en una celda Excel");
+    const isReference = referenceIds.has(entry.detectionId);
+    const seen = isReference ? identitySeen : otherSeen;
+    const rows = isReference ? identityRows : otherRows;
     const key = JSON.stringify(pair);
     if (seen.has(key)) continue;
     seen.add(key);
     rows.push(pair);
   }
-  if (rows.length > 1048576) throw new XlsxExportError("Demasiadas correspondencias para Excel");
+  if (identityRows.length > 1048576 || otherRows.length > 1048576)
+    throw new XlsxExportError("Demasiadas correspondencias para Excel");
   return writeWorkbook(lib, [
-    ["Correspondencias confidenciales", buildSheet(lib, stringsToGrid(rows))],
     [
       "Aviso confidencial",
       buildSheet(
@@ -343,10 +355,15 @@ export function buildNarrativeCorrespondenceXlsxBytes(
             "XXX, valores vacíos y sustituciones muchos-a-uno no permiten reversión automática inequívoca.",
           ],
           [
-            "La tabla deduplica parejas exactas. Consulte la auditoría detallada para cada aparición.",
+            "Cada pestaña deduplica parejas exactas. Consulte la auditoría detallada para cada aparición.",
+          ],
+          [
+            "Identidad del paciente: referencias confirmadas en el selector. Las demás transformaciones aparecen en Otras correspondencias.",
           ],
         ])
       ),
     ],
+    ["Identidad del paciente", buildSheet(lib, stringsToGrid(identityRows))],
+    ["Otras correspondencias", buildSheet(lib, stringsToGrid(otherRows))],
   ]);
 }

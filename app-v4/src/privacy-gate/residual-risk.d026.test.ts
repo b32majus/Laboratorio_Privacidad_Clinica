@@ -178,7 +178,15 @@ it("distinguishes the exact document-removal label from names and surviving iden
   expect(inspect("Documento del paciente: DNI XXX. Diagnóstico: asma.")).not.toContain(
     "direct-signal"
   );
+  for (const label of ["NIE", "PASAPORTE"]) {
+    expect(inspect(`Documento del paciente: ${label} XXX. Diagnóstico: asma.`)).not.toContain(
+      "direct-signal"
+    );
+  }
   for (const text of [
+    "Documento del paciente: NIE X1234567L.",
+    "Paciente: NIE XXX.",
+    "Documento del paciente: NIE XXX García.",
     "Documento del paciente: DNI 12345678Z.",
     "Documento del paciente: DNI XXX. Paciente: Carmen Sánchez.",
     "Paciente: DNI XXX.",

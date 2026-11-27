@@ -216,7 +216,7 @@ function hasDirectSignal(s: string): boolean {
     // The exact document label is not a name field. Only the literal removal
     // marker is excluded here; all independent document/contact scans remain.
     if (
-      m[1].trim() === "DNI XXX" &&
+      /^(?:DNI|NIE|PASAPORTE) XXX$/u.test(m[1].trim()) &&
       /^[ \t]paciente[ \t]*:/iu.test(m[0]) &&
       /(?:^|[^\p{L}\p{N}])documento[ \t]+del[ \t]*$/iu.test(
         normalizedNames.slice(Math.max(0, m.index - 40), m.index)

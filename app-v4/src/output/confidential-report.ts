@@ -197,7 +197,11 @@ export function serializeHumanConfidentialAudit(
     buildConfidentialReport(audit, policy)
       .flatMap((b) =>
         b.kind === "table"
-          ? [b.headers.join(" | "), ...b.rows.map((r) => r.join(" | ")), ""]
+          ? [
+              b.headers.join(" | "),
+              ...b.rows.map((r) => r.map((cell) => cell.replace(/\|/g, "\\|")).join(" | ")),
+              "",
+            ]
           : [b.text, ""]
       )
       .join("\n") +
