@@ -161,7 +161,9 @@ async function createAndConfigureComposedJob(page: Page, formulaLike = false): P
   // Quiet shell (#84): the structured job lands in its real Configure
   // workspace. Issue #84 correction: the internal kind is not header chrome,
   // so the persistent header fact asserted here is the job NAME.
-  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("hospital-urgencias.xlsx");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "hospital-urgencias.xlsx"
+  );
 
   // No new step/mode appears: the quiet shell (#84) has no universal
   // navigation. Before any cell is routed to free text there is NO «Continuar
@@ -236,7 +238,9 @@ async function createAndConfigureComposedJob(page: Page, formulaLike = false): P
   });
   await expect(facts).toContainText("2 pacientes");
   await expect(facts).toContainText("HS1_001");
-  await page.getByRole("button", { name: "Conservar exacta Edad_Num" }).click();
+  const exactAge = page.getByRole("button", { name: "Conservar exacta Edad_Num" });
+  if (!(await exactAge.isVisible())) await page.getByText("Edad y fechas", { exact: true }).click();
+  await exactAge.click();
   await expect(summary).toContainText("Columnas que requieren revisión: 0");
 }
 
@@ -248,7 +252,22 @@ async function decideActiveCell(page: Page): Promise<void> {
     exact: true,
   });
   const pendingCount = workspaceProgress.locator('dt:text-is("Pendientes:") + dd');
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  const activeLabel = await queue
+    .locator('button[aria-current="true"] span.font-semibold')
+    .innerText();
   for (let guard = 0; guard < 30; guard += 1) {
+    const current = await queue
+      .locator('button[aria-current="true"] span.font-semibold')
+      .innerText();
+    if (current !== activeLabel) {
+      // The new cell has its own inspector/filter. Prove the original cell
+      // completed, rather than inadvertently deciding the new cell here.
+      await expect(
+        queue.getByRole("button", { name: new RegExp(activeLabel + " Preparada") })
+      ).toBeVisible();
+      return;
+    }
     if ((await pendingCount.innerText()).trim() === "0") break;
     await page
       .getByRole("list", { name: "Hallazgos", exact: true })

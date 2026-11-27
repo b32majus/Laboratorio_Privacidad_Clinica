@@ -1,0 +1,121 @@
+import { expect, test } from "./harness/fixtures";
+import { selectFiles } from "./harness/flows";
+import type { Page } from "@playwright/test";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
+const csv = [
+  "NHC,DNI,Edad,Sexo,Peso_Kg,Talla_Cm,Glucosa,Diagnostico,Tratamiento,Fecha_Visita,Fecha_Nacimiento,Centro,Medico,Telefono,Notas",
+  "00012345,12345670A,52,M,72,165,105,Asma,Budesonida,2024-03-12,1972-01-10,Centro Norte,Dra. Ficticia Luna,600123456,Paciente Carmen Sánchez atendida el 12/03/2024.",
+  "00012345,12345670A,52,M,73,165,101,Asma,Budesonida,2024-06-12,1972-01-10,Centro Norte,Dra. Ficticia Luna,600123456,Control de Carmen Sánchez el 20/03/2024.",
+  "00067890,87654321B,41,F,65,168,98,Diabetes tipo 2,Metformina,2024-04-11,1983-02-20,Centro Sur,Dr. Ficticio Sol,611123456,Glucemia estable.",
+].join("\n");
+async function upload(page: Page, source: string) {
+  await page.goto("/");
+  await selectFiles(page, {
+    name: "b2-synthetic.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(source),
+  });
+  await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+  await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+}
+async function openGroup(page: Page, name: string) {
+  const group = page
+    .locator("details.sx-d026-group")
+    .filter({ has: page.getByText(name, { exact: true }) });
+  if ((await group.getAttribute("open")) === null) await group.locator("summary").click();
+  await expect(group).toHaveAttribute("open", "");
+  return group;
+}
+
+test("B2 · grouped choices, controlled clinical preservation, automatic cell navigation, canonical table", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await upload(page, csv);
+  const fields = page.getByRole("region", { name: "Campos detectados" });
+  await expect(fields.locator("details[open]")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("config-1440.png"), fullPage: true });
+  const contacts = await openGroup(page, "Contacto y documentos");
+  await expect(contacts.locator("summary")).toContainText("2 por confirmar");
+  await contacts.getByRole("button", { name: "Confirmar eliminar en 2 columnas" }).click();
+  await expect(contacts.locator("summary")).toContainText("0 por confirmar");
+  await expect(contacts.getByLabel("Tratamiento DNI", { exact: true })).toHaveValue("remove");
+  await expect(contacts.getByLabel("Tratamiento Telefono", { exact: true })).toHaveValue("remove");
+  const professionals = await openGroup(page, "Profesionales y centros");
+  await professionals.getByRole("button", { name: "Confirmar seudonimizar en 2 columnas" }).click();
+  await expect(professionals.locator("summary")).toContainText("0 por confirmar");
+  const dates = await openGroup(page, "Edad y fechas");
+  for (const [field, value] of [
+    ["Edad", "age-band-10"],
+    ["Fecha_Visita", "date-policy"],
+    ["Fecha_Nacimiento", "remove"],
+  ])
+    await dates.getByLabel("Tratamiento " + field, { exact: true }).selectOption(value);
+  const text = await openGroup(page, "Texto libre");
+  await text.getByRole("button", { name: "Confirmar revisar texto libre en 3 columnas" }).click();
+  const clinical = page.getByRole("region", { name: "Conservación clínica" });
+  await expect(clinical).toContainText("4 variables compatibles");
+  await clinical.getByRole("button", { name: "Seleccionar todas las compatibles" }).click();
+  await clinical
+    .getByRole("checkbox", { name: /Confirmo que las variables seleccionadas/ })
+    .check();
+  await clinical.getByRole("button", { name: "Confirmar conservación clínica" }).click();
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  await expect(queue.getByRole("button", { name: /Notas, fila 1/ })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await queue.getByRole("checkbox", { name: "Solo celdas pendientes" }).check();
+  await expect(queue.getByRole("button", { name: /Diagnostico, fila 1/ })).toHaveCount(0);
+  const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
+  await inspector.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await inspector.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await expect(queue.getByRole("button", { name: /Notas, fila 2/ })).toHaveAttribute(
+    "aria-current",
+    "true"
+  );
+  await inspector.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await inspector.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await expect(queue).toContainText("No quedan celdas pendientes.");
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const preview = page.getByRole("region", { name: "Vista previa de la tabla preparada" });
+  await expect(preview).toContainText("3 filas");
+  await expect(preview).toContainText("PAC_001");
+  await expect(preview).not.toContainText("00012345");
+  await expect(preview).toContainText("Glucosa");
+  await preview.getByRole("button", { name: "Columnas siguientes" }).click();
+  await expect(preview).toContainText("Fecha relativa de la celda");
+  await expect(preview).not.toContainText("Carmen Sánchez");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const safe = readFileSync((await download.path())!, "utf8");
+  expect(safe).toContain("PAC_001,1");
+  expect(safe).toContain("PAC_001,2");
+  expect(safe).toContain("PAC_002,1");
+  expect(safe).toContain("Fecha relativa de la celda");
+  expect(safe).not.toMatch(/00012345|12345670A|Carmen Sánchez|600123456/);
+  await page.screenshot({ path: test.info().outputPath("resultado-1440.png"), fullPage: true });
+  await page.setViewportSize({ width: 375, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  await page.screenshot({ path: test.info().outputPath("resultado-375.png"), fullPage: true });
+});
+
+test("B2 · identity conflict is visible at source and cannot authorize result", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await selectFiles(page, path.resolve(__dirname, "fixtures/rcc/o03-conflict.csv"));
+  await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+  await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+  const identity = page.getByRole("region", { name: "Autoridad de identificación del paciente" });
+  await expect(identity.getByRole("alert")).toContainText("Conflicto de identidad");
+  await expect(identity).not.toContainText("2 filas vinculadas");
+  await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("conflicto.png"), fullPage: true });
+});

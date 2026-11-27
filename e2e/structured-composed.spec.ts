@@ -35,7 +35,9 @@ async function createComposedJob(page: Page): Promise<void> {
   // Quiet shell (#84): the structured job lands in its real Configure
   // workspace. Issue #84 correction: the internal kind is not header chrome,
   // so the persistent header fact asserted here is the job NAME.
-  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(CSV));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    path.basename(CSV)
+  );
 }
 
 function columnRow(page: Page, header: string) {
@@ -117,7 +119,22 @@ async function decideActiveCell(page: Page): Promise<void> {
     exact: true,
   });
   const pendingCount = workspaceProgress.locator('dt:text-is("Pendientes:") + dd');
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  const activeLabel = await queue
+    .locator('button[aria-current="true"] span.font-semibold')
+    .innerText();
   for (let guard = 0; guard < 30; guard += 1) {
+    const current = await queue
+      .locator('button[aria-current="true"] span.font-semibold')
+      .innerText();
+    if (current !== activeLabel) {
+      // The new cell has its own inspector/filter. Prove the original cell
+      // completed, rather than inadvertently deciding the new cell here.
+      await expect(
+        queue.getByRole("button", { name: new RegExp(activeLabel + " Preparada") })
+      ).toBeVisible();
+      return;
+    }
     if ((await pendingCount.innerText()).trim() === "0") break;
     await page
       .getByRole("list", { name: "Hallazgos", exact: true })
