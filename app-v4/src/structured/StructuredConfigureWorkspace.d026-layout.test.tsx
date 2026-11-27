@@ -95,3 +95,26 @@ describe("D026 B2.1 visual fidelity contract", () => {
     ).not.toHaveAttribute("open");
   });
 });
+
+it("B2 · surfaces the canonical missing primary identity reuse reason by the selector", () => {
+  const reason = "La reutilización de identidad no tiene una fuente principal válida.";
+  const configuration = createStructuredConfiguration({
+    headers: ["NHC", "ID_Paciente"],
+    rows: [["SYNTH_1", "SYNTH_A"]],
+  });
+  render(
+    <StructuredConfigureWorkspace
+      clinicalExceptions
+      configuration={configuration}
+      onSelectSheet={() => {}}
+      onSelectPatientId={() => {}}
+      onOverrideClass={() => {}}
+      exportReadiness={{ ready: false, reasons: [reason] }}
+    />
+  );
+  const identity = screen.getByRole("region", { name: "Autoridad de identificación del paciente" });
+  expect(within(identity).getByRole("alert")).toHaveTextContent(reason);
+  expect(
+    screen.getByRole("region", { name: "Resumen de la configuración estructurada" })
+  ).toHaveTextContent(reason);
+});

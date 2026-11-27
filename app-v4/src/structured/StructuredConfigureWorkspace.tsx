@@ -92,6 +92,7 @@ const IDENTITY_BLOCK_REASON_PREFIXES: readonly string[] = [
   "La correspondencia de identidad",
   "No se pudo confirmar la correspondencia de identidad",
   "La selección de la columna de identidad",
+  "La reutilización de identidad no tiene una fuente principal válida",
 ];
 
 /** Visible class labels: classification is never conveyed by color alone. */
