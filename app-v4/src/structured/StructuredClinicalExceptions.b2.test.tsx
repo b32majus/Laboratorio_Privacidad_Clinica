@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import "@testing-library/jest-dom/vitest";
 import { useState } from "react";
 import { createStructuredConfiguration } from "./configuration";
-import { applyExceptionTreatment } from "./exception-treatment.d026";
+import { applyExceptionTreatment, applyBulkExceptionTreatment } from "./exception-treatment.d026";
 import { StructuredClinicalExceptions } from "./StructuredClinicalExceptions.d026";
 afterEach(cleanup);
 it("groups a dense inventory, exposes pending and selected choices, and preserves individual treatment", () => {
@@ -42,6 +42,11 @@ it("groups a dense inventory, exposes pending and selected choices, and preserve
       <StructuredClinicalExceptions
         configuration={configuration}
         policyId="standard"
+        onBulkTreatment={(expected, indices, treatment) =>
+          setConfiguration((c) =>
+            c === expected ? applyBulkExceptionTreatment(c, indices, treatment) : c
+          )
+        }
         onTreatment={(index, treatment) =>
           setConfiguration((c) => applyExceptionTreatment(c, index, treatment))
         }
@@ -64,4 +69,7 @@ it("groups a dense inventory, exposes pending and selected choices, and preserve
   expect(group.querySelector("summary")).toHaveTextContent("2 por confirmar");
   expect(within(group).getByText("Tratamiento elegido", { exact: true })).toBeInTheDocument();
   expect(within(group).getAllByText("Por confirmar", { exact: true })).toHaveLength(2);
+  fireEvent.click(within(group).getByRole("button", { name: "Confirmar eliminar en 2 columnas" }));
+  expect(group.querySelector("summary")).toHaveTextContent("0 por confirmar");
+  expect(within(group).getAllByText("Tratamiento elegido", { exact: true })).toHaveLength(3);
 });

@@ -90,6 +90,11 @@ type Props = {
   readonly configuration: StructuredConfiguration;
   readonly policyId?: PrivacyPolicyId;
   readonly onTreatment?: (index: number, treatment: ExceptionTreatment) => void;
+  readonly onBulkTreatment?: (
+    expected: StructuredConfiguration,
+    indices: readonly number[],
+    treatment: ExceptionTreatment
+  ) => void;
   readonly identityPanel?: ReactElement;
   readonly configurationSummary?: ReactElement;
   readonly advancedPanel?: ReactElement;
@@ -100,6 +105,7 @@ export function StructuredClinicalExceptions({
   configuration,
   policyId,
   onTreatment,
+  onBulkTreatment,
   identityPanel,
   configurationSummary,
   advancedPanel,
@@ -304,6 +310,23 @@ export function StructuredClinicalExceptions({
               const pendingCount = group.columns.filter(
                 (column) => rowState(column.columnIndex) === "pending"
               ).length;
+              const bulkAction: ExceptionTreatment | null =
+                group.label === "Contacto y documentos"
+                  ? "remove"
+                  : group.label === "Profesionales y centros"
+                    ? "pseudonymize"
+                    : group.label === "Texto libre"
+                      ? "process-as-text"
+                      : null;
+              const compatible =
+                bulkAction === null
+                  ? []
+                  : group.columns.filter(
+                      (c) =>
+                        rowState(c.columnIndex) === "pending" &&
+                        !configuration.columns[c.columnIndex].actionLocked &&
+                        treatments[c.columnIndex]?.includes(bulkAction)
+                    );
               return (
                 <details
                   key={group.label}
@@ -326,6 +349,36 @@ export function StructuredClinicalExceptions({
                     </span>
                   </summary>
                   <div className="sx-d026-group-body">
+                    {onBulkTreatment && bulkAction && compatible.length > 1 && (
+                      <div className="sx-d026-reason">
+                        <strong>
+                          {TREATMENT_LABELS[bulkAction]} · {compatible.length} columnas compatibles
+                          pendientes
+                        </strong>
+                        <p>{compatible.map((c) => header(c.columnIndex)).join(", ")}</p>
+                        <button
+                          type="button"
+                          className="sx-d026-button"
+                          onClick={() => {
+                            setAcknowledged(false);
+                            setTreatmentError(false);
+                            try {
+                              onBulkTreatment(
+                                configuration,
+                                compatible.map((c) => c.columnIndex),
+                                bulkAction
+                              );
+                            } catch {
+                              setTreatmentError(true);
+                            }
+                          }}
+                        >
+                          Confirmar {TREATMENT_LABELS[bulkAction].toLocaleLowerCase("es")} en{" "}
+                          {compatible.length} columnas
+                        </button>
+                      </div>
+                    )}
+
                     {group.columns.map((column) => (
                       <div key={column.columnIndex} className="sx-d026-signal-row">
                         <div className="sx-d026-signal-info">

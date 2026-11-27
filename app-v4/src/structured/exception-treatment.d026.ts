@@ -201,3 +201,32 @@ export function applyExceptionTreatment(
       return overrideColumnAction(configuration, index, "process-as-text");
   }
 }
+
+/** B2: stage the existing per-column transitions; publish only the completed configuration. */
+export function applyBulkExceptionTreatment(
+  configuration: StructuredConfiguration,
+  indices: readonly number[],
+  treatment: ExceptionTreatment
+): StructuredConfiguration {
+  if (
+    !indices.length ||
+    new Set(indices).size !== indices.length ||
+    !["remove", "pseudonymize", "process-as-text"].includes(treatment)
+  ) {
+    throw new StructuredConfigurationError("invalid-action", "Selección conjunta no válida.");
+  }
+  const available = exceptionTreatmentOptions(configuration);
+  for (const index of indices) {
+    assertIndex(configuration, index);
+    if (configuration.columns[index].actionLocked || !available[index]?.includes(treatment)) {
+      throw new StructuredConfigurationError(
+        "invalid-action",
+        "Hay columnas incompatibles en la selección. No se ha aplicado ningún cambio."
+      );
+    }
+  }
+  return indices.reduce(
+    (current, index) => applyExceptionTreatment(current, index, treatment),
+    configuration
+  );
+}

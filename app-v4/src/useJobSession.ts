@@ -115,6 +115,7 @@ import {
 import type { ColumnClass } from "./structured/classification";
 import {
   applyExceptionTreatment,
+  applyBulkExceptionTreatment,
   type ExceptionTreatment,
 } from "./structured/exception-treatment.d026";
 import {
@@ -2154,6 +2155,30 @@ export function useJobSession() {
     [applyStructuredConfiguration]
   );
 
+  const chooseBulkStructuredExceptionTreatment = useCallback(
+    (
+      expected: StructuredConfiguration,
+      indices: readonly number[],
+      treatment: ExceptionTreatment
+    ) => {
+      const current = structuredRef.current;
+      const job = stateRef.current.job;
+      if (
+        !current ||
+        !job ||
+        job.kind !== "structured" ||
+        current.jobId !== job.id ||
+        current.configuration !== expected
+      ) {
+        throw new Error("La configuración cambió. Revisa la selección vigente.");
+      }
+      if (!ageBandActionAllowed(treatment, job.policyId))
+        throw new Error("Tratamiento no permitido.");
+      applyStructuredConfiguration(applyBulkExceptionTreatment(expected, indices, treatment));
+    },
+    [applyStructuredConfiguration]
+  );
+
   /**
    * Set (or clear with `null`) the single structured patient-ID column
    * authority. REC-04 WU-B heritage rule: acquiring the authority for the
@@ -2418,6 +2443,7 @@ export function useJobSession() {
     overrideStructuredColumn,
     overrideStructuredColumnAction,
     chooseStructuredExceptionTreatment,
+    chooseBulkStructuredExceptionTreatment,
     applyStructuredBulkActions,
     applyStructuredGroupClasses,
     undoStructuredGroupClasses,

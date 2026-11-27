@@ -148,3 +148,17 @@ describe("D026 B2.2a: canonical productive treatments", () => {
     expect(availableExceptionTreatments(reviewed, 10)).toEqual([]);
   });
 });
+
+it("B2 · applies a complete compatible selection atomically and rejects incompatible or repeated columns", async () => {
+  const { applyBulkExceptionTreatment } = await import("./exception-treatment.d026");
+  const c = selectPatientIdColumn(config(), "NHC");
+  const before = JSON.stringify(c);
+  const next = applyBulkExceptionTreatment(c, [4, 5, 6], "pseudonymize");
+  expect(next).toEqual(
+    [4, 5, 6].reduce((s, i) => applyExceptionTreatment(s, i, "pseudonymize"), c)
+  );
+  expect(() => applyBulkExceptionTreatment(c, [4, 0], "pseudonymize")).toThrow();
+  expect(() => applyBulkExceptionTreatment(c, [4, 4], "pseudonymize")).toThrow();
+  expect(() => applyBulkExceptionTreatment(c, [], "remove")).toThrow();
+  expect(JSON.stringify(c)).toBe(before);
+});

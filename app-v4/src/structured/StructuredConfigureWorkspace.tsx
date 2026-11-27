@@ -174,6 +174,11 @@ export type StructuredConfigureWorkspaceProps = {
   readonly clinicalPreservation?: ClinicalPreservationControls;
   readonly policyId?: PrivacyPolicyId;
   readonly onExceptionTreatment?: (index: number, treatment: ExceptionTreatment) => void;
+  readonly onBulkExceptionTreatment?: (
+    expected: StructuredConfiguration,
+    indices: readonly number[],
+    treatment: ExceptionTreatment
+  ) => void;
   /**
    * The frozen canonical configuration, or `null` while the structured source
    * is being read / awaiting an explicit sheet.
@@ -296,6 +301,7 @@ export function StructuredConfigureWorkspace(
     clinicalPreservation,
     policyId,
     onExceptionTreatment,
+    onBulkExceptionTreatment,
   } = props;
 
   const exceptionMode =
@@ -367,6 +373,7 @@ export function StructuredConfigureWorkspace(
             configuration={configuration}
             policyId={policyId}
             onTreatment={onExceptionTreatment}
+            onBulkTreatment={onBulkExceptionTreatment}
             clinicalPreservation={clinicalPreservation}
             configurationSummary={
               <ConfigurationSummary
