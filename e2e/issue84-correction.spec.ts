@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * Issue #84 correction journey witness (handoff §7 writer/corrector row).
  *
@@ -71,12 +72,7 @@ for (const [width, height] of [
     // surface offers no premature «Ver resultado» CTA.
     await expect(page.getByRole("button", { name: "Ver resultado" })).toHaveCount(0);
 
-    await page
-      .getByRole("button", {
-        name: "Comprobación de privacidad",
-        exact: true,
-      })
-      .click();
+    await openPrivacyGate(page);
 
     await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeDisabled();
 

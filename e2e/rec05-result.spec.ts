@@ -402,9 +402,9 @@ test("a deliberately kept identifier blocks Safe; correcting it permits identica
   // Independent fixture oracle: a common wrong payload in all four formats
   // must NOT pass simply because the downloads agree with one another.
   const expectedSafe = REVIEW_FIXTURE_TEXT.replace(REVIEW_DNI, "[DNI-REVISADO]")
-    .replace(REVIEW_EMAIL, "")
-    .replace(REVIEW_TELEFONO, "")
-    .replace(REVIEW_NHC, "");
+    .replace(REVIEW_EMAIL, "XXX")
+    .replace(REVIEW_TELEFONO, "XXX")
+    .replace(REVIEW_NHC, "XXX");
   expect(txt).toBe(expectedSafe);
 
   // The *same* ready Result must expose the identical canonical Safe content
@@ -482,7 +482,8 @@ test("Confidential Audit first action downloads zero, Confirm downloads exactly 
     await request.click();
     await expect(confirmation).toBeVisible();
   });
-  await expect(confirmation).toContainText("correspondencia identificable y reversible");
+  await expect(confirmation).toContainText("Contiene valores identificativos originales");
+  await expect(confirmation).toContainText("no permiten una reversión automática inequívoca");
 
   // Cancel: download NOTHING.
   await expectNoDownload(page, async () => {

@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openAdvancedColumns } from "./harness/flows";
 /**
  * Structured Unknown review gate E2E (Work Order T21 #25; SPEC_V4_QUALITY_
@@ -31,8 +32,8 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // header fact is the job's own file identity, never a "Structured job"
   // label. The Unknown classification facts below remain the structured
   // surface's authority (handoff §B.3; reconcile ONLY this selector).
-  await expect(page.locator("header")).toContainText("Trabajo: structured-unknown.csv");
-  await expect(page.locator("header")).not.toContainText("Structured job");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Trabajo: structured-unknown.csv");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).not.toContainText("Structured job");
   // The structured comparative Configure workspace IS the structured review
   // surface (issue #85): the four-field comparison table carries the facts.
   const summary = page.getByRole("status", { name: "Datos de la configuración estructurada" });
@@ -70,7 +71,7 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // and no rendered no-op Review; the factual privacy check is the onward
   // destination from Configure.
   await expect(page.getByRole("button", { name: "Continuar a la revisión" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("status", { name: "Datos de la salida estructurada" })).toContainText(
     "Columnas no compatibles: 0"
   );

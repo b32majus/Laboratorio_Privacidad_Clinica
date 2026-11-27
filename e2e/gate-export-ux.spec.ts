@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * Privacy Gate + Export presentation oracle (GitHub #55 / UX-PILOT-02).
  *
@@ -130,7 +131,7 @@ for (const width of [375, 768, 1280]) {
     await gotoReviewWithDetections(page);
 
     // Pending Gate (action-required state with alert + checkpoint).
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toBeVisible();
@@ -139,7 +140,7 @@ for (const width of [375, 768, 1280]) {
     // Completed Review → completed Gate + Export.
     await page.getByRole("button", { name: "Volver a la revisión" }).click();
     await completeReview(page);
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await assertNoHorizontalOverflow(page, `completed Gate @${width}px`);
 
     await page.getByRole("button", { name: "Ir al resultado" }).click();
@@ -211,7 +212,7 @@ test("Gate and Export primary controls are keyboard reachable with visible focus
   ]);
   expect(download.suggestedFilename()).toBe("texto-preparado.txt");
 
-  const auditFocus = await tabTo(/Descargar auditoría confidencial \(\.txt\)/);
+  const auditFocus = await tabTo(/Descargar informe de auditoría/);
   expect(
     hasVisibleFocus(auditFocus),
     `no visible focus on Confidential Audit button: ${JSON.stringify(auditFocus)}`
@@ -228,7 +229,7 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
   // Pending Gate first: the action-required checkpoint and the blocked-reason
   // alert share the exact styling used by the Export blocked reasons.
   await gotoReviewWithDetections(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("region", { name: "Punto de control de la decisión" })).toBeVisible();
   await expect(page.getByRole("alert")).toBeVisible();
   measured.push(await expectContrast(page.getByRole("alert"), "Gate pending blocked reason"));
@@ -238,7 +239,7 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
   // so the attention-facts pairs are measured at the blocked completed Gate.
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
   await completeReview(page, true);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("region", { name: "Punto de control de la decisión" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Avisos de originales conservados" })).toBeVisible();
   for (const pair of await gatePairs(page)) {
@@ -255,7 +256,7 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
     .click();
   await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
   await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
 
   // Export: both artifact zones, including the dark confidential band and the buttons.
   await page.getByRole("button", { name: "Ir al resultado" }).click();
@@ -335,7 +336,7 @@ test("a pending, failure-free batch Gate never asserts a factual error item", as
   await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
     "Pendientes:"
   );
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
 
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 0"

@@ -1,3 +1,6 @@
+import JSZip from "jszip";
+import { extractPdfText, readableText } from "./harness/pdf-readback";
+import { openPrivacyGate } from "./harness/flows";
 import { test, expect } from "./harness/fixtures";
 import { buildHighVolumeText } from "./harness/flows";
 import { readFileSync } from "node:fs";
@@ -19,7 +22,7 @@ async function preview(page: import("@playwright/test").Page, kind: string, coun
   return group;
 }
 async function safe(page: import("@playwright/test").Page) {
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByText("Preparado", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Ir al resultado", exact: true }).click();
   const [download] = await Promise.all([
@@ -33,6 +36,7 @@ test("B1: modified contact, undo, all contacts then six independent NHC codes an
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await start(page, buildHighVolumeText());
+  await expect(page.getByRole("checkbox", { name: /Mostrar XXX/ })).toBeChecked();
   const categories = page.getByRole("region", { name: "Categorías detectadas" });
   const direct = categories.getByRole("button", { name: /Contacto y documentos/ });
   const patient = categories.getByRole("button", { name: /Identidad de paciente/ });
@@ -70,6 +74,8 @@ test("B1: modified contact, undo, all contacts then six independent NHC codes an
     expect(out).not.toContain("0044231" + i);
   }
   expect(out).not.toContain("CONFIDENTIAL");
+  expect(out.match(/XXX/g)).toHaveLength(18);
+  expect(out).not.toContain("12345670A");
   await page.getByRole("button", { name: "Descargar informe de auditoría", exact: true }).click();
   await page.getByLabel("Formato de informe").selectOption("txt");
   const [auditDownload] = await Promise.all([
@@ -79,6 +85,57 @@ test("B1: modified contact, undo, all contacts then six independent NHC codes an
   const audit = readFileSync(await auditDownload.path(), "utf8");
   expect(audit).toContain("00442310");
   expect(audit).toContain("PAC_001");
+  expect(audit).toContain("Correspondencias de identidad");
+  expect(audit).toContain("XXX");
+  for (const format of ["pdf", "docx"] as const) {
+    await page.getByRole("button", { name: "Descargar informe de auditoría", exact: true }).click();
+    await page.getByLabel("Formato de informe").selectOption(format);
+    const [file] = await Promise.all([
+      page.waitForEvent("download"),
+      page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
+    ]);
+    expect(file.suggestedFilename()).toMatch(new RegExp(format + "$"));
+    await file.saveAs(test.info().outputPath("audit-synthetic." + format));
+    const bytes = readFileSync(await file.path());
+    const contents =
+      format === "pdf"
+        ? readableText(await extractPdfText(new Uint8Array(bytes)))
+        : await (await JSZip.loadAsync(bytes)).file("word/document.xml")!.async("string");
+    expect(contents).toContain("PAC_001");
+    expect(contents).toContain("00442310");
+    expect(contents).toContain("XXX");
+  }
+  await page
+    .getByRole("button", { name: "Descargar tabla de correspondencias (.xlsx)", exact: true })
+    .click();
+  const [table] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
+  ]);
+  expect(table.suggestedFilename()).toMatch(/xlsx$/);
+  const zip = await JSZip.loadAsync(readFileSync(await table.path()));
+  const sheet = await zip.file("xl/worksheets/sheet1.xml")!.async("string");
+  const strings = (await zip.file("xl/sharedStrings.xml")?.async("string")) ?? "";
+  expect(sheet + strings).toContain("00442310");
+  expect(sheet + strings).toContain("PAC_001");
+  expect(sheet + strings).toContain("Valor original");
+  expect(sheet + strings).toContain("Valor sustituido");
+  expect(sheet).not.toMatch(/<f[ >]/);
+  await table.saveAs(test.info().outputPath("correspondencias-synthetic.xlsx"));
+  await page.screenshot({ path: test.info().outputPath("resultado-t3.png"), fullPage: true });
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.getByRole("button", { name: "Descargar informe de auditoría", exact: true }).click();
+    const confirm = page.getByRole("group", { name: "Confirmación de descarga confidencial" });
+    await expect(confirm).toBeVisible();
+    await expect(page.getByLabel("Formato de informe")).toBeVisible();
+    await confirm.scrollIntoViewIfNeeded();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: test.info().outputPath(`confirmacion-${width}.png`), fullPage: true });
+    await page.getByRole("button", { name: "Cancelar descarga confidencial", exact: true }).click();
+    await page.screenshot({ path: test.info().outputPath(`resultado-${width}.png`), fullPage: true });
+  }
 });
 for (const [kind, source, original, count] of [
   ["nhc", "NHC: 00012345. NHC: 00067890. NHC: 00012345. Diagnóstico: asma.", "00012345", 3],

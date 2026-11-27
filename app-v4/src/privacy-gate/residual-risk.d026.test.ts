@@ -168,3 +168,22 @@ it.each(["standard", "external-ai", "strict", "longitudinal-research"] as const)
     expect(codes(risk)).not.toContain("exact-age-date-incompatible");
   }
 );
+
+// T3: a document label plus the removal marker is not a person's name.
+it("distinguishes the exact document-removal label from names and surviving identifiers", () => {
+  const inspect = (originalText: string) =>
+    codes(
+      assessTextResidualRisk(createReviewSession({ originalText, detections: [] }), "standard")
+    );
+  expect(inspect("Documento del paciente: DNI XXX. Diagnóstico: asma.")).not.toContain(
+    "direct-signal"
+  );
+  for (const text of [
+    "Documento del paciente: DNI 12345678Z.",
+    "Documento del paciente: DNI XXX. Paciente: Carmen Sánchez.",
+    "Paciente: DNI XXX.",
+    "Documento del paciente: DNI XXX. Teléfono 612345678.",
+    "Documento del paciente: DNI XXX García.",
+  ])
+    expect(inspect(text)).toContain("direct-signal");
+});

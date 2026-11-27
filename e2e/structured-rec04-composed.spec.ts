@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-04 WU-D composed product journey: header detection → Configure
@@ -160,7 +161,7 @@ async function createAndConfigureComposedJob(page: Page, formulaLike = false): P
   // Quiet shell (#84): the structured job lands in its real Configure
   // workspace. Issue #84 correction: the internal kind is not header chrome,
   // so the persistent header fact asserted here is the job NAME.
-  await expect(page.locator("header")).toContainText("hospital-urgencias.xlsx");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("hospital-urgencias.xlsx");
 
   // No new step/mode appears: the quiet shell (#84) has no universal
   // navigation. Before any cell is routed to free text there is NO «Continuar
@@ -277,7 +278,7 @@ async function reviewComposedFreeText(page: Page, blocked = false): Promise<void
 }
 
 async function openComposedGate(page: Page): Promise<void> {
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   const gateFacts = page.getByRole("status", { name: "Datos de la salida estructurada" });
   await expect(gateFacts).toContainText("Columnas: 10");
   await expect(gateFacts).toContainText("Columnas que requieren revisión: 0");
@@ -452,7 +453,7 @@ test("D026 composed workbook refuses formula-like Safe cell despite completed re
 }) => {
   await createAndConfigureComposedJob(page, true);
   await reviewComposedFreeText(page, true);
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(
     page.getByText("Contenido con apariencia de fórmula · 1", { exact: true })
   ).toBeVisible();

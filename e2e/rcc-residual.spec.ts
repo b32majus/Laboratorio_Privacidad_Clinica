@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * RC-C residual verification E2E — final retest of the auditor's P1 findings
  * (F-020 CIP autonómico, F-034 labelled passport, F-030 empty-label residues,
@@ -163,7 +164,11 @@ function expectSafeText(text: string, source: TextCase, artifact: string): void 
     expect(text, `${context}: source-only value ${value}`).not.toContain(value);
   }
   for (const label of source.removedLabels) {
-    expect(text, `${context}: empty label residue ${label}`).not.toContain(label);
+    // T3: narrative deletion defaults to XXX. A retained label must identify
+    // exactly the removed value, never an empty field or a surviving original.
+    expect(text, `${context}: labelled deletion ${label}`).toMatch(
+      new RegExp(escapeRegExp(label) + "[ \\t]*:?[ \\t]+XXX(?=$|[.;\\r\\n])", "u")
+    );
   }
   expect(text, `${context}: empty labelled field residue`).not.toMatch(EMPTY_LABEL_RESIDUE);
   expect(text, `${context}: clinical witness`).toContain(CLINICAL_WITNESS);
@@ -243,7 +248,7 @@ for (const policy of POLICIES) {
       );
 
       // Gate authorizes the output; no blocker remains.
-      await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+      await openPrivacyGate(page);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await page.getByRole("button", { name: "Ir al resultado" }).click();
       await expect(
@@ -310,7 +315,7 @@ test("document batch of the three auditor cases keeps every document Safe and id
   }
   await expect(filters.getByRole("button", { name: /^Listos \(3\)/ })).toBeVisible();
 
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
@@ -373,7 +378,7 @@ test("structured free-text cells remove qualified identifiers and empty label re
   await choosePolicy(page, "Estricta");
   await selectFiles(page, cellsCsv);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
-  await expect(page.locator("header")).toContainText(path.basename(cellsCsv));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(cellsCsv));
   await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
   const advanced = page.getByText("Revisión avanzada", { exact: true });
   if (
@@ -417,7 +422,7 @@ test("structured free-text cells remove qualified identifiers and empty label re
   await expect(progress).toContainText("Decisiones pendientes: 0");
   await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
 
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
 
@@ -473,7 +478,7 @@ for (const policy of POLICIES) {
     await choosePolicy(page, policy.label);
     await selectFiles(page, conflict);
     await page.getByRole("button", { name: "Crear trabajo" }).click();
-    await expect(page.locator("header")).toContainText(path.basename(conflict));
+    await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(conflict));
     await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
 
     // The name column is removed from the output; the conflict must survive it.
@@ -498,7 +503,7 @@ for (const policy of POLICIES) {
     await expect(reasons).not.toContainText("Beto Ficticio Dos");
     await expect(reasons).not.toContainText("1001");
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     const gate = page.locator("main");
     await expect(gate).toContainText(/necesita atención/i);
     await expect(gate).toContainText("Salida segura:");
@@ -524,7 +529,7 @@ test("D06/O03 · legitimate visits share a study ID and homonyms with different 
   await choosePolicy(page, "Estricta");
   await selectFiles(page, visits);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
-  await expect(page.locator("header")).toContainText(path.basename(visits));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(visits));
   await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
   await expect(
     page.getByRole("alert", { name: "Motivos de bloqueo de la exportación estructurada" })
@@ -533,7 +538,7 @@ test("D06/O03 · legitimate visits share a study ID and homonyms with different 
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
   ).toContainText("Exportación estructurada preparada: Sí");
 
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
 
@@ -608,7 +613,7 @@ for (const policy of POLICIES) {
       test.setTimeout(120_000);
       await createDocumentJob(page, "../rcd/" + witness.file, policy);
       await decideAllPending(page);
-      await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+      await openPrivacyGate(page);
       await expect(page.getByRole("alert")).toHaveCount(0);
       await page.getByRole("button", { name: "Ir al resultado" }).click();
       await expect(page.locator("[data-result-state]")).toHaveAttribute(
@@ -657,7 +662,7 @@ test("RC-D new identifiers and event roles in real CSV/XLSX free-text cells", as
     await decideAllPending(page);
   }
   await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   const csv = await download(page, "Descargar salida estructurada segura (.csv)");
@@ -713,7 +718,7 @@ test("RC-D new privacy witnesses in a real document batch", async ({ page }) => 
     await decideAllPending(page);
     await expect(list.filter({ hasText: witness.file })).toContainText("Completado");
   }
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   const summary = await download(page, "Descargar resumen seguro (.csv)");
@@ -751,7 +756,7 @@ test("RC-D patched Mammoth imports a real synthetic DOCX and preserves clinical 
     await expect(findings.filter({ hasText: marker }).first()).toBeVisible();
   }
   await decideAllPending(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   const txt = await download(page, "Descargar como TXT (.txt)");

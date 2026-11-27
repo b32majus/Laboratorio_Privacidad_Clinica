@@ -40,3 +40,24 @@ test("T3 · result directly, native history retains decisions, clear cannot rest
     page.getByRole("button", { name: "Copiar texto preparado", exact: true })
   ).toHaveCount(0);
 });
+
+// T3: both user-approved deletion modes must preserve the same decisions.
+test("T3 · optional blank deletion preserves decisions and never restores the original", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Pegar texto" }).fill("DNI 12345670A. Diagnóstico: asma.");
+  await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+  const marker = page.getByRole("checkbox", { name: /Mostrar XXX/ });
+  await expect(marker).toBeChecked();
+  await page.getByRole("complementary", { name: "Inspector del hallazgo" }).getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await marker.uncheck();
+  await expect(page.getByRole("status", { name: "Revisión completada" })).toBeVisible();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).toContainText("Diagnóstico: asma.");
+  await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).not.toContainText(/XXX|12345670A/);
+  await page.goBack();
+  await expect(marker).not.toBeChecked();
+  await marker.check();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).toContainText("XXX");
+  await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).not.toContainText("12345670A");
+});

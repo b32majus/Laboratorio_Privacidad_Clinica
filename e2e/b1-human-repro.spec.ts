@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { test, expect } from "./harness/fixtures";
 import { buildHighVolumeText } from "./harness/flows";
 test("B1 human path: direct complete then patient acceptance", async ({ page }) => {
@@ -39,6 +40,6 @@ test("B1 human path: direct complete then patient acceptance", async ({ page }) 
     console.log("identity pending", i);
   }
   await expect(page.getByRole("status", { name: "Revisión completada" })).toBeVisible();
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByText("Preparado", { exact: true })).toBeVisible();
 });

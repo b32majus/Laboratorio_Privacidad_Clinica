@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openDetailedReview } from "./harness/flows";
 /**
  * REC-12 B3: new *falsifiable* supplemental evidence; all content synthetic.
@@ -31,7 +32,7 @@ test("REC12-GAP-05: a composed review / gate / reset journey never puts clinical
   await page.getByRole("button", { name: "Crear trabajo" }).click();
   await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
   await assertUrlClean();
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("heading", { name: "Comprobación de privacidad" })).toBeVisible();
   await assertUrlClean();
   await page.getByRole("button", { name: "Volver a la revisión" }).click();

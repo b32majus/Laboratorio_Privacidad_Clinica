@@ -211,7 +211,18 @@ function hasDirectSignal(s: string): boolean {
   // Numeric canonical patient pseudonyms do not match the letter-only field.
   const labelledName =
     /(?:^|[^\p{L}\p{N}])(?:nombre(?:[ \t]+y[ \t]+apellidos)?|paciente)[ \t]*:[ \t]*([^\r\n.;,:]{1,160})(?=[ \t]*(?:[\r\n.;,:]|$))/giu;
-  const survivingName = Array.from(s.normalize("NFC").matchAll(labelledName)).some((m) => {
+  const normalizedNames = s.normalize("NFC");
+  const survivingName = Array.from(normalizedNames.matchAll(labelledName)).some((m) => {
+    // The exact document label is not a name field. Only the literal removal
+    // marker is excluded here; all independent document/contact scans remain.
+    if (
+      m[1].trim() === "DNI XXX" &&
+      /^[ \t]paciente[ \t]*:/iu.test(m[0]) &&
+      /(?:^|[^\p{L}\p{N}])documento[ \t]+del[ \t]*$/iu.test(
+        normalizedNames.slice(Math.max(0, m.index - 40), m.index)
+      )
+    )
+      return false;
     const words = m[1].trim().split(/[ \t]+/);
     if (words.length < 2 || words.length > 6) return false;
     const names = words.filter((word) => !/^(?:de|del|la|las|los|y|i)$/iu.test(word));

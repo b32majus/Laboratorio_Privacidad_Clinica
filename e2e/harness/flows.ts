@@ -247,11 +247,18 @@ export async function completeReview(page: Page, restoreEmail = false): Promise<
 export async function gotoExportComplete(page: Page): Promise<void> {
   await gotoReviewWithDetections(page);
   await completeReview(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const exportButton = page.getByRole("button", { name: "Ir al resultado" });
   await expect(exportButton).toBeEnabled();
   await exportButton.click();
   await expect(
     page.getByRole("heading", { level: 2, name: "Tu información preparada" })
   ).toBeVisible();
+}
+
+/** Explicit diagnostic journey, including the optional disclosure on ready work. */
+export async function openPrivacyGate(page: Page): Promise<void> {
+  const summary = page.locator("details.sx-privacy-diagnostic:not([open]) > summary");
+  if (await summary.isVisible()) await summary.click();
+  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
 }

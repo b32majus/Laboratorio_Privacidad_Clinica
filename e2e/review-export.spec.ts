@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { expectProgressFacts, openDetailedReview } from "./harness/flows";
 /**
  * Review / Safe Output / Confidential Audit contracts E2E (Work Order T21 #25;
@@ -39,9 +40,9 @@ const MANUAL_REPLACEMENT = "[FARMACO-REVISADO]";
 /** Apply the exact decisions of this spec to the fixture text. */
 function expectedSafeOutput(): string {
   return FIXTURE_TEXT.replace(DNI, DNI_REPLACEMENT)
-    .replace(TELEFONO, "")
-    .replace(EMAIL, "")
-    .replace(NHC, "")
+    .replace(TELEFONO, "XXX")
+    .replace(EMAIL, "XXX")
+    .replace(NHC, "XXX")
     .replace(MANUAL_SPAN, MANUAL_REPLACEMENT);
 }
 
@@ -75,7 +76,7 @@ for (const width of [375, 1280]) {
     await expect(progress).toContainText("Todas las decisiones obligatorias completadas: no");
 
     // --- Export gate is fail-closed while decisions are pending -------------
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await expect(page.getByRole("alert")).toContainText(
       "La descarga segura está bloqueada mientras 4 decisiones de revisión obligatorias están pendientes."
     );
@@ -237,7 +238,7 @@ for (const width of [375, 1280]) {
     await expectProgressFacts(page, "Todas las decisiones obligatorias completadas: sí");
 
     // --- Privacy Gate: factual summary with kept-original warnings ----------
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await expect(page.getByRole("alert")).toHaveCount(0);
     const warnings = page.getByRole("list", { name: "Avisos de originales conservados" });
     await expect(warnings).toContainText("Original conservado");
@@ -277,7 +278,7 @@ for (const width of [375, 1280]) {
     await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
     await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
     await expectProgressFacts(page, "Original conservado: 0", "Pendientes: 0");
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await page.getByRole("button", { name: "Ir al resultado" }).click();
     await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
     const safeButton = page.getByRole("button", { name: "Descargar como TXT (.txt)" });

@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openDetailedReview } from "./harness/flows";
 /**
  * Job-aware Privacy Policy guidance browser oracle (GitHub #56 / POLICY-01).
@@ -104,7 +105,7 @@ function proposedReplacement(page: import("@playwright/test").Page) {
  * value; the real date transformation it reveals is asserted unchanged.
  */
 async function openDetectionDetails(page: import("@playwright/test").Page): Promise<void> {
-  const details = page.getByLabel("Inspector del hallazgo").locator("details");
+  const details = page.getByLabel("Inspector del hallazgo").locator("details").filter({ has: page.locator("summary", { hasText: "Detalles del hallazgo" }) });
   if (!(await details.evaluate((element) => (element as HTMLDetailsElement).open))) {
     await details.locator("summary").click();
   }
@@ -143,7 +144,7 @@ test("text job: External AI is selected and processes with reduced date precisio
 
   await completeAllPending(page);
   // The completed review opens the output gate: Privacy Gate then Export.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeEnabled();
 });
 
@@ -164,7 +165,7 @@ test("text job: Longitudinal Research is selected and processes with a consisten
 
   await completeAllPending(page);
   // The completed review opens the output gate: Privacy Gate then Export.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeEnabled();
 });
 

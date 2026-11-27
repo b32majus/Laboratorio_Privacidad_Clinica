@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * REC-07 #87 — batch Result readiness + Safe summary CSV journey.
  *
@@ -106,7 +107,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   // --- Blocked Result: reachable while unauthorized, zero artifact -----------
   // The batch Result is reached through the Privacy Gate (the Gate stays an
   // intact, visitable checkpoint in the path — no direct review skip).
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 2"
   );
@@ -139,7 +140,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   expect(downloads).toBe(0);
 
   // --- Privacy Gate stays visitable in the path ------------------------------
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 2"
   );

@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * Document-batch contracts E2E (Work Order T21 #25; SPEC_V4_QUALITY_SECURITY_
  * DEPLOY.md §1 E2E list, D-011).
@@ -105,7 +106,7 @@ test("a failed batch item stays visible and never blocks the rest of the batch s
   await expect(docList.filter({ hasText: "batch-doc-1.txt" })).toContainText("Completado");
 
   // Privacy Gate: the failed item and the real per-item counts are factual.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const batchCounts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
   await expect(batchCounts).toContainText("Con error: 1");
   await expect(batchCounts).toContainText("Pendientes: 1");
@@ -168,7 +169,7 @@ test("navigation never fabricates review completion and a reviewed batch has no 
 
   // A completed batch review reaches the ready batch Result: exactly one
   // primary Safe action producing the deterministic Safe manifest.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Completados: 2"
   );
@@ -261,7 +262,7 @@ test("batch failure recovery (#78): acknowledge and remove act only on the faile
   // "Retirado del lote" names the disposition) but it is NO longer an active
   // blocker, so the fail-closed batch-failure alert is gone; the acknowledged
   // fact stays visible.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Completados: 2"
   );
@@ -333,7 +334,7 @@ test("batch failure recovery (#78): an all-failed batch with every item removed 
   // Privacy Gate boundary: with nothing pending, no active failure and no job
   // error, the checkpoint still NEVER asserts review completion (no
   // evaluable document remains) and never re-blocks on the resolved failures.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });
   await expect(checkpoint).toContainText("Necesita atención");
   await expect(checkpoint).not.toContainText("Preparado");

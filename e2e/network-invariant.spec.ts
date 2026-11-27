@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openDetailedReview } from "./harness/flows";
 /**
  * Network privacy invariant E2E (Work Order T21 #25; SPEC_V4_QUALITY_
@@ -37,7 +38,7 @@ test.describe("network privacy invariant (enforcing)", () => {
     // Export gate while review is pending: the Privacy Gate shows the
     // fail-closed output availability and the Export step itself stays
     // inaccessible (title carries the blocked reason).
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await expect(page.getByRole("alert")).toContainText(
       /decisi[oó]n(?:es)? de revisión obligatori[ao]s?/
     );

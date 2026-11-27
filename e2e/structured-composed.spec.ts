@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * REC-03 WU-D composed structured E2E: one synthetic multi-row Job with
  * repeated patients, visit/birth dates, a center quasi-identifier, a kept
@@ -34,7 +35,7 @@ async function createComposedJob(page: Page): Promise<void> {
   // Quiet shell (#84): the structured job lands in its real Configure
   // workspace. Issue #84 correction: the internal kind is not header chrome,
   // so the persistent header fact asserted here is the job NAME.
-  await expect(page.locator("header")).toContainText(path.basename(CSV));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(CSV));
 }
 
 function columnRow(page: Page, header: string) {
@@ -175,7 +176,7 @@ test("composed structured Job traverses Configure → Review → Privacy Gate �
   await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
 
   // Privacy Gate: the composed readiness is factual and complete.
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   const gateFacts = page.getByRole("status", { name: "Datos de la salida estructurada" });
   await expect(gateFacts).toContainText("Columnas: 7");
   await expect(gateFacts).toContainText("Columnas que requieren revisión: 0");

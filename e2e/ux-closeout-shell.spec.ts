@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openAdvancedColumns, expectProgressFacts, openDetailedReview } from "./harness/flows";
 /**
  * UX-CLOSEOUT-01 transversal browser evidence (GitHub #63 / audit #62).
@@ -81,7 +82,7 @@ test.describe("canonical flow traversal by Job kind", () => {
     await expect(page.getByRole("list", { name: "Hallazgos", exact: true })).toBeVisible();
     await completeReview(page);
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toContainText("Preparado");
@@ -105,7 +106,7 @@ test.describe("canonical flow traversal by Job kind", () => {
     ).toHaveCount(4);
     await completeReview(page);
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toContainText("Preparado");
@@ -130,7 +131,7 @@ test.describe("canonical flow traversal by Job kind", () => {
       "Pendientes:"
     );
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("group", { name: "Recuentos de documentos del lote" })
     ).toContainText("Con error: 0");
@@ -162,7 +163,7 @@ test.describe("canonical flow traversal by Job kind", () => {
     // «Continuar a la revisión» detour and the no-op Review never renders;
     // the canonical onward action is the factual privacy check.
     await expect(page.getByRole("button", { name: "Continuar a la revisión" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("status", { name: "Datos de la salida estructurada" })
     ).toBeVisible();
@@ -192,7 +193,7 @@ for (const width of [375, 768, 1280]) {
     await assertNoHorizontalOverflow(page, `Review selection @${width}px`);
 
     // Pending Gate.
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toBeVisible();
@@ -201,7 +202,7 @@ for (const width of [375, 768, 1280]) {
     // Completed Gate + Export.
     await page.getByRole("button", { name: "Volver a la revisión" }).click();
     await completeReview(page);
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await assertNoHorizontalOverflow(page, `completed Gate @${width}px`);
     await page.getByRole("button", { name: "Ir al resultado" }).click();
     await expect(
@@ -213,7 +214,7 @@ for (const width of [375, 768, 1280]) {
     // state): no overflow on either changed surface.
     await createStructuredJob(page, STRUCTURED_CSV);
     await assertNoHorizontalOverflow(page, `structured Configure @${width}px`);
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("status", { name: "Datos de la salida estructurada" })
     ).toBeVisible();
@@ -294,14 +295,17 @@ for (const width of [375, 1280]) {
     const region = page.getByRole("region", { name: "Política de privacidad" });
     const list = policyGuidanceList(page);
 
-    // No job: four entries and an honest no-availability note. The detailed
-    // cards are on demand behind the disclosure (CORA-84-01).
+    // B1 approved entry: policy guidance lives in the pre-job selector,
+    // not the duplicate footer; job-dependent availability remains explicit.
     await page.goto("/");
-    await expandPolicyGuidance(page);
-    await expect(list.getByRole("listitem")).toHaveCount(4);
-    await expect(region).toContainText(
-      "Crea un trabajo para ver qué políticas están disponibles para ese tipo."
-    );
+    await page.getByRole("button", { name: "Elegir política" }).click();
+    const dialog = page.getByRole("dialog", { name: "¿Cómo utilizarás el resultado?" });
+    await expect(dialog.getByRole("radio")).toHaveCount(4);
+    for (const name of POLICY_NAMES) {
+      await expect(dialog.getByRole("radio", { name, exact: true })).toBeEnabled();
+    }
+    await expect(dialog).toContainText("La disponibilidad y los tratamientos concretos dependen del tipo de información.");
+    await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
 
     // Text job: all four entries, all four available (REC-02), current policy.
     await createTextJob(page);

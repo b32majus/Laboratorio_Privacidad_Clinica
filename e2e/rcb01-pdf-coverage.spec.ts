@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * RC-B 01 (F-001) browser oracle: a partially covered PDF is refused.
  *
@@ -79,7 +80,7 @@ test("RC-B 01 F-001: a batch with one partially covered PDF never becomes Ready 
 
   // Privacy Gate: the refused document is a factual error, never a Ready one.
   await counts.getByRole("button", { name: "Todos (2)" }).click();
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const gateCounts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
   await expect(gateCounts).toContainText("Con error: 1");
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });

@@ -13,13 +13,12 @@ import {
   applyDecision,
   createSessionFromEngineTextAsync,
   getFinalText,
+  withNarrativeDeletionMarker,
   type ReviewSession,
 } from "./review/review-domain";
 import { buildConfidentialAudit } from "./output/confidential-audit";
-import {
-  CONFIDENTIAL_AUDIT_WARNING_LINE,
-  serializeConfidentialAudit,
-} from "./output/confidential-audit-serializer";
+import { serializeHumanConfidentialAudit } from "./output/confidential-report";
+import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "./output/confidential-audit-serializer";
 import { buildSafeOutput, serializeSafeOutput } from "./output/safe-output";
 import type { Job } from "./domain/job";
 
@@ -52,6 +51,8 @@ const LOCAL_ONLY_FACT = /el procesamiento se ejecuta localmente en tu navegador/
  * helpers read the new accessible names without weakening any assertion.
  */
 function taskButton(name: string) {
+  if (name === "Comprobación de privacidad")
+    document.querySelector("details.sx-privacy-diagnostic")?.setAttribute("open", "");
   return screen.getByRole("button", { name });
 }
 
@@ -819,6 +820,10 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
 
     // Completing the review again re-opens the gate, which reports the NEW
     // policy factually — the old review was never relabelled to it.
+    const marker = screen.queryByRole("checkbox", {
+      name: /Mostrar XXX donde se elimina información/,
+    });
+    if (marker instanceof HTMLInputElement && marker.checked) fireEvent.click(marker);
     acceptAllDetections();
     fireEvent.click(taskButton("Comprobación de privacidad"));
     expect(taskButton("Ir al resultado")).toBeEnabled();
@@ -1182,7 +1187,7 @@ describe("App export step (T08 U4)", () => {
     "Paciente: Roberto Díaz\nRevisado por la Dra. Elena Vidal el 03/07/2025. Contacto: 654321987.";
 
   const SAFE_BUTTON = "Descargar como TXT (.txt)";
-  const AUDIT_BUTTON = "Descargar auditoría confidencial (.txt)";
+  const AUDIT_BUTTON = "Descargar informe de auditoría";
   const AUDIT_CONFIRM = "Confirmar descarga confidencial";
 
   type CapturedDownload = { readonly fileName: string; readonly blob: Blob };
@@ -1255,7 +1260,8 @@ describe("App export step (T08 U4)", () => {
   /** Pure-domain replica: the same engine, text and decisions as the App flow. */
   async function replicaSession(note: string): Promise<ReviewSession> {
     const session = await createSessionFromEngineTextAsync(note, "standard");
-    let next = session;
+    // Match the narrative deletion default of the real App entry point.
+    let next = withNarrativeDeletionMarker(session, true);
     for (const detection of next.detections) {
       next = applyDecision(next, detection.id, "accepted");
     }
@@ -1264,7 +1270,12 @@ describe("App export step (T08 U4)", () => {
 
   /** The audit's Session line is per-session; normalize it for comparison. */
   function normalizeAudit(text: string): string {
-    return text.replace(/^Session: .*$/m, "Session: <session>");
+    return text
+      .replace(/^Sesión: [^.]+\./m, "Sesión: <session>.")
+      .replace(
+        /det-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]+/gi,
+        "<detection-id>"
+      );
   }
 
   it("renders two separate download actions with the confidential warning on Export", async () => {
@@ -1295,6 +1306,7 @@ describe("App export step (T08 U4)", () => {
       // Job 1: complete review and download its confidential audit.
       await completeReviewToExport(JOB1_NOTE);
       fireEvent.click(screen.getByRole("button", { name: AUDIT_BUTTON }));
+      fireEvent.change(screen.getByLabelText("Formato de informe"), { target: { value: "txt" } });
       fireEvent.click(screen.getByRole("button", { name: AUDIT_CONFIRM }));
       const audit1 = await textOf(captured.downloads[0]);
       expect(captured.downloads[0].fileName).toBe("auditoria-confidencial.txt");
@@ -1307,6 +1319,7 @@ describe("App export step (T08 U4)", () => {
       expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
       await completeReviewToExport(JOB2_NOTE);
       fireEvent.click(screen.getByRole("button", { name: AUDIT_BUTTON }));
+      fireEvent.change(screen.getByLabelText("Formato de informe"), { target: { value: "txt" } });
       fireEvent.click(screen.getByRole("button", { name: AUDIT_CONFIRM }));
       fireEvent.click(screen.getByRole("button", { name: SAFE_BUTTON }));
 
@@ -1325,7 +1338,9 @@ describe("App export step (T08 U4)", () => {
       // session 2 replica ONLY (same engine, same text, same decisions).
       const replica2 = await replicaSession(JOB2_NOTE);
       expect(normalizeAudit(audit2)).toBe(
-        normalizeAudit(serializeConfidentialAudit(buildConfidentialAudit(replica2)))
+        normalizeAudit(
+          serializeHumanConfidentialAudit(buildConfidentialAudit(replica2), "standard")
+        )
       );
       // And job 2's Safe Output equals its own canonical final text.
       expect(safe2).toBe(serializeSafeOutput(buildSafeOutput(replica2)));

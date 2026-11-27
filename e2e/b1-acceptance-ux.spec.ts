@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { test, expect } from "./harness/fixtures";
 import { buildHighVolumeText } from "./harness/flows";
 
@@ -72,7 +73,7 @@ test("B1 · selección de identidades repetible, confirmación explícita y revi
     .getByRole("button", { name: /Revisar/ })
     .click();
   await page.screenshot({ path: test.info().outputPath("inspector.png"), fullPage: true });
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByText("Necesita atención", { exact: true })).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath("privacidad-pendiente.png"),

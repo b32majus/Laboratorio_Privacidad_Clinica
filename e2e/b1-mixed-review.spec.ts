@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { test, expect } from "./harness/fixtures";
 import { buildHighVolumeText } from "./harness/flows";
 test("B1 mixed review: folded note, draft guard, partial categories and persisted decisions on return", async ({
@@ -40,7 +41,7 @@ test("B1 mixed review: folded note, draft guard, partial categories and persiste
   await expect(patient).toContainText("5/6 pendientes");
   await expect(boxes.first()).toBeDisabled();
   await expect(boxes.nth(1)).toBeEnabled();
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByText("Necesita atención", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Volver a la revisión", exact: true }).click();
   await expect(patient).toContainText("5/6 pendientes");

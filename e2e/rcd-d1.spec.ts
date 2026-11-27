@@ -1,14 +1,15 @@
+import { openPrivacyGate } from "./harness/flows";
 import { readFileSync } from "node:fs";
 import { test, expect } from "./harness/fixtures";
 import { openDetailedReview } from "./harness/flows";
 
 const clinical = "Sin fiebre. Budesonida 200 mcg cada 12 horas.";
 const forms = [
-  ["Paciente (J. R. M.)", "Paciente ()"],
-  ["Paciente — J. R. M. —", "Paciente —  —"],
-  ["Paciente «J. R. M.»", "Paciente «»"],
-  ["Paciente [J. R. M.]", "Paciente []"],
-  ["Paciente/J. R. M./", "Paciente//"],
+  ["Paciente (J. R. M.)", "Paciente (XXX)"],
+  ["Paciente — J. R. M. —", "Paciente — XXX —"],
+  ["Paciente «J. R. M.»", "Paciente «XXX»"],
+  ["Paciente [J. R. M.]", "Paciente [XXX]"],
+  ["Paciente/J. R. M./", "Paciente/XXX/"],
 ] as const;
 
 for (const [source, expected] of forms) {
@@ -20,7 +21,7 @@ for (const [source, expected] of forms) {
     await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/J\. R\. M\./}).click();
     const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
     await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
-    await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+    await openPrivacyGate(page);
     await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
     const out=readFileSync(await download.path(),"utf8");
@@ -44,7 +45,7 @@ for (const policy of ["Estándar","IA externa","Estricta","Investigación longit
     await expect(inspector.getByText(/Si son iniciales de una persona/)).toBeVisible();
     await inspector.getByLabel("Sustitución",{exact:true}).fill("tensión arterial");
     await inspector.getByRole("button",{name:"Aplicar modificación",exact:true}).click();
-    await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+    await openPrivacyGate(page);
     await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
     const out=readFileSync(await download.path(),"utf8");
@@ -69,7 +70,7 @@ for (const policy of ["Estándar","IA externa","Estricta","Investigación longit
     const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
     await inspector.getByLabel("Sustitución",{exact:true}).fill("tensión arterial");
     await inspector.getByRole("button",{name:"Aplicar modificación",exact:true}).click();
-    await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+    await openPrivacyGate(page);
     await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
     expect(readFileSync(await download.path(),"utf8")).toBe(original.replace("T.A.","tensión arterial"));
@@ -111,7 +112,7 @@ test("D1 blocks export if a manual edit destroys the clinical context boundary",
   await form.getByRole("button",{name:"Añadir dato marcado"}).press("Enter");
   await page.getByRole("button",{name:"Revisar dato marcado"}).press("Enter");
   await modify("mente llega temprano.");
-  await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+  await openPrivacyGate(page);
   await expect(page.getByText(/Posible identificador original conservado/)).toBeVisible();
   await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
   // Blocked Safe output omits the export action, rather than rendering a disabled button.

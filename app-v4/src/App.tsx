@@ -665,6 +665,16 @@ export function App() {
       ) {
         return;
       }
+      if (
+        step === "export" &&
+        job?.currentStep === "review" &&
+        job.review.complete &&
+        job.outputs.safeOutputReady &&
+        !isStepAccessible(job, "export") &&
+        isStepAccessible(job, "privacy-gate")
+      ) {
+        session.navigate("privacy-gate");
+      }
       session.navigate(step);
       // Provenance recording (issue #84 correction, journey A): a SUCCESSFUL
       // navigation INTO the Result is the one legitimate single-item Result
@@ -895,7 +905,7 @@ export function App() {
    * renders — no new ad-hoc `goToStep` rule, no altered domain gate. Both
    * moves are immediate-next canonical transitions and cannot throw.
    */
-  const handleStructuredConfigureToGate = () => {
+  const handleStructuredConfigureToGate = (directResult = false) => {
     // Issue #85 F1 (CORA-85-01 correction 2): without a resolved structured
     // configuration the Privacy Gate is not a reachable state — no sheet has
     // been loaded and no header row confirmed yet. The guard makes the
@@ -904,6 +914,8 @@ export function App() {
     if (structuredConfiguration === null) return;
     session.navigate("review");
     session.navigate("privacy-gate");
+    if (directResult && job?.review.complete && job.outputs.safeOutputReady)
+      session.navigate("export");
   };
 
   /**
@@ -1784,7 +1796,7 @@ function TaskActionBar(props: {
    * free-text cells (performs the canonical internal transitions within one
    * intentional navigation; see `handleStructuredConfigureToGate`).
    */
-  onProceedToPrivacyGate: () => void;
+  onProceedToPrivacyGate: (directResult?: boolean) => void;
   /**
    * Issue #85 F1 (CORA-85-01 correction 2): true exactly when a resolved
    * structured configuration exists (sheet loaded AND header row confirmed).
@@ -1872,8 +1884,9 @@ function TaskActionBar(props: {
     // artifact authorization (REC-07 #87), so the batch action keeps the
     // plain `isStepAccessible` authority.
     const batchResultAccessDecoupled = job.kind === "document-batch";
+    const readyDirect = job.review.complete && job.outputs.safeOutputReady;
     if (
-      isStepAccessible(job, "export") &&
+      (isStepAccessible(job, "export") || (readyDirect && isStepAccessible(job, "privacy-gate"))) &&
       (batchResultAccessDecoupled || job.review.complete || singleResultRevisitAuthorized)
     ) {
       actions.push(
@@ -1887,22 +1900,10 @@ function TaskActionBar(props: {
         </button>
       );
     }
-    // The Privacy Gate stays an optional, visitable destination from Review
-    // for EVERY kind — including a structured job whose export gate is still
-    // closed (the gate reports the factual blockers; G-HP2: never hidden,
-    // deleted or disabled — D-023/D-024). Issue #90: the visible step label is
-    // the accepted Spanish product term `Comprobación de privacidad`
-    // (SOPHILUX_B_V1_FUNCTIONAL_RECONCILIATION §90-91); the internal
-    // `privacy-gate` step id is unchanged.
-    if (
-      isStepAccessible(job, "privacy-gate") &&
-      !(
-        (job.kind === "text" || job.kind === "document") &&
-        job.outputs.safeOutputReady &&
-        job.review.complete
-      )
-    ) {
-      actions.push(
+    // Ready work takes the direct path. The canonical diagnostic remains
+    // available by disclosure; blocked work keeps its visible gate action.
+    if (isStepAccessible(job, "privacy-gate")) {
+      const diagnostic = (
         <button
           key="gate"
           type="button"
@@ -1911,6 +1912,18 @@ function TaskActionBar(props: {
         >
           Comprobación de privacidad
         </button>
+      );
+      actions.push(
+        readyDirect ? (
+          <details key="gate-details" className="sx-privacy-diagnostic">
+            <summary className="cursor-pointer text-sm font-medium text-neutral-700">
+              Detalles de privacidad
+            </summary>
+            {diagnostic}
+          </details>
+        ) : (
+          diagnostic
+        )
       );
     }
   }
@@ -2039,11 +2052,32 @@ function TaskActionBar(props: {
       // the canonical internal configure → review → privacy-gate transitions
       // within ONE intentional navigation. The offer authority is the same
       // `isStepAccessible(job, "review")` the former review action used.
+      const readyDirect = job.review.complete && job.outputs.safeOutputReady;
       actions.push(
-        <button key="gate" type="button" onClick={onProceedToPrivacyGate} className={primaryAction}>
-          Comprobación de privacidad
+        <button
+          key="gate"
+          type="button"
+          onClick={() => onProceedToPrivacyGate(readyDirect)}
+          className={primaryAction}
+        >
+          {readyDirect ? "Ver resultado" : "Comprobación de privacidad"}
         </button>
       );
+      if (readyDirect)
+        actions.push(
+          <details key="gate-details" className="sx-privacy-diagnostic">
+            <summary className="cursor-pointer text-sm font-medium text-neutral-700">
+              Detalles de privacidad
+            </summary>
+            <button
+              type="button"
+              onClick={() => onProceedToPrivacyGate()}
+              className={secondaryAction}
+            >
+              Comprobación de privacidad
+            </button>
+          </details>
+        );
     } else {
       // Free-text cells exist: Review is the REAL next task (the existing
       // `StructuredFreeTextReview`, unchanged).

@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * REC-12 R7: two additional falsifiers of H-01/PDR-08.
  * Production V4, synthetic only. Confirm that rare, actionable failures and
@@ -37,7 +38,7 @@ test("R7 structured Safe/Confidential destination guidance uses Descarga and kee
   await expect(
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
   ).toContainText("Exportación estructurada preparada: Sí");
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("region", { name: "Punto de control de la decisión" })).toContainText(
     "Preparado"
   );

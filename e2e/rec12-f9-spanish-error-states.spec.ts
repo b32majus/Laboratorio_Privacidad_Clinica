@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 F9: Spanish PROFESSIONAL error, blocked and confidential states.
@@ -49,7 +50,7 @@ test("Lote: PDF ilegible mantiene fallo y solución reales en español, sin desc
   await expect(queue).toContainText("corrupt.pdf");
   await expect(queue).toContainText("Error");
   await expect(page.getByRole("button", { name: "Reconocer error" })).toBeVisible();
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });
   await expect(checkpoint).toContainText("Necesita atención");
   const error = page

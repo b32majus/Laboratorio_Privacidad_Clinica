@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { readFileSync } from "node:fs";
 import { test, expect } from "./harness/fixtures";
 import { openDetailedReview } from "./harness/flows";
@@ -30,7 +31,7 @@ for (const [policy, exact] of [["Estándar",true],["IA externa",true],["Estricta
       await expect(control).toHaveCount(0);
       await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
     }
-    await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+    await openPrivacyGate(page);
     await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
     const text=readFileSync(await download.path(),"utf8");
@@ -70,7 +71,7 @@ test("Short discharge date does not exempt patient initials", async ({page}) => 
   await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/T\. A\./}).click();
   const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
   await inspector.getByRole("button",{name:"Aceptar propuesta",exact:true}).click();
-  await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+  await openPrivacyGate(page);
   await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
   const [download]=await Promise.all([page.waitForEvent("download"),page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true}).click()]);
   const out=readFileSync(await download.path(),"utf8");

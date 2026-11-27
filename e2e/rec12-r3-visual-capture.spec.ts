@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openDetailedReview, openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 R3 real-product visual evidence, independent capture.
@@ -102,7 +103,7 @@ for (const width of [1440, 375]) {
     metrics.revision = await capture(page, "revision", width);
 
     // Comprobación: factual pending state, not a demo readiness toggle.
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toBeVisible();
@@ -133,7 +134,7 @@ for (const width of [1440, 375]) {
       .click();
     await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
     await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toContainText(/preparado/i);

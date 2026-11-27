@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 F7 — direct language-and-accessibility contract on the rendered V4 build.
@@ -29,7 +30,7 @@ test("professional Spanish: entrada, revisión pendiente, comprobación y result
   ).toHaveCount(4);
   await expect(page.getByRole("complementary", { name: "Inspector del hallazgo" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });
   await expect(checkpoint).toContainText("Necesita atención");
   await expect(checkpoint).toContainText(
@@ -41,7 +42,7 @@ test("professional Spanish: entrada, revisión pendiente, comprobación y result
   );
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
   await completeReview(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(checkpoint).toContainText("Preparado");
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   await expect(
