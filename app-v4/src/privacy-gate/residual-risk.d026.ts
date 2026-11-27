@@ -77,7 +77,9 @@ function pressureInitial(d: ReviewSession["detections"][number]): boolean {
 }
 
 /** Prove the clinical occurrence originates in an untouched source interval,
- * not a replacement or a newly formed seam. This is a comparison-only mask;
+ * not a replacement or a newly formed seam. Include the right delimiter in
+ * the proof interval, so an edit cannot extend the clinical word or unit.
+ * This is a comparison-only mask;
  * the canonical Safe artifact is never altered. Where the review authority
  * performs additional composition/cleanup, the exact comparison may fail:
  * retain the ordinary fail-closed scan in that case. */
@@ -90,7 +92,7 @@ function pressureComparisonText(session: ReviewSession, canonical: string): stri
     return normal(canonical);
   const source = session.originalText;
   const clauses =
-    /(?:^|[.!?;\r\n][ \t]*)(?:(?:en el control,|paciente con)[ \t]+)?(T\.[ \t]*A\.)(?:[ \t]+normal(?:es)?|[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})[ \t]+mmHg)(?=$|[.!?;,\r\n])/giu;
+    /(?:^|[.!?;\r\n][ \t]*)(?:(?:en el control,|paciente con)[ \t]+)?(T\.[ \t]*A\.)(?:[ \t]+normal(?:es)?|[ \t]+(\d{2,3})[ \t]*\/[ \t]*(\d{2,3})[ \t]+mmHg)(?=($|[.!?;,\r\n]))/giu;
   const candidates = Array.from(source.matchAll(clauses)).flatMap((m) => {
     if (!/^T\.[ \t]*A\.$/u.test(m[1])) return [];
     if (
@@ -105,7 +107,12 @@ function pressureComparisonText(session: ReviewSession, canonical: string): stri
       return [];
     const start = m.index + m[0].indexOf(m[1]);
     return [
-      { clauseStart: m.index, clauseEnd: m.index + m[0].length, start, end: start + m[1].length },
+      {
+        clauseStart: m.index,
+        clauseEnd: m.index + m[0].length + m[4].length,
+        start,
+        end: start + m[1].length,
+      },
     ];
   });
   if (!candidates.length) return normal(canonical);

@@ -195,6 +195,52 @@ describe.each(policies)("Windows T524 %s", (policy) => {
     const done = applyDecision(s, d.id, "accepted");
     expect(assessNarrativeCollectionOriginals([done, other], policy).blocked).toContain(1);
   });
+  it("requires the entire clinical clause including its right boundary to survive edits", () => {
+    const source = "Paciente T.A. 120/80 mmHg. En el control, T.A. normal.";
+    const original = review(source, policy);
+    const first = original.detections.find((d) => d.subtype === "iniciales_identificativas")!;
+    const expanded = applyDecision(original, first.id, "modified", {
+      replacement: "tensión arterial",
+    });
+    expect(assessTextResidualRisk(expanded, policy).checksPassed).toBe(true);
+    expect(assessNarrativeCollectionOriginals([expanded], policy)).toEqual({
+      complete: true,
+      blocked: [],
+    });
+    const marked = createReviewSession({
+      originalText: source,
+      detections: [
+        {
+          type: first.type,
+          subtype: first.subtype,
+          source: "engine",
+          start: first.start,
+          end: first.end,
+          proposed: "",
+          requiresReview: true,
+        },
+        {
+          type: "IDENTIFICADOR",
+          source: "manual",
+          start: source.length - 1,
+          end: source.length,
+          proposed: "",
+          requiresReview: true,
+        },
+      ],
+    });
+    const resolved = applyDecision(marked, marked.detections[0].id, "modified", {
+      replacement: "tensión arterial",
+    });
+    const edited = applyDecision(resolved, marked.detections[1].id, "modified", {
+      replacement: "mente llega temprano.",
+    });
+    expect(buildSafeOutput(edited).text).toBe(
+      "Paciente tensión arterial 120/80 mmHg. En el control, T.A. normalmente llega temprano."
+    );
+    expect(assessTextResidualRisk(edited, policy).checksPassed).toBe(false);
+    expect(assessNarrativeCollectionOriginals([edited], policy).blocked).toContain(0);
+  });
 });
 describe("Bounded narrative exact age", () => {
   it.each(["Paciente, ", "Varón, ", "Paciente J. R. M., varón, ", "Paciente: J.R.M., mujer, "])(

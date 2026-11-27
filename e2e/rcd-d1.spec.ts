@@ -75,3 +75,45 @@ for (const policy of ["Estándar","IA externa","Estricta","Investigación longit
     expect(readFileSync(await download.path(),"utf8")).toBe(original.replace("T.A.","tensión arterial"));
   });
 }
+
+test("D1 blocks export if a manual edit destroys the clinical context boundary", async ({page}) => {
+  const source = "Paciente T.A. 120/80 mmHg. En el control, T.A. normal.";
+  await page.goto("/");
+  await page.getByRole("textbox",{name:"Pegar texto"}).fill(source);
+  await page.getByRole("button",{name:"Crear trabajo"}).click();
+  await openDetailedReview(page);
+  await page.getByRole("list",{name:"Hallazgos",exact:true}).getByRole("button",{name:/T\.A\./}).click();
+  const inspector=page.getByRole("complementary",{name:"Inspector del hallazgo"});
+  const modify=async(value:string)=>{
+    await inspector.getByLabel("Sustitución",{exact:true}).fill(value);
+    await inspector.getByRole("button",{name:"Aplicar modificación",exact:true}).click();
+  };
+  await modify("tensión arterial");
+  const mark=page.getByRole("button",{name:"Marcar dato no detectado"});
+  await mark.scrollIntoViewIfNeeded();
+  await mark.focus();
+  const selected=await page.getByRole("group",{name:"Texto del documento con hallazgos"}).evaluate((group,end)=>{
+    const anchor=Array.from(group.querySelectorAll<HTMLElement>("[data-source-start]")).find(n=>Number(n.dataset.sourceStart)<=end-1 && Number(n.dataset.sourceStart)+(n.textContent??"").length>=end);
+    if(!anchor?.firstChild) throw new Error("No endpoint found");
+    const localEnd=end-Number(anchor.dataset.sourceStart);
+    const range=document.createRange(), selection=window.getSelection()!;
+    range.setStart(anchor.firstChild,localEnd-1);
+    range.setEnd(anchor.firstChild,localEnd);
+    selection.removeAllRanges();
+    selection.addRange(range);
+    return selection.toString();
+  },source.length);
+  expect(selected).toBe(".");
+  await mark.press("Enter");
+  const form=page.getByRole("form",{name:"Marcar dato"});
+  await expect(form.getByRole("region",{name:"Texto seleccionado"})).toHaveText(".");
+  await form.getByLabel("Tipo de dato").fill("IDENTIFICADOR");
+  await form.getByRole("button",{name:"Añadir dato marcado"}).press("Enter");
+  await page.getByRole("button",{name:"Revisar dato marcado"}).press("Enter");
+  await modify("mente llega temprano.");
+  await page.getByRole("button",{name:"Comprobación de privacidad",exact:true}).click();
+  await expect(page.getByText(/Posible identificador original conservado/)).toBeVisible();
+  await page.getByRole("button",{name:"Ir al resultado",exact:true}).click();
+  // Blocked Safe output omits the export action, rather than rendering a disabled button.
+  await expect(page.getByRole("button",{name:"Descargar como TXT (.txt)",exact:true})).toHaveCount(0);
+});
