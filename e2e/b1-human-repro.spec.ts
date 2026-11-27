@@ -11,9 +11,18 @@ test("B1 human path: direct complete then patient acceptance", async ({ page }) 
   const patient = category.getByRole("button", { name: /Identidad de paciente/ });
   await expect(direct).toContainText("18/18 pendientes");
   await expect(patient).toContainText("6/6 pendientes");
-  const boxes = treatment.getByRole("checkbox");
+  const boxes = treatment
+    .getByRole("list", { name: "Fragmentos de la categoría" })
+    .getByRole("checkbox");
   await expect(boxes).toHaveCount(18);
-  for (let i = 0; i < 18; i++) await boxes.nth(i).check();
+  const all = treatment.getByRole("checkbox", { name: "Seleccionar todos los compatibles" });
+  await expect(all).not.toBeChecked();
+  await all.check();
+  for (let i = 0; i < 18; i++) await expect(boxes.nth(i)).toBeChecked();
+  await expect(direct).toContainText("18/18 pendientes");
+  await all.uncheck();
+  await expect(boxes.first()).not.toBeChecked();
+  await all.check();
   await treatment.getByRole("button", { name: "Revisar selección", exact: true }).click();
   await treatment.getByRole("button", { name: "Confirmar 18 eliminaciones", exact: true }).click();
   await expect(direct).toContainText("0/18 pendientes");

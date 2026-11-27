@@ -40,7 +40,9 @@ test("B1 · selección de identidades repetible, confirmación explícita y revi
   await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
   const treatment = page.getByRole("region", { name: "Tratamientos por categoría" });
   await page.getByRole("button", { name: /Identidad de paciente.*pendientes/ }).click();
-  await expect(treatment.getByRole("checkbox")).toHaveCount(6);
+  await expect(
+    treatment.getByRole("list", { name: "Fragmentos de la categoría" }).getByRole("checkbox")
+  ).toHaveCount(6);
   const rows = treatment
     .getByRole("list", { name: "Fragmentos de la categoría" })
     .getByRole("listitem");

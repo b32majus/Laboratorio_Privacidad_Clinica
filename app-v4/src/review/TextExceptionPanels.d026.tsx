@@ -175,6 +175,10 @@ export function TextExceptionTreatment({
         <p className="text-sm">Selecciona un hallazgo o marca un dato no detectado.</p>
       </section>
     );
+  const eligibleInCategory = group.detections.filter((d) => eligible.has(d.id)).map((d) => d.id);
+  const allSelected =
+    eligibleInCategory.length > 0 && eligibleInCategory.every((id) => current.ids.includes(id));
+  const partiallySelected = current.ids.length > 0 && !allSelected;
   const update = (
     ids: readonly string[],
     confirming = false,
@@ -198,6 +202,27 @@ export function TextExceptionTreatment({
         <p className="mt-2 text-sm font-semibold">
           Tratamiento permitido: eliminar identificadores directos confirmados.
         </p>
+      )}
+      {selectable && group.pendingCount > 0 && (
+        <div className="sx-b1-select-all">
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={allSelected}
+              ref={(element) => {
+                if (element) element.indeterminate = partiallySelected;
+              }}
+              disabled={blocked || eligibleInCategory.length === 0}
+              onChange={(event) => update(event.target.checked ? eligibleInCategory : [])}
+            />
+            Seleccionar todos los compatibles
+          </label>
+          <p className="text-xs text-neutral-700">
+            {current.ids.length} de {eligibleInCategory.length} compatibles seleccionados.
+            {group.pendingCount > eligibleInCategory.length &&
+              ` ${group.pendingCount - eligibleInCategory.length} requieren revisión individual.`}
+          </p>
+        </div>
       )}
       <ul aria-label="Fragmentos de la categoría" className="mt-2">
         {group.detections.map((d) => {

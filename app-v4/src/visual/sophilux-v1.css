@@ -4536,3 +4536,15 @@
 .sophilux-shell .sx-gate-task .sx-gate-checkpoint[data-attention="false"] {
   background: var(--sx-paper);
 }
+
+/* B1: category-local selection, never a global acceptance control. */
+.sx-b1-select-all {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  display: grid;
+  gap: 5px;
+}
+.sx-b1-select-all input { width: 18px; height: 18px; accent-color: var(--sx-rose-deep); flex: none; }
