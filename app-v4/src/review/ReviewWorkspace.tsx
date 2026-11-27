@@ -366,6 +366,17 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
   const focusInspector = () => {
     inspectorRef.current?.focus();
   };
+  // A refused, user-initiated navigation must reveal its explanation even
+  // when the inspector spans more than one mobile viewport.
+  useLayoutEffect(() => {
+    const inspector = inspectorRef.current;
+    if (navigationError && inspector && document.activeElement === inspector) {
+      inspector
+        .querySelector("[data-review-navigation-warning]")
+        ?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [navigationError, mobileView]);
+
   // D-025 C1 corrective: the destination is CSS-hidden while the opposite
   // mobile tab is active. Reveal it first, then restore meaningful focus.
   const focusAfterViewRef = useRef<"inspector" | "findings" | null>(null);
@@ -2129,42 +2140,6 @@ function InspectorPane(props: {
           </button>
         </section>
       )}
-      <div role="group" aria-label="Navegar por pendientes" className="mt-2 grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          disabled={!props.previousPending}
-          onClick={() => props.previousPending && props.onNavigate(props.previousPending.id)}
-          aria-describedby="pending-boundaries"
-          className={`rounded border border-primary-dark px-2 py-2 text-sm font-semibold disabled:opacity-50 ${focusRing}`}
-        >
-          Anterior pendiente
-        </button>
-        <button
-          type="button"
-          disabled={!props.nextPending}
-          onClick={() => props.nextPending && props.onNavigate(props.nextPending.id)}
-          aria-describedby="pending-boundaries"
-          className={`rounded border border-primary-dark px-2 py-2 text-sm font-semibold disabled:opacity-50 ${focusRing}`}
-        >
-          Siguiente pendiente
-        </button>
-      </div>
-      <p id="pending-boundaries" className="mt-1 text-xs text-neutral-700">
-        {!props.previousPending && "No hay pendientes anteriores. "}
-        {!props.nextPending && "No hay pendientes siguientes."}
-      </p>
-      {props.navigationError && (
-        <div className="mt-2 text-sm">
-          <p role="alert">{props.navigationError}</p>
-          <button
-            type="button"
-            onClick={props.onDiscardDraft}
-            className={`mt-2 rounded border border-primary-dark px-3 py-2 font-semibold ${focusRing}`}
-          >
-            Descartar borrador
-          </button>
-        </div>
-      )}
       {props.hiddenByFilter && (
         <div className="mt-2 text-sm">
           <p>El hallazgo actual no aparece en la lista filtrada.</p>
@@ -2270,6 +2245,46 @@ function InspectorPane(props: {
             </dl>
           </details>
         </>
+      )}
+
+      <div role="group" aria-label="Navegar por pendientes" className="mt-2 grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          disabled={!props.previousPending}
+          onClick={() => props.previousPending && props.onNavigate(props.previousPending.id)}
+          aria-describedby="pending-boundaries"
+          className={`rounded border border-primary-dark px-2 py-2 text-sm font-semibold disabled:opacity-50 ${focusRing}`}
+        >
+          Anterior pendiente
+        </button>
+        <button
+          type="button"
+          disabled={!props.nextPending}
+          onClick={() => props.nextPending && props.onNavigate(props.nextPending.id)}
+          aria-describedby="pending-boundaries"
+          className={`rounded border border-primary-dark px-2 py-2 text-sm font-semibold disabled:opacity-50 ${focusRing}`}
+        >
+          Siguiente pendiente
+        </button>
+      </div>
+      <p id="pending-boundaries" className="mt-1 text-xs text-neutral-700">
+        {!props.previousPending && "No hay pendientes anteriores. "}
+        {!props.nextPending && "No hay pendientes siguientes."}
+      </p>
+
+      {props.navigationError && (
+        <div className="mt-2 text-sm">
+          <p role="alert" data-review-navigation-warning>
+            {props.navigationError}
+          </p>
+          <button
+            type="button"
+            onClick={props.onDiscardDraft}
+            className={`mt-2 rounded border border-primary-dark px-3 py-2 font-semibold ${focusRing}`}
+          >
+            Descartar borrador
+          </button>
+        </div>
       )}
 
       {linkedGroup && (
