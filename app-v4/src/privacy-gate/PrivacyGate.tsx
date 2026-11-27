@@ -152,7 +152,7 @@ export function PrivacyGate(props: PrivacyGateProps): ReactElement {
     <section className="sx-gate-workspace" aria-labelledby="privacy-gate-step-heading">
       <header className="max-w-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600">
-          Comprobación de privacidad
+          Antes de obtener el resultado
         </p>
         <h2
           id="privacy-gate-step-heading"
@@ -386,6 +386,7 @@ function GateCheckpoint({
   return (
     <section
       aria-labelledby="gate-checkpoint-heading"
+      data-attention={actionRequired ? "true" : "false"}
       className={`sx-gate-checkpoint mt-5 rounded-xl border-2 p-4 ${
         actionRequired ? "border-primary-dark bg-surface-light" : "border-primary/40 bg-white"
       }`}
