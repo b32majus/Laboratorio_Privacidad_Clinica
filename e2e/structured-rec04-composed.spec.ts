@@ -478,3 +478,59 @@ test("D026 composed workbook refuses formula-like Safe cell despite completed re
   ).toBeVisible();
   await expect(page.getByRole("button", { name: "Ir al resultado" })).toBeDisabled();
 });
+
+test("B2 · real workbook readback for service retention and year-only birth date", async ({
+  page,
+}) => {
+  const syntheticDate = "1978-06-14";
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(
+    wb,
+    XLSX.utils.aoa_to_sheet([
+      ["NHC", "Servicio_Clinico", "Fecha_Nacimiento"],
+      ["SYNTH_A", "Reumatología", syntheticDate],
+      ["SYNTH_A", "Dermatología", syntheticDate],
+    ]),
+    "Datos"
+  );
+  await page.goto("/");
+  await selectFiles(page, {
+    name: "synthetic-service.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(XLSX.write(wb, { type: "array", bookType: "xlsx" })),
+  });
+  await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+  await page.getByRole("button", { name: "Usar la fila 1 como encabezado" }).click();
+  await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+  await page.getByLabel("Tratamiento Servicio_Clinico", { exact: true }).selectOption("keep");
+  await page.getByLabel("Tratamiento Fecha_Nacimiento", { exact: true }).selectOption("birth-year");
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const [safeFile] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.xlsx)" }).click(),
+  ]);
+  const safeBook = readWorkbook(new Uint8Array(fs.readFileSync(await safeFile.path())));
+  const data = safeBook.Sheets.Data;
+  expect(data.A2?.v).toBe("PAC_001");
+  expect(data.A3?.v).toBe("PAC_001");
+  expect(data.B2?.v).toBe(1);
+  expect(data.B3?.v).toBe(2);
+  expect(data.C2?.v).toBe("Reumatología");
+  expect(data.C3?.v).toBe("Dermatología");
+  expect(data.D2?.v).toBe("1978");
+  expect(data.D3?.v).toBe("1978");
+  expect(cellValues(safeBook, "Data")).not.toContain(syntheticDate);
+  expect(cellValues(safeBook, "Data")).not.toContain("SYNTH_A");
+  await page
+    .getByRole("button", { name: "Descargar auditoría confidencial estructurada (.xlsx)" })
+    .click();
+  const [auditFile] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Confirmar descarga confidencial (.xlsx)" }).click(),
+  ]);
+  const auditBook = readWorkbook(new Uint8Array(fs.readFileSync(await auditFile.path())));
+  expect(auditBook.SheetNames[0]).toBe("READ_FIRST");
+  expect(cellValues(auditBook, "Correspondence")).toContain(syntheticDate);
+  expect(cellValues(auditBook, "Correspondence")).toContain("1978");
+  expect(cellValues(auditBook, "Correspondence")).not.toContain("Reumatología");
+});
