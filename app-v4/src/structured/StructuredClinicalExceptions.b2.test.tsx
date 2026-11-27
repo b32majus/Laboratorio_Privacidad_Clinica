@@ -73,3 +73,34 @@ it("groups a dense inventory, exposes pending and selected choices, and preserve
   expect(group.querySelector("summary")).toHaveTextContent("0 por confirmar");
   expect(within(group).getAllByText("Tratamiento elegido", { exact: true })).toHaveLength(3);
 });
+
+it("B2 · retains a manually resolved column after remount without offering raw KEEP for ambiguous text", () => {
+  const base = createStructuredConfiguration({
+    headers: ["Campo_extra", "Otra_fecha"],
+    rows: [[42, "2024-03-12"]],
+  });
+  const configured = applyExceptionTreatment(base, 0, "remove");
+  const view = render(
+    <StructuredClinicalExceptions
+      configuration={configured}
+      onTreatment={() => {}}
+      onOverrideClass={() => {}}
+      onSetDateRole={() => {}}
+    />
+  );
+  const fields = within(screen.getByRole("region", { name: "Campos detectados" }));
+  expect(fields.getByRole("combobox", { name: "Tratamiento Campo_extra" })).toHaveValue("remove");
+  expect(fields.queryByRole("button", { name: "Deshacer Campo_extra" })).not.toBeInTheDocument();
+  view.unmount();
+  render(
+    <StructuredClinicalExceptions
+      configuration={createStructuredConfiguration({ headers: ["Fecha"], rows: [["2024-03-12"]] })}
+      onTreatment={() => {}}
+      onOverrideClass={() => {}}
+      onSetDateRole={() => {}}
+    />
+  );
+  const type = screen.getByLabelText("Tipo de dato Fecha");
+  expect(within(type).getByText("Dato clínico · conservar")).toBeDisabled();
+  expect(within(type).getByText("Dato no sensible · conservar")).toBeDisabled();
+});

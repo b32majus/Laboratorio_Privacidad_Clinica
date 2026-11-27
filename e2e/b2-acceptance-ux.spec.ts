@@ -159,3 +159,51 @@ test("B2 · preserve clinical service and birth year in canonical downloads", as
   expect(safe).toContain("PAC_001,2,Reumatología,1978");
   expect(safe).not.toMatch(/00012345|00067890|1978-06-14|21\/11\/1982/);
 });
+
+test("B2 · resolves uncertain and manually added columns in place without advanced navigation", async ({
+  page,
+}) => {
+  await upload(
+    page,
+    [
+      "NHC,Fecha,Campo_extra,Notas",
+      "00012345,2024-03-12,42,Control de asma.",
+      "00012345,2024-06-12,43,Sin disnea.",
+    ].join("\n")
+  );
+  const fields = page.getByRole("region", { name: "Campos detectados" });
+  const advanced = page.locator("details.sx-d026-advanced");
+  await expect(advanced).not.toHaveAttribute("open", "");
+  const uncertain = await openGroup(page, "Detecciones dudosas");
+  const dateRow = uncertain
+    .locator(".sx-d026-signal-row")
+    .filter({ has: page.getByText("Fecha", { exact: true }) });
+  await dateRow.getByText("Precisar variable", { exact: true }).click();
+  await dateRow.getByLabel("Significado temporal Fecha", { exact: true }).selectOption("visit");
+  await expect(dateRow).toContainText("Conservar mes y año");
+  const notes = fields.getByLabel("Tratamiento Notas", { exact: true });
+  await notes.selectOption("process-as-text");
+  await expect(fields).toContainText("Se analizarán las celdas al continuar");
+  await notes.selectOption("remove");
+  await expect(notes).toHaveValue("remove");
+  await notes.selectOption("process-as-text");
+  await expect(notes).toHaveValue("process-as-text");
+  await notes.selectOption("remove");
+  await page.getByRole("searchbox", { name: "Buscar otras columnas" }).fill("Campo_extra");
+  await page.getByRole("button", { name: "Añadir Campo_extra" }).click();
+  await fields.getByLabel("Tratamiento Campo_extra", { exact: true }).selectOption("remove");
+  await expect(fields.getByLabel("Tratamiento Campo_extra", { exact: true })).toHaveValue("remove");
+  await expect(advanced).not.toHaveAttribute("open", "");
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await page.screenshot({ path: test.info().outputPath(`inline-${width}.png`), fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const preview = page.getByRole("region", { name: "Vista previa de la tabla preparada" });
+  await expect(preview).toContainText("2024-03");
+  await expect(preview).not.toContainText("Campo_extra");
+  await expect(preview).not.toContainText("Notas");
+  await expect(preview).not.toContainText("2024-03-12");
+});

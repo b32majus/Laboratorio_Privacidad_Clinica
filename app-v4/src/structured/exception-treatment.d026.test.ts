@@ -71,8 +71,8 @@ describe("D026 B2.2a: canonical productive treatments", () => {
       "remove",
     ]);
     expect(availableExceptionTreatments(c, 8)).toEqual(["date-policy", "remove"]);
-    expect(availableExceptionTreatments(c, 9)).toEqual(["process-as-text"]);
-    expect(availableExceptionTreatments(c, 10)).toEqual([]);
+    expect(availableExceptionTreatments(c, 9)).toEqual(["process-as-text", "remove"]);
+    expect(availableExceptionTreatments(c, 10)).toEqual(["remove"]);
     expect(availableExceptionTreatments(c, 7)).toEqual([
       "age-band-5",
       "age-band-10",
@@ -131,21 +131,25 @@ describe("D026 B2.2a: canonical productive treatments", () => {
     expect(prepareStructuredOutput(next, plan(next)).status).toBe("blocked");
     expect(() => applyExceptionTreatment(c, 8, "keep" as never)).toThrow();
   });
-  it("refuses contradictory locks, unsupported choices, no-signal and uncertain categories", () => {
+  it("refuses contradictory locks and unsupported choices, permits explicit loss-only removal", () => {
     const c = selectPatientIdColumn(config(), "NHC");
     expect(availableExceptionTreatments(c, 0)).toEqual([]);
     expect(() => applyExceptionTreatment(c, 0, "remove")).toThrow();
     expect(() => applyExceptionTreatment(c, 3, "pseudonymize")).toThrow();
-    expect(() => applyExceptionTreatment(c, 10, "remove")).toThrow();
+    expect(plan(applyExceptionTreatment(c, 10, "remove")).columns[10].disposition).toEqual({
+      kind: "remove",
+    });
     expect(() => applyExceptionTreatment(c, 99, "remove")).toThrow();
     const uncertain = createStructuredConfiguration({
       headers: ["Edad_variable_DNI"],
       rows: [[47]],
     });
-    expect(availableExceptionTreatments(uncertain, 0)).toEqual([]);
-    expect(() => applyExceptionTreatment(uncertain, 0, "remove")).toThrow();
+    expect(availableExceptionTreatments(uncertain, 0)).toEqual(["remove"]);
+    expect(plan(applyExceptionTreatment(uncertain, 0, "remove")).columns[0].disposition).toEqual({
+      kind: "remove",
+    });
     const reviewed = overrideColumnClass(c, 10, "insensitive");
-    expect(availableExceptionTreatments(reviewed, 10)).toEqual([]);
+    expect(availableExceptionTreatments(reviewed, 10)).toEqual(["remove"]);
   });
 });
 

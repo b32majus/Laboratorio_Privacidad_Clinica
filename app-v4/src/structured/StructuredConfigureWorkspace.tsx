@@ -376,6 +376,9 @@ export function StructuredConfigureWorkspace(
             policyId={policyId}
             onTreatment={onExceptionTreatment}
             onBulkTreatment={onBulkExceptionTreatment}
+            onOverrideClass={onOverrideClass}
+            onOverrideAction={onOverrideAction}
+            onSetDateRole={onSetDateRole}
             clinicalPreservation={clinicalPreservation}
             configurationSummary={
               <ConfigurationSummary
@@ -397,6 +400,10 @@ export function StructuredConfigureWorkspace(
                 <summary className={`cursor-pointer font-semibold text-primary-dark ${focusRing}`}>
                   Revisión avanzada
                 </summary>
+                <p className="sx-d026-hint">
+                  Vista comparativa opcional para operaciones especiales. Puedes completar la
+                  configuración desde los campos anteriores.
+                </p>
                 {configuration.columns.length > EXCEPTION_WORKSPACE_MIN_COLUMNS ? (
                   <StructuredExceptionWorkspace
                     policyId={policyId}

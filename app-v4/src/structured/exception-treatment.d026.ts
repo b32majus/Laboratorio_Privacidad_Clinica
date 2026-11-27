@@ -167,9 +167,13 @@ function treatmentOptions(
     case "age":
       return ["age-band-5", "age-band-10", "age-band-15", "age-band-20", "remove"];
     case "free-text":
+    case "uncertain":
+    case "no-signal":
+      // Explicit removal is always a loss-only choice. Text review never
+      // grants KEEP; it still requires the current per-cell review and gate.
       return column.inferredType === "text" && column.allowedActions.includes("process-as-text")
-        ? ["process-as-text"]
-        : [];
+        ? ["process-as-text", "remove"]
+        : ["remove"];
     default:
       return [];
   }
@@ -183,12 +187,7 @@ function deriveAvailable(
   const inventory = deriveExceptionInventory(configuration);
   if (!inventory.coverage.complete) return [];
   const record = inventory.columns[index];
-  if (
-    !record ||
-    record.columnIndex !== index ||
-    record.category === "uncertain" ||
-    record.category === "no-signal"
-  ) {
+  if (!record || record.columnIndex !== index) {
     return [];
   }
   return Object.freeze([...treatmentOptions(configuration, index, record.category)]);
@@ -262,7 +261,8 @@ export function applyExceptionTreatment(
       return category === "age" ||
         category === "professional" ||
         category === "center" ||
-        category === "locality"
+        category === "locality" ||
+        category === "free-text"
         ? overrideColumnAction(
             overrideColumnClass(configuration, index, "quasi-identifier"),
             index,
