@@ -619,6 +619,12 @@ export function App() {
   const handleGoToStep = async (step: FlowStep) => {
     try {
       if (
+        step !== job?.currentStep &&
+        !window.dispatchEvent(new Event("lab:before-step-navigation", { cancelable: true }))
+      )
+        return;
+      setHistoryNotice(null);
+      if (
         step === "review" &&
         job &&
         !review &&
@@ -705,6 +711,88 @@ export function App() {
   };
 
   const currentStep: FlowStep = job ? job.currentStep : "input";
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
+  const historyBindingRef = useRef<{
+    jobId: string | null;
+    policyId: PrivacyPolicyId | null;
+    epoch: string;
+    step: FlowStep;
+  } | null>(null);
+  const historyPopRef = useRef(false);
+  useLayoutEffect(() => {
+    const previous = historyBindingRef.current;
+    const jobId = job?.id ?? null,
+      policyId = job?.policyId ?? null;
+    const newEpoch = !previous || previous.jobId !== jobId || previous.policyId !== policyId;
+    if (newEpoch) {
+      const epoch = globalThis.crypto.randomUUID();
+      // First creation: preserve Entrada as the preceding location of THIS job.
+      if (previous?.jobId === null && previous.step === "input" && job && currentStep !== "input") {
+        window.history.replaceState({ labNavigation: epoch, step: "input" }, "");
+        window.history.pushState({ labNavigation: epoch, step: currentStep }, "");
+      } else {
+        window.history.replaceState({ labNavigation: epoch, step: currentStep }, "");
+      }
+      historyBindingRef.current = { jobId, policyId, epoch, step: currentStep };
+    } else if (previous.step !== currentStep) {
+      const marker = { labNavigation: previous.epoch, step: currentStep };
+      if (historyPopRef.current) window.history.replaceState(marker, "");
+      else window.history.pushState(marker, "");
+      historyBindingRef.current = { ...previous, step: currentStep };
+    }
+    historyPopRef.current = false;
+  }, [job, currentStep]);
+
+  useEffect(() => {
+    function onPop(event: PopStateEvent) {
+      const binding = historyBindingRef.current;
+      if (!binding) return;
+      const marker = event.state as { labNavigation?: unknown; step?: unknown } | null;
+      const target = marker?.step;
+      const valid =
+        marker?.labNavigation === binding.epoch &&
+        (target === "input" ||
+          target === "configure" ||
+          target === "review" ||
+          target === "privacy-gate" ||
+          target === "export");
+      const restore = () =>
+        window.history.replaceState({ labNavigation: binding.epoch, step: currentStep }, "");
+      if (!valid || !job || job.id !== binding.jobId || job.policyId !== binding.policyId) {
+        restore();
+        if (job)
+          setHistoryNotice(
+            "Ese paso pertenece a una navegación anterior. El trabajo actual se conserva."
+          );
+        return;
+      }
+      if (target === currentStep) return;
+      if (
+        !job.visitedSteps.includes(target) ||
+        !isStepAccessible(job, target) ||
+        (target === "export" &&
+          (job.kind === "structured"
+            ? !job.outputs.safeOutputReady
+            : job.kind !== "document-batch" &&
+              !job.review.complete &&
+              !singleResultRevisitAuthorized))
+      ) {
+        restore();
+        setHistoryNotice("Ese resultado ya no está disponible. Revisa los datos pendientes.");
+        return;
+      }
+      if (!window.dispatchEvent(new Event("lab:before-step-navigation", { cancelable: true }))) {
+        restore();
+        return;
+      }
+      setHistoryNotice(null);
+      historyPopRef.current = true;
+      flushSync(() => navigate(target));
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [job, currentStep, singleResultRevisitAuthorized, navigate]);
+
   /**
    * Step landing anchor (issue #84 PR #114 CI, review-export 1280px): the app
    * is ONE scrolling document, so a step transition otherwise carries the
@@ -1151,7 +1239,65 @@ export function App() {
             : "max-w-5xl"
         }`}
       >
-        {currentStep === "input" ? (
+        {historyNotice && (
+          <p
+            role="status"
+            className="mb-3 rounded border border-primary bg-surface-light p-3 text-sm"
+          >
+            {historyNotice}
+          </p>
+        )}
+        {job && currentStep !== "input" && (
+          <button
+            type="button"
+            onClick={() => void handleGoToStep("input")}
+            className="mb-3 text-sm font-semibold text-primary-dark underline"
+          >
+            Volver a Entrada
+          </button>
+        )}
+        {currentStep === "input" && job ? (
+          <section
+            aria-label="Entrada del trabajo activo"
+            className="rounded-xl border border-primary bg-white p-5 space-y-3"
+          >
+            <h2 className="font-display text-2xl font-bold text-primary-dark">
+              Entrada del trabajo activo
+            </h2>
+            <p className="text-sm">
+              Tu revisión se conserva. Para sustituir estos datos, utiliza Nuevo trabajo.
+            </p>
+            {job.source.type === "pasted-text" ? (
+              <textarea
+                aria-label="Texto original del trabajo"
+                readOnly
+                value={job.source.text}
+                rows={12}
+                className="w-full rounded border border-primary p-3 text-sm"
+              />
+            ) : (
+              <ul aria-label="Archivos del trabajo">
+                {job.source.files.map((f, i) => (
+                  <li key={i}>{f.name}</li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              className="rounded bg-primary-dark px-4 py-2 text-white font-semibold"
+              onClick={() => {
+                const target = job.kind === "structured" ? "configure" : "review";
+                // A resume is navigation, never an implicit new processing attempt.
+                if (isStepAccessible(job, target)) {
+                  setHistoryNotice(null);
+                  session.navigate(target);
+                }
+              }}
+            >
+              Continuar trabajo
+            </button>
+          </section>
+        ) : currentStep === "input" ? (
           <InputStep
             draftText={draftText}
             draftFiles={draftFiles}
@@ -1746,7 +1892,14 @@ function TaskActionBar(props: {
     // the accepted Spanish product term `Comprobación de privacidad`
     // (SOPHILUX_B_V1_FUNCTIONAL_RECONCILIATION §90-91); the internal
     // `privacy-gate` step id is unchanged.
-    if (isStepAccessible(job, "privacy-gate")) {
+    if (
+      isStepAccessible(job, "privacy-gate") &&
+      !(
+        (job.kind === "text" || job.kind === "document") &&
+        job.outputs.safeOutputReady &&
+        job.review.complete
+      )
+    ) {
       actions.push(
         <button
           key="gate"

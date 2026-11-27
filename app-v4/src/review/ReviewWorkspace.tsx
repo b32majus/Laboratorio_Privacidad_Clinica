@@ -848,6 +848,23 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     groupReceipt
   );
 
+  // Shared step-navigation guard (including native browser Back/Forward).
+  // Only transient inspector content can be discarded here; canonical
+  // decisions stay with the existing ReviewSession.
+  useEffect(() => {
+    const guard = (event: Event) => {
+      if (
+        groupBlocked &&
+        !window.confirm(
+          "Hay un borrador o una confirmación sin aplicar. ¿Salir de esta pantalla sin aplicarlo?"
+        )
+      )
+        event.preventDefault();
+    };
+    window.addEventListener("lab:before-step-navigation", guard);
+    return () => window.removeEventListener("lab:before-step-navigation", guard);
+  }, [groupBlocked]);
+
   const confirmSelectedProposals =
     props.onConfirmSelectedProposals && props.policyId
       ? (expected: ReviewSession, ids: readonly string[], action: SelectedProposalAction) => {
