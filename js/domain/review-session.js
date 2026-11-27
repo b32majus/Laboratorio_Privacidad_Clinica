@@ -388,12 +388,15 @@ export function addManualDetection(session, { start, end, type, subtype, note })
  * - modified                  → explicit replacement
  * - restored                  → exact original span
  */
-function resolveSpan(session, detection) {
+export function resolveSpan(session, detection) {
   const decision = session.decisions[detection.id];
   const status = decision ? decision.status : 'pending';
-  if (status === 'modified') return decision.replacement;
-  if (status === 'accepted') return detection.proposed !== undefined ? detection.proposed : detection.original;
-  return detection.original;
+  const replacement = status === 'modified' ? decision.replacement
+    : status === 'accepted' ? (detection.proposed ?? detection.original) : detection.original;
+  // An explicit narrative deletion leaves a constant marker, not a value
+  // proportional to original length. Pending and restored spans are unchanged.
+  return replacement === '' && (status === 'accepted' || status === 'modified')
+    ? (session.deletionMarker === 'XXX' ? 'XXX' : '') : replacement;
 }
 
 /**

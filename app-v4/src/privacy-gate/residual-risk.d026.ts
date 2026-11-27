@@ -1,3 +1,4 @@
+import { resolveSpan } from "../review/review-domain";
 import { purposeTreatmentAllowed } from "./purpose-policy.d026";
 import {
   isFreeTextCellSetCurrent,
@@ -136,13 +137,7 @@ function pressureComparisonText(session: ReviewSession, canonical: string): stri
   for (const d of sorted) {
     if (d.start < cursor) return normal(canonical);
     appendUntouched(d.start);
-    const decision = getDecision(session, d.id);
-    const value =
-      decision.status === "modified"
-        ? decision.replacement
-        : decision.status === "accepted"
-          ? (d.proposed ?? d.original)
-          : d.original;
+    const value = resolveSpan(session, d);
     if (typeof value !== "string") return normal(canonical);
     out += value;
     masked += value;

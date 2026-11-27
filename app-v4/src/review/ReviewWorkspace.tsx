@@ -183,6 +183,11 @@ export type ReviewWorkspaceProps = {
     action: SelectedProposalAction,
     policy: PrivacyPolicyId
   ) => void;
+  readonly onSetDeletionMarker?: (
+    expected: ReviewSession,
+    enabled: boolean,
+    policy: PrivacyPolicyId
+  ) => void;
   readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
   readonly onConfirmReferencePlan?: (
     expected: ReviewSession,
@@ -1241,6 +1246,17 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     </p>
   );
 
+  const markerControl = props.onSetDeletionMarker && props.policyId && (
+    <label className="mb-3 flex items-center gap-2 rounded border border-primary/30 bg-surface-light p-3 text-sm">
+      <input
+        type="checkbox"
+        checked={session.deletionMarker === "XXX"}
+        disabled={groupBlocked}
+        onChange={(e) => props.onSetDeletionMarker?.(session, e.target.checked, props.policyId!)}
+      />
+      Mostrar XXX donde se elimina información
+    </label>
+  );
   return (
     <section
       className="sx-review-workspace"
@@ -1259,6 +1275,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
       }}
       aria-labelledby="review-step-heading"
     >
+      {markerControl}
       <h2 id="review-step-heading" className="font-display text-xl font-bold text-primary-dark">
         {clinical ? "Protege la identidad. Conserva el dato clínico." : "Revisión"}
       </h2>
@@ -2293,7 +2310,8 @@ function InspectorPane(props: {
                     <span>Sin propuesta</span>
                   ) : selected.proposed === "" ? (
                     <span>
-                      <code className="font-mono">(vacío)</code> — eliminación
+                      <code className="font-mono">{session.deletionMarker ?? "(vacío)"}</code> —
+                      eliminación
                     </span>
                   ) : (
                     <code className="font-mono">{selected.proposed}</code>

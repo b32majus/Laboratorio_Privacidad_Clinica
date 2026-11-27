@@ -267,7 +267,9 @@ export function TextExceptionTreatment({
                   {d.proposed === undefined
                     ? "Sin propuesta automática"
                     : d.proposed === ""
-                      ? "Propuesta: eliminar"
+                      ? session.deletionMarker
+                        ? "Propuesta: XXX · eliminación"
+                        : "Propuesta: eliminar"
                       : `Propuesta: ${d.proposed}`}
                   {selectable && status === "pending" && !eligible.has(d.id)
                     ? " · Revisión individual necesaria"
@@ -324,8 +326,10 @@ export function TextExceptionTreatment({
                   <li key={id}>
                     {session.detections.find((d) => d.id === id)?.original} →{" "}
                     {current.action === "delete"
-                      ? "eliminado"
-                      : session.detections.find((d) => d.id === id)?.proposed || "eliminado"}
+                      ? (session.deletionMarker ?? "eliminado")
+                      : session.detections.find((d) => d.id === id)?.proposed ||
+                        session.deletionMarker ||
+                        "eliminado"}
                   </li>
                 ))}
               </ul>
@@ -640,7 +644,8 @@ export function TextIdentityPanel({
               const d = session.detections.find((x) => x.id === id);
               return (
                 <li key={id}>
-                  {d?.original} → {session.decisions[id]?.replacement || "eliminado"}
+                  {d?.original} →{" "}
+                  {session.decisions[id]?.replacement || session.deletionMarker || "eliminado"}
                 </li>
               );
             })}

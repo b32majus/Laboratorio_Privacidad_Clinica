@@ -37,6 +37,7 @@ import {
   getPendingDetections,
   getPreview,
   getProgress,
+  resolveSpan,
   ReviewSessionError,
   type ReviewSession,
 } from "../../../js/domain/review-session.js";
@@ -57,6 +58,7 @@ export {
   getPendingDetections,
   getPreview,
   getProgress,
+  resolveSpan,
   ReviewSessionError,
 };
 
@@ -170,12 +172,24 @@ export async function startReviewSessionAsync(
   // date-shift state only for the `v4.date-shift` policy) is threaded here so
   // the date-shift policy completes instead of failing closed; a policy with
   // no shift state still cannot silently fall back to `standard`.
-  return createSessionFromEngineTextAsync(
+  const session = await createSessionFromEngineTextAsync(
     text,
     job.policyId,
     load,
     createInitialProcessingContext(job, job.policyId)
   );
+  return withNarrativeDeletionMarker(session, true);
+}
+
+/** The per-document presentation of explicit removals is canonical session state. */
+export function withNarrativeDeletionMarker(
+  session: ReviewSession,
+  enabled: boolean
+): ReviewSession {
+  if ((session.deletionMarker === "XXX") === enabled) return session;
+  const { deletionMarker: _old, ...rest } = session;
+  void _old;
+  return Object.freeze({ ...rest, ...(enabled ? { deletionMarker: "XXX" as const } : {}) });
 }
 
 /**
@@ -317,7 +331,10 @@ export async function processBatchItem(
     // frozen session; the ambient declaration keeps the structural type.
     return {
       ok: true,
-      session: createReviewSessionFromProcessor(outcome.result) as ReviewSession,
+      session: withNarrativeDeletionMarker(
+        createReviewSessionFromProcessor(outcome.result) as ReviewSession,
+        true
+      ),
       context: outcome.context,
     };
   } catch (error) {

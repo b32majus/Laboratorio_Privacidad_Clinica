@@ -1387,6 +1387,7 @@ export function App() {
                 onConfirmFalsePositive: session.confirmTextFalsePositive,
                 onConfirmLocationTreatment: session.confirmNarrativeLocationTreatment,
                 onConfirmDirectDeletions: session.confirmTextDirectDeletions,
+                onSetDeletionMarker: session.setNarrativeDeletionMarker,
                 onResetDecision: session.resetTextDecision,
               }}
 
@@ -1430,6 +1431,7 @@ export function App() {
                   ? session.confirmNarrativeLocationTreatment
                   : undefined
               }
+              onSetDeletionMarker={session.setNarrativeDeletionMarker}
               onConfirmDirectDeletions={
                 job?.kind === "text" || job?.kind === "document"
                   ? session.confirmTextDirectDeletions

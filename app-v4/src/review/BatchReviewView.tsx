@@ -201,6 +201,7 @@ export type BatchReviewViewProps = {
     | "onConfirmFalsePositive"
     | "onConfirmLocationTreatment"
     | "onConfirmDirectDeletions"
+    | "onSetDeletionMarker"
     | "onResetDecision"
   >;
 

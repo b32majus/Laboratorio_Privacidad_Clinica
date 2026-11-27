@@ -49,7 +49,7 @@ import {
   isReferenceKind,
   referenceIdentityKey,
 } from "../review/text-identity.d026";
-import { getEffectiveStatus } from "../../../js/domain/review-session.js";
+import { getEffectiveStatus, resolveSpan } from "../../../js/domain/review-session.js";
 
 /**
  * Decision status of one mapping entry, derived through the single review
@@ -89,6 +89,7 @@ export interface ConfidentialAuditEntry {
   readonly note?: string;
   /** True only for explicit restored (kept-original) decisions. */
   readonly keptOriginal: boolean;
+  readonly deletionMarked?: true;
 }
 
 /** Decision trace counts derived from the session authority's progress data. */
@@ -181,13 +182,8 @@ function buildEntry(session: ReviewSession, detection: ReviewDetection): Confide
   const decision = getDecision(session, detection.id);
   const status: ConfidentialAuditEntryStatus = getEffectiveStatus(session, detection.id);
   let replacement: string | undefined;
-  if (status === "accepted") {
-    replacement = detection.proposed !== undefined ? detection.proposed : detection.original;
-  } else if (status === "modified") {
-    // The T01 authority requires a replacement string for 'modified'.
-    replacement = decision.replacement;
-  } else if (status === "restored") {
-    replacement = detection.original;
+  if (status === "accepted" || status === "modified" || status === "restored") {
+    replacement = resolveSpan(session, detection);
   }
   const note = decision.note !== undefined ? decision.note : detection.note;
   return Object.freeze({
@@ -198,6 +194,12 @@ function buildEntry(session: ReviewSession, detection: ReviewDetection): Confide
     original: detection.original,
     status,
     keptOriginal: status === "restored",
+    ...(session.deletionMarker === "XXX" &&
+    replacement === "XXX" &&
+    ((status === "accepted" && detection.proposed === "") ||
+      (status === "modified" && decision.replacement === ""))
+      ? { deletionMarked: true as const }
+      : {}),
     ...(detection.proposed !== undefined ? { proposed: detection.proposed } : {}),
     ...(replacement !== undefined ? { replacement } : {}),
     ...(note !== undefined ? { note } : {}),
@@ -265,6 +267,13 @@ function isAuditEntry(value: unknown): boolean {
   ) {
     return false;
   }
+  if (
+    candidate.deletionMarked !== undefined &&
+    (candidate.deletionMarked !== true ||
+      candidate.replacement !== "XXX" ||
+      !["accepted", "modified"].includes(String(candidate.status)))
+  )
+    return false;
   const status = candidate.status;
   if (
     status !== "pending" &&
@@ -414,7 +423,8 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
           names++;
         else if (
           entry.type !== "IDENTIFICADOR" ||
-          entry.replacement !== "" ||
+          (entry.replacement !== "" &&
+            !(entry.deletionMarked === true && entry.replacement === "XXX")) ||
           "nhc:" + identityReferenceValue(entry.original) !== value
         )
           return false;

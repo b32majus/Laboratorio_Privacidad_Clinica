@@ -110,6 +110,7 @@ interface V4ReviewSession {
   readonly sessionId: string;
   readonly detections: readonly V4ReviewDetection[];
   readonly decisions: Readonly<Record<string, V4ReviewDecision>>;
+  readonly deletionMarker?: "XXX";
   readonly identityGroups?: readonly {
     readonly code: string;
     readonly referenceId: string;
@@ -169,6 +170,7 @@ declare module "*/domain/review-session.js" {
   ): V4ReviewSession;
   export function getDecision(session: V4ReviewSession, id: string): V4ReviewDecision;
   export function getPreview(session: V4ReviewSession): string;
+  export function resolveSpan(session: V4ReviewSession, detection: V4ReviewDetection): string;
   export function getPendingDetections(session: V4ReviewSession): V4ReviewDetection[];
   export function canFinalize(session: V4ReviewSession): boolean;
   export function getProgress(session: V4ReviewSession): V4ReviewProgress;
