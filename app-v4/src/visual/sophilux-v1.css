@@ -4548,3 +4548,26 @@
   gap: 5px;
 }
 .sx-b1-select-all input { width: 18px; height: 18px; accent-color: var(--sx-rose-deep); flex: none; }
+
+/* B1 approved review-card navigation: decisions and movement stay distinct. */
+.sophilux-shell .sx-review-inspector { position: relative; }
+.sx-inspector-position { color: var(--sx-ink-soft); font-size: 12px; margin-top: 3px; }
+.sx-inspector-navigation { display: flex; justify-content: space-between; align-items: center; margin-block: 8px; gap: 8px; }
+.sx-inspector-nav-arrow {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 40px; height: 40px; flex: 0 0 40px;
+  border: 1px solid var(--sx-line-strong); border-radius: 50%;
+  color: var(--sx-rose-deep); background: var(--sx-paper);
+}
+.sx-inspector-nav-arrow:hover:not(:disabled) { background: var(--sx-rose-soft); border-color: var(--sx-rose-deep); }
+.sx-inspector-nav-arrow:disabled { opacity: .38; cursor: default; }
+.sx-inspector-dots { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 18px 0 4px; }
+.sx-inspector-dots span { width: 6px; height: 6px; border-radius: 50%; background: var(--sx-line-strong); }
+.sx-inspector-dots span[data-current="true"] { width: 8px; height: 8px; background: var(--sx-rose-deep); }
+.sx-inspector-note summary { color: var(--sx-rose-deep); cursor: pointer; font-size: 13px; font-weight: 600; }
+.sx-inspector-note label { margin-top: 8px; }
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-d026-text-layout .sx-review-inspector { padding-inline: 58px; }
+  .sx-d026-text-layout .sx-inspector-navigation { position: absolute; inset-inline: 8px; top: 190px; pointer-events: none; }
+  .sx-d026-text-layout .sx-inspector-nav-arrow { pointer-events: auto; }
+}

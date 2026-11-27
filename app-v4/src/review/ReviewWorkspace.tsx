@@ -2056,6 +2056,10 @@ function InspectorPane(props: {
   onRemove?: (id: string) => void;
 }): ReactElement {
   const { session, selected } = props;
+  const position = selected ? session.detections.findIndex((d) => d.id === selected.id) + 1 : 0;
+  const dotCount = Math.min(session.detections.length, 24);
+  const activeDot =
+    position > 0 ? Math.floor(((position - 1) * dotCount) / session.detections.length) : -1;
   const linkedGroup =
     props.clinicalExceptions && selected
       ? getTextIdentityGroups(session).find((g) => g.memberIds.includes(selected.id))
@@ -2081,6 +2085,11 @@ function InspectorPane(props: {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="sx-inspector-heading">
           <p className="sx-d026-eyebrow">Revisión individual</p>
+          {selected && (
+            <p className="sx-inspector-position">
+              Hallazgo {position} de {session.detections.length}
+            </p>
+          )}
           <h3>
             {selected
               ? ((
@@ -2247,27 +2256,53 @@ function InspectorPane(props: {
         </>
       )}
 
-      <div role="group" aria-label="Navegar por pendientes" className="mt-2 grid grid-cols-2 gap-2">
+      <div role="group" aria-label="Navegar por pendientes" className="sx-inspector-navigation">
         <button
           type="button"
           disabled={!props.previousPending}
           onClick={() => props.previousPending && props.onNavigate(props.previousPending.id)}
           aria-describedby="pending-boundaries"
-          className={`rounded border border-primary-dark px-2 py-2 text-sm font-semibold disabled:opacity-50 ${focusRing}`}
+          aria-label="Anterior pendiente"
+          className={`sx-inspector-nav-arrow ${focusRing}`}
         >
-          Anterior pendiente
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m15 18-6-6 6-6" />
+          </svg>
         </button>
         <button
           type="button"
           disabled={!props.nextPending}
           onClick={() => props.nextPending && props.onNavigate(props.nextPending.id)}
           aria-describedby="pending-boundaries"
-          className={`rounded border border-primary-dark px-2 py-2 text-sm font-semibold disabled:opacity-50 ${focusRing}`}
+          aria-label="Siguiente pendiente"
+          className={`sx-inspector-nav-arrow ${focusRing}`}
         >
-          Siguiente pendiente
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            width="20"
+            height="20"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="m9 18 6-6-6-6" />
+          </svg>
         </button>
       </div>
-      <p id="pending-boundaries" className="mt-1 text-xs text-neutral-700">
+      <p id="pending-boundaries" className="sr-only">
         {!props.previousPending && "No hay pendientes anteriores. "}
         {!props.nextPending && "No hay pendientes siguientes."}
       </p>
@@ -2582,7 +2617,18 @@ function InspectorPane(props: {
               </div>
             </div>
           )}
-          <div>
+          <details
+            key={selected.id}
+            className="sx-inspector-note"
+            open={Boolean(
+              props.noteDraft ||
+              (props.clinicalExceptions &&
+                props.policyId &&
+                props.onConfirmFalsePositive &&
+                canAdjudicateTextFalsePositive(session, selected.id, props.policyId))
+            )}
+          >
+            <summary>+ Añadir nota</summary>
             <label htmlFor="decision-note" className="block text-sm font-semibold text-neutral-800">
               Nota (opcional)
             </label>
@@ -2593,7 +2639,15 @@ function InspectorPane(props: {
               rows={2}
               className={`mt-1 w-full rounded border border-primary bg-white px-2 py-1 text-sm ${focusRing}`}
             />
-          </div>
+          </details>
+        </div>
+      )}
+
+      {selected && dotCount > 1 && (
+        <div className="sx-inspector-dots" aria-hidden="true">
+          {Array.from({ length: dotCount }, (_, i) => (
+            <span key={i} data-current={i === activeDot} />
+          ))}
         </div>
       )}
 
