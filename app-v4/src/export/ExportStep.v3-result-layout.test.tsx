@@ -58,7 +58,7 @@ describe("D025 D1 · Resultado V3+V4 real", () => {
     expect(preview).not.toHaveTextContent("Carmen Sánchez");
     expect(within(safe).getByRole("button", { name: "Copiar texto preparado" })).toBeEnabled();
     expect(
-      within(confidential).getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
+      within(confidential).getByRole("button", { name: "Descargar informe de auditoría" })
     ).toBeEnabled();
     expect(
       within(safe).queryByText(/confirmación de descarga confidencial/i)
@@ -74,7 +74,7 @@ describe("D025 D1 · Resultado V3+V4 real", () => {
     expect(within(safe).queryByRole("region", { name: "Vista previa de salida Safe" })).toBeNull();
     expect(within(safe).getByRole("button", { name: "Copiar texto preparado" })).toBeDisabled();
     expect(
-      within(confidential).getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
+      within(confidential).getByRole("button", { name: "Descargar informe de auditoría" })
     ).toBeEnabled();
     expect(within(safe).queryByText("PACIENTE-1")).toBeNull();
   });
@@ -84,7 +84,7 @@ describe("D025 D1 · Resultado V3+V4 real", () => {
     const safe = screen.getByRole("region", { name: "Salida preparada · Safe" });
     const confidential = screen.getByRole("region", { name: "Auditoría confidencial" });
     fireEvent.click(
-      within(confidential).getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
+      within(confidential).getByRole("button", { name: "Descargar informe de auditoría" })
     );
     expect(
       within(confidential).getByRole("group", { name: "Confirmación de descarga confidencial" })

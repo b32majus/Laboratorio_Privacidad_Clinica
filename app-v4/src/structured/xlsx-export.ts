@@ -23,6 +23,7 @@
  * (no timestamps, no randomness in the generated artifact).
  */
 import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "../output/confidential-audit-serializer";
+import { isConfidentialAudit, type ConfidentialAudit } from "../output/confidential-audit";
 import { isSafeDataset } from "./csv-writer";
 import type {
   StructuredConfidentialCorrespondence,
@@ -293,5 +294,59 @@ export function buildConfidentialXlsxBytes(lib: XlsxLib, confidential: unknown):
     [CONFIDENTIAL_WARNING_SHEET_NAME, buildSheet(lib, warningGrid)],
     [CONFIDENTIAL_CORRESPONDENCE_SHEET_NAME, buildSheet(lib, correspondenceGrid)],
     [CONFIDENTIAL_METADATA_SHEET_NAME, buildSheet(lib, metadataGrid)],
+  ]);
+}
+
+/** A two-column, literal-string correspondence worksheet. A warning sheet
+ * makes the handling boundary explicit without adding columns to the data. */
+export const NARRATIVE_CORRESPONDENCE_XLSX_FILENAME = "correspondencias-confidenciales.xlsx";
+export function buildNarrativeCorrespondenceXlsxBytes(
+  lib: XlsxLib,
+  audit: ConfidentialAudit
+): Uint8Array {
+  if (!isConfidentialAudit(audit)) throw new XlsxExportError("Auditoría confidencial no válida");
+  const rows: string[][] = [["Valor original", "Valor sustituido"]];
+  const seen = new Set<string>();
+  for (const entry of audit.mapping) {
+    if (
+      (entry.status !== "accepted" && entry.status !== "modified") ||
+      entry.replacement === undefined ||
+      entry.original === entry.replacement
+    )
+      continue;
+    const pair = [entry.original, entry.replacement];
+    if (
+      pair.some(
+        (value) =>
+          value.length > 32767 ||
+          /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u.test(value)
+      )
+    )
+      throw new XlsxExportError("Valor no representable en una celda Excel");
+    const key = JSON.stringify(pair);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push(pair);
+  }
+  if (rows.length > 1048576) throw new XlsxExportError("Demasiadas correspondencias para Excel");
+  return writeWorkbook(lib, [
+    ["Correspondencias confidenciales", buildSheet(lib, stringsToGrid(rows))],
+    [
+      "Aviso confidencial",
+      buildSheet(
+        lib,
+        stringsToGrid([
+          [CONFIDENTIAL_AUDIT_WARNING_LINE],
+          ["Contiene valores identificativos originales. Solo uso interno autorizado."],
+          ["Conservar separado del resultado preparado. No compartir junto al resultado."],
+          [
+            "XXX, valores vacíos y sustituciones muchos-a-uno no permiten reversión automática inequívoca.",
+          ],
+          [
+            "La tabla deduplica parejas exactas. Consulte la auditoría detallada para cada aparición.",
+          ],
+        ])
+      ),
+    ],
   ]);
 }

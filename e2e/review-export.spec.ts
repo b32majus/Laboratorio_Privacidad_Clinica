@@ -269,7 +269,7 @@ for (const width of [375, 1280]) {
     await expect(page.getByRole("region", { name: "Vista previa de salida Safe" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Descargar como TXT (.txt)" })).toHaveCount(0);
     await expect(
-      page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
+      page.getByRole("button", { name: "Descargar informe de auditoría" })
     ).toBeEnabled();
     await page.getByRole("button", { name: "Volver a la revisión" }).click();
     await openDetailedReview(page);
@@ -283,7 +283,7 @@ for (const width of [375, 1280]) {
     const safeButton = page.getByRole("button", { name: "Descargar como TXT (.txt)" });
     await expect(safeButton).toBeEnabled();
     await expect(
-      page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
+      page.getByRole("button", { name: "Descargar informe de auditoría" })
     ).toBeEnabled();
     // PDR-08: Spanish zone copy; the English marker is the payload authority
     // (asserted below against the downloaded audit artifact).
@@ -308,10 +308,11 @@ for (const width of [375, 1280]) {
     // H-42 single slice (REC-05 WU-C): the first Confidential click reveals the
     // deliberate Spanish warning and downloads NOTHING; explicit Confirm then
     // produces exactly one artifact.
-    await page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }).click();
+    await page.getByRole("button", { name: "Descargar informe de auditoría" }).click();
     await expect(
       page.getByRole("group", { name: "Confirmación de descarga confidencial" })
     ).toBeVisible();
+    await page.getByLabel("Formato de informe").selectOption("txt");
     const [auditDownload] = await Promise.all([
       page.waitForEvent("download"),
       page.getByRole("button", { name: "Confirmar descarga confidencial" }).click(),

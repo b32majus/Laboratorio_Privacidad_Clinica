@@ -662,7 +662,7 @@ describe("REC-05 truthful copy feedback — stale-at-write window", () => {
 // ---------------------------------------------------------------------------
 // REC-05 WU-C single-item Confidential confirmation (H-42 single slice, D-024)
 // ---------------------------------------------------------------------------
-const CONF_BUTTON = "Descargar auditoría confidencial (.txt)";
+const CONF_BUTTON = "Descargar informe de auditoría";
 const CONF_CONFIRM = "Confirmar descarga confidencial";
 const CONF_CANCEL = "Cancelar descarga confidencial";
 const CONF_GROUP = "Confirmación de descarga confidencial";
@@ -679,9 +679,9 @@ describe("REC-05 WU-C single-item Confidential confirmation", () => {
       // First action: zero bytes, only the clearly marked Spanish warning.
       expect(captured.downloads).toHaveLength(0);
       const confirmation = screen.getByRole("group", { name: CONF_GROUP });
-      expect(confirmation).toHaveTextContent(/identificable/i);
-      expect(confirmation).toHaveTextContent(/reversible/i);
-      expect(confirmation).toHaveTextContent(/manejo interno autorizado/i);
+      expect(confirmation).toHaveTextContent(/valores identificativos originales/i);
+      expect(confirmation).toHaveTextContent(/no permiten una reversión automática inequívoca/i);
+      expect(confirmation).toHaveTextContent(/restringe su acceso/i);
 
       clickButton(CONF_CANCEL);
       expect(captured.downloads).toHaveLength(0);
@@ -704,6 +704,7 @@ describe("REC-05 WU-C single-item Confidential confirmation", () => {
     try {
       clickButton(CONF_BUTTON);
       expect(captured.downloads).toHaveLength(0);
+      fireEvent.change(screen.getByLabelText("Formato de informe"), { target: { value: "txt" } });
       clickButton(CONF_CONFIRM);
       expect(captured.downloads).toHaveLength(1);
       expect(captured.downloads[0].fileName).toBe("auditoria-confidencial.txt");
@@ -1162,9 +1163,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("keeps the batch Confidential Audit separate and unavailable, never an equivalent format", () => {
     render(<ExportStep job={completedBatchJob()} review={null} />);
     expect(screen.getByRole("heading", { name: "Auditoría confidencial" })).toBeInTheDocument();
-    expect(
-      screen.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
-    ).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })).toBeDisabled();
     expect(screen.getByText(/todavía no está disponible para el lote/i)).toBeInTheDocument();
   });
 

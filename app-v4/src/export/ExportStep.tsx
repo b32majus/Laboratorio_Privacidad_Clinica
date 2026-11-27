@@ -51,11 +51,13 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getProgress, type ReviewSession } from "../review/review-domain";
 import type { Job } from "../domain/job";
 import { batchConfidentialAuditReady, deriveBatchFacts } from "../privacy-gate/privacyGateModel";
-import {
-  serializeConfidentialAudit,
-  CONFIDENTIAL_AUDIT_WARNING_LINE,
-} from "../output/confidential-audit-serializer";
+import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "../output/confidential-audit-serializer";
 import { buildConfidentialAudit, ConfidentialAuditError } from "../output/confidential-audit";
+import {
+  serializeHumanConfidentialAudit,
+  buildConfidentialDocxBytes,
+  buildConfidentialPdfBytes,
+} from "../output/confidential-report";
 import { copyTextToClipboard, ClipboardError } from "../output/clipboard";
 import { DocxBuildError, SAFE_DOCX_FILENAME, buildSafeDocxBytes } from "../output/docx-builder";
 import {
@@ -68,6 +70,8 @@ import { serializeStructuredSafeCsv } from "../structured/csv-writer";
 import { serializeStructuredConfidentialAudit } from "../structured/structured-confidential-audit";
 import {
   buildConfidentialXlsxBytes,
+  buildNarrativeCorrespondenceXlsxBytes,
+  NARRATIVE_CORRESPONDENCE_XLSX_FILENAME,
   buildSafeXlsxBytes,
   CONFIDENTIAL_STRUCTURED_XLSX_FILE_NAME,
   SAFE_STRUCTURED_XLSX_FILE_NAME,
@@ -1480,7 +1484,15 @@ function SingleItemResult({
   // REC-05 WU-C deliberate confirmation (H-42 single text/document slice,
   // D-024): the first Confidential action only reveals the warning and
   // downloads nothing; one explicit Confirm performs exactly one download.
-  const [pendingConfirmation, setPendingConfirmation] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState<"report" | "xlsx" | null>(null);
+  const [reportFormat, setReportFormat] = useState<"pdf" | "docx" | "txt">("pdf");
+  const [confidentialBusy, setConfidentialBusy] = useState(false);
+  const confidentialIntent = useRef<{
+    job: Job;
+    review: ReviewSession;
+    kind: "report" | "xlsx";
+  } | null>(null);
+  const confidentialRun = useRef<object | null>(null);
   const [confidentialError, setConfidentialError] = useState<string | null>(null);
 
   // CURRENT authorization snapshot: the latest render's Job id, review
@@ -1582,14 +1594,17 @@ function SingleItemResult({
   // clears it. The domain inputs are frozen, so a changed review always
   // arrives as a new reference.
   useEffect(() => {
-    setPendingConfirmation(false);
+    confidentialIntent.current = null;
+    confidentialRun.current = null;
+    setConfidentialBusy(false);
+    setPendingConfirmation(null);
     setConfidentialError(null);
   }, [job, review]);
   // Defense in depth: a newly unavailable audit state clears a pending
   // confirmation even if the references above were somehow reused.
   useEffect(() => {
     if (confidentialAuditBlocked) {
-      setPendingConfirmation(false);
+      setPendingConfirmation(null);
     }
   }, [confidentialAuditBlocked]);
 
@@ -1732,39 +1747,76 @@ function SingleItemResult({
     ? "La auditoría confidencial todavía no está disponible para este trabajo."
     : null;
 
-  // First action: reveal the warning only, download ZERO bytes.
-  const handleRequestConfidentialDownload = () => {
-    if (confidentialAuditBlocked || review === null) return;
+  // Capture an exact one-shot authorization when the warning is opened.
+  const handleRequestConfidentialDownload = (kind: "report" | "xlsx") => {
+    if (confidentialAuditBlocked || review === null || confidentialRun.current) return;
+    confidentialIntent.current = { job, review, kind };
     setConfidentialError(null);
-    setPendingConfirmation(true);
+    setReportFormat("pdf");
+    setPendingConfirmation(kind);
   };
-
-  // Explicit Confirm: reset first (one Confirm = exactly one download; the
-  // confirmation never survives either way) and revalidate the CURRENT Job +
-  // review/audit authority at the exact moment bytes would be produced. Any
-  // stale mismatch produces zero download and a visible non-PHI failure.
-  const handleConfirmConfidentialDownload = () => {
-    if (!pendingConfirmation || confidentialAuditBlocked || review === null) return;
-    const requested = { jobId: job.id, review };
-    setPendingConfirmation(false);
-    if (!isConfidentialAuthorityCurrent(requested)) {
-      setConfidentialError("La revisión cambió; no se descargó ninguna auditoría.");
+  const handleConfirmConfidentialDownload = async () => {
+    const requested = confidentialIntent.current;
+    if (!requested || pendingConfirmation !== requested.kind || confidentialRun.current) return;
+    confidentialIntent.current = null;
+    setPendingConfirmation(null);
+    if (
+      requested.job !== job ||
+      requested.review !== review ||
+      !isConfidentialAuthorityCurrent({ jobId: requested.job.id, review: requested.review })
+    ) {
+      setConfidentialError("La revisión cambió; no se descargó ningún archivo.");
       return;
     }
+    const run = {};
+    confidentialRun.current = run;
+    const format = requested.kind === "xlsx" ? "xlsx" : reportFormat;
+    setConfidentialBusy(true);
+    const stillCurrent = () =>
+      confidentialRun.current === run &&
+      isConfidentialAuthorityCurrent({ jobId: requested.job.id, review: requested.review });
     try {
-      downloadTextFile(
-        CONFIDENTIAL_AUDIT_FILE_NAME,
-        serializeConfidentialAudit(buildConfidentialAudit(requested.review))
-      );
+      const audit = buildConfidentialAudit(requested.review);
+      if (format === "txt") {
+        const text = serializeHumanConfidentialAudit(audit, requested.job.policyId);
+        if (!stillCurrent()) return;
+        downloadTextFile(CONFIDENTIAL_AUDIT_FILE_NAME, text);
+      } else {
+        const bytes =
+          format === "pdf"
+            ? await buildConfidentialPdfBytes(audit, requested.job.policyId)
+            : format === "docx"
+              ? await buildConfidentialDocxBytes(audit, requested.job.policyId)
+              : buildNarrativeCorrespondenceXlsxBytes(await loadXlsx(), audit);
+        if (!stillCurrent()) return;
+        downloadBinaryFile(
+          format === "xlsx"
+            ? NARRATIVE_CORRESPONDENCE_XLSX_FILENAME
+            : "auditoria-confidencial." + format,
+          bytes,
+          format === "pdf"
+            ? PDF_MIME
+            : format === "docx"
+              ? DOCX_MIME
+              : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+      }
     } catch {
-      setConfidentialError("No se pudo generar la auditoría confidencial.");
+      if (stillCurrent())
+        setConfidentialError(
+          "No se pudo generar el archivo en este formato. Prueba otro formato disponible."
+        );
+    } finally {
+      if (confidentialRun.current === run) {
+        confidentialRun.current = null;
+        if (!disposedRef.current) setConfidentialBusy(false);
+      }
     }
   };
-
-  // Cancel: reset, download ZERO bytes.
   const handleCancelConfidentialDownload = () => {
+    confidentialIntent.current = null;
     setConfidentialError(null);
-    setPendingConfirmation(false);
+    setPendingConfirmation(null);
   };
 
   const stateLabel =
@@ -2096,17 +2148,65 @@ function SingleItemResult({
               {confidentialAuditReason}
             </p>
           )}
-          <button
-            type="button"
-            onClick={handleRequestConfidentialDownload}
-            disabled={confidentialAuditBlocked}
-            aria-describedby={
-              confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
-            }
-            className={`rounded px-4 py-2 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-70 sx-v3-confidential-cta ${focusRing}`}
-          >
-            Descargar auditoría confidencial (.txt)
-          </button>
+          <div className="sx-confidential-products">
+            <button
+              type="button"
+              aria-label="Descargar informe de auditoría"
+              onClick={() => handleRequestConfidentialDownload("report")}
+              disabled={confidentialAuditBlocked || confidentialBusy}
+              aria-describedby={
+                confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
+              }
+              className={`sx-confidential-product ${focusRing}`}
+            >
+              <span>
+                <strong>Informe de auditoría</strong>
+                <small>Resumen, decisiones y trazabilidad completa · PDF, DOCX, TXT</small>
+              </span>
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              aria-label="Descargar tabla de correspondencias (.xlsx)"
+              onClick={() => handleRequestConfidentialDownload("xlsx")}
+              disabled={confidentialAuditBlocked || confidentialBusy}
+              aria-describedby={
+                confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
+              }
+              className={`sx-confidential-product ${focusRing}`}
+            >
+              <span>
+                <strong>Tabla de correspondencias</strong>
+                <small>Valor original y sustituido · Excel (.xlsx)</small>
+              </span>
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+          {confidentialBusy && (
+            <p role="status" className="mt-2 text-sm">
+              Preparando documentación confidencial…
+            </p>
+          )}
           {pendingConfirmation && !confidentialAuditBlocked && (
             <div
               role="group"
@@ -2120,14 +2220,30 @@ function SingleItemResult({
                 Confirmación de descarga confidencial
               </h4>
               <p className="mt-1 text-sm leading-relaxed text-neutral-800">
-                Este archivo contiene correspondencia identificable y reversible entre los valores
-                originales y sus reemplazos, y es solo para manejo interno autorizado. Confirma para
-                descargarlo una vez ahora, o cancela para no descargar nada.
+                Contiene valores identificativos originales. Conserva este archivo separado del
+                resultado preparado y restringe su acceso. Las eliminaciones y sustituciones
+                muchos-a-uno no permiten una reversión automática inequívoca.
               </p>
+              {pendingConfirmation === "report" ? (
+                <label className="mt-3 block text-sm font-semibold">
+                  Formato de informe
+                  <select
+                    value={reportFormat}
+                    onChange={(e) => setReportFormat(e.target.value as typeof reportFormat)}
+                    className="mt-1 block rounded border border-primary bg-white p-2"
+                  >
+                    <option value="pdf">PDF</option>
+                    <option value="docx">Word (.docx)</option>
+                    <option value="txt">Texto plano (.txt)</option>
+                  </select>
+                </label>
+              ) : (
+                <p className="mt-2 text-sm font-semibold">Tabla de correspondencias · XLSX</p>
+              )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={handleConfirmConfidentialDownload}
+                  onClick={() => void handleConfirmConfidentialDownload()}
                   className={`rounded px-4 py-2 text-sm font-semibold text-white sx-v3-confirm-yes ${focusRing}`}
                 >
                   Confirmar descarga confidencial

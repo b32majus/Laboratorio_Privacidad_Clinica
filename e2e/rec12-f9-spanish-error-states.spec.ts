@@ -35,7 +35,9 @@ test("Entrada: un formato inválido explica el rechazo en español y no crea tra
     "Convierte el archivo a un formato admitido e inténtalo de nuevo."
   );
   await expect(refusal).not.toContainText(/Convierta|inténtelo/);
-  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
   await expect(page.getByRole("button", { name: "Comprobación de privacidad" })).toHaveCount(0);
 });
 
@@ -108,14 +110,15 @@ test("Resultado: Safe y Confidencial son accesibles, y cancelar no descarga nada
   page.on("download", (download) => {
     events.push(download.suggestedFilename());
   });
-  await page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }).click();
+  await page.getByRole("button", { name: "Descargar informe de auditoría" }).click();
   const confirmation = page.getByRole("group", { name: "Confirmación de descarga confidencial" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText("confidencial");
   await page.getByRole("button", { name: "Cancelar descarga confidencial" }).click();
   await expect(confirmation).toHaveCount(0);
   await expect.poll(() => events.length).toBe(0);
-  await page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }).click();
+  await page.getByRole("button", { name: "Descargar informe de auditoría" }).click();
+  await page.getByLabel("Formato de informe").selectOption("txt");
   const [audit] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Confirmar descarga confidencial" }).click(),

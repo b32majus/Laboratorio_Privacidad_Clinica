@@ -474,7 +474,7 @@ test("Confidential Audit first action downloads zero, Confirm downloads exactly 
   await page.getByRole("button", { name: "Ver resultado" }).click();
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
 
-  const request = page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" });
+  const request = page.getByRole("button", { name: "Descargar informe de auditoría" });
   const confirmation = page.getByRole("group", { name: "Confirmación de descarga confidencial" });
 
   // First action: reveal the warning, download NOTHING.
@@ -496,6 +496,7 @@ test("Confidential Audit first action downloads zero, Confirm downloads exactly 
     downloads += 1;
   });
   await request.click();
+  await page.getByLabel("Formato de informe").selectOption("txt");
   const [auditDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Confirmar descarga confidencial" }).click(),

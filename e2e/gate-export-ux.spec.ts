@@ -116,7 +116,7 @@ async function exportPairs(page: Page): Promise<MeasuredPair[]> {
     },
     {
       label: "Confidential Audit secondary button",
-      locator: page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }),
+      locator: page.getByRole("button", { name: "Descargar informe de auditoría" }),
     },
   ];
 }

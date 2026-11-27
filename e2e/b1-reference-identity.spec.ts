@@ -70,9 +70,8 @@ test("B1: modified contact, undo, all contacts then six independent NHC codes an
     expect(out).not.toContain("0044231" + i);
   }
   expect(out).not.toContain("CONFIDENTIAL");
-  await page
-    .getByRole("button", { name: "Descargar auditoría confidencial (.txt)", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Descargar informe de auditoría", exact: true }).click();
+  await page.getByLabel("Formato de informe").selectOption("txt");
   const [auditDownload] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),

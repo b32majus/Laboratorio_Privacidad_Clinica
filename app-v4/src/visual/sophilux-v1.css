@@ -4584,3 +4584,12 @@
 .sx-reference-preview li > strong { color: var(--sx-sage); }
 
 .sx-b1-blocked-selection { margin-top: 8px; padding: 10px 12px; background: var(--sx-rose-soft); border-radius: 8px; font-size: 13px; color: var(--sx-ink); }
+
+/* T3 · two separate confidential products; no implicit download. */
+.sx-confidential-products { display: grid; gap: 8px; margin-top: 14px; }
+.sx-confidential-product { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: left; padding: 13px 15px; border: 1px solid var(--sx-line-strong); border-radius: 8px; background: var(--sx-paper); color: var(--sx-ink); }
+.sx-confidential-product strong, .sx-confidential-product small { display: block; }
+.sx-confidential-product small { margin-top: 4px; color: var(--sx-ink-soft); font-size: 12px; }
+.sx-confidential-product svg { color: var(--sx-rose-deep); flex: none; }
+.sx-confidential-product:hover:not(:disabled) { background: var(--sx-paper-muted); border-color: var(--sx-rose-deep); }
+.sx-confidential-product:disabled { opacity: .55; cursor: not-allowed; }
