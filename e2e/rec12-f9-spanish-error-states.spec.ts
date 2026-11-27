@@ -35,7 +35,7 @@ test("Entrada: un formato inválido explica el rechazo en español y no crea tra
     "Convierte el archivo a un formato admitido e inténtalo de nuevo."
   );
   await expect(refusal).not.toContainText(/Convierta|inténtelo/);
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Aún no hay trabajo");
   await expect(page.getByRole("button", { name: "Comprobación de privacidad" })).toHaveCount(0);
 });
 

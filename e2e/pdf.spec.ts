@@ -25,7 +25,7 @@ test("a text-layer PDF extracts its text and reaches review", async ({ page }) =
   await selectFiles(page, TEXT_PDF);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
 
-  await expect(page.getByRole("banner")).toContainText("sample-clinical-note.pdf");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("sample-clinical-note.pdf");
 
   // The exact intended text of the fixture is on the review surface.
   await expect(
@@ -45,5 +45,5 @@ test("a scanned PDF without text layer fails explicitly and creates no job", asy
   await expect(alert).toContainText("escaneo");
 
   // Fail-closed: no silent empty success, no job fabricated.
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Aún no hay trabajo");
 });

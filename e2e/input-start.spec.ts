@@ -40,7 +40,7 @@ async function selectFiles(page: Page, files: Parameters<typeof selectFilesThrou
  * closed-by-default disclosure. Expand it before touching the example pills.
  */
 async function expandExampleHelp(page: Page): Promise<void> {
-  const summary = page.getByText("Ejemplos sintéticos y ayuda para pegar", { exact: true });
+  const summary = page.getByText("Ver ejemplos de uso", { exact: true });
   await expect(summary).toBeVisible();
   await summary.click();
   await expect(page.locator("details.sx-intake-extras")).toHaveAttribute("open", "");
@@ -58,7 +58,9 @@ test("examples fill the pasted-text draft without creating a job", async ({ page
   await expect(page.getByRole("textbox", { name: "Pegar texto" })).toHaveValue(EJEMPLO_URGENCIAS);
   // Choosing an example is draft-only: no Job, and the quiet shell (#84)
   // offers no task action while no job exists.
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
   await expect(page.getByRole("button", { name: "Iniciar revisión" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Comprobación de privacidad" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ver resultado" })).toHaveCount(0);
@@ -72,7 +74,9 @@ test("examples are keyboard-operable", async ({ page }) => {
   await example.focus();
   await page.keyboard.press("Enter");
   await expect(page.getByRole("textbox", { name: "Pegar texto" })).not.toHaveValue("");
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
 });
 
 test("Pegar without clipboard permission shows the Spanish Ctrl+V fallback and creates no job", async ({
@@ -87,7 +91,9 @@ test("Pegar without clipboard permission shows the Spanish Ctrl+V fallback and c
   const alert = page.getByRole("alert");
   await expect(alert).toContainText(/portapapeles/);
   await expect(alert).toContainText(/Ctrl\+V/);
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
 });
 
 /**
@@ -126,7 +132,9 @@ test("a late clipboard read cannot overwrite a newer typed draft (CORA-80-01)", 
 
   // The newer user text survives the stale response and no Job appears.
   await expect(textarea).toHaveValue("TEXTO NUEVO ESCRITO POR EL USUARIO");
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
 });
 
 /**
@@ -188,7 +196,9 @@ test("a stale clipboard read cannot overwrite a newer picker file selection (COR
   // Pre-existing stale consumer reconciled during CORA-84-03 shell work: the
   // banner never renders "Document job" anymore (see the exact:true count-0
   // assertion below, which this test itself already makes at line ~243).
-  await expect(page.getByRole("banner")).toContainText("sintetico.txt");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "sintetico.txt"
+  );
   await expect(page.getByText("Document job", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("alert")).toHaveCount(0);
 });
@@ -278,7 +288,9 @@ test("a drop carrying zero files preserves the staged selection (CORA-80-02)", a
   const items = page.getByRole("list", { name: "Archivos seleccionados" }).getByRole("listitem");
   await expect(items).toHaveCount(1);
   await expect(items.first()).toContainText("sintetico.txt");
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
 });
 
 test("a real non-empty file drop stages the exact files in order (CORA-80-02)", async ({
@@ -303,7 +315,9 @@ test("a real non-empty file drop stages the exact files in order (CORA-80-02)", 
   await expect(items.nth(0)).toContainText("doc-b.txt");
   await expect(items.nth(1)).toContainText("doc-a.txt");
   await expect(page.getByText("2 archivos seleccionados")).toBeVisible();
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
 });
 
 test("ordinary start is quiet about internal routing and exposes no pipeline override", async ({
@@ -323,12 +337,12 @@ test("ordinary start is quiet about internal routing and exposes no pipeline ove
   // Concise format help and Spanish intended-use wording remain.
   await page.getByRole("button", { name: "Archivos y tablas", exact: true }).click();
   await expect(page.getByText("TXT, PDF, DOCX, CSV, XLS, XLSX", { exact: true })).toBeVisible();
-  const uso = page.getByRole("region", { name: "Uso previsto" });
-  await expect(uso).toBeVisible();
-  await expect(page.locator("details.sx-intended-use-disclosure")).not.toHaveAttribute("open", "");
-  await page.getByText("Uso previsto y política de privacidad").click();
-  await expect(uso).toContainText("IA externa");
+  await expect(page.getByRole("region", { name: "Uso previsto" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Elegir política" }).click();
+  const uso = page.getByRole("dialog", { name: /cómo utilizarás el resultado/i });
+  await expect(uso.getByRole("radio")).toHaveCount(4);
   await expect(uso).toContainText(/nada sale de este dispositivo/i);
+  await uso.getByRole("button", { name: "Cancelar" }).click();
 });
 
 for (const width of [375, 1280]) {
@@ -388,28 +402,18 @@ for (const width of [375, 1280]) {
     // Approved A-E: intended-use is a CLOSED contextual disclosure inside
     // the card after the textarea, while the GLOBAL policy region stays below
     // the create action. Both must remain reachable and informative.
-    const intendedUse = page.getByRole("region", { name: "Uso previsto" });
-    const privacyPolicy = page.getByRole("region", { name: "Política de privacidad" });
-    await expect(intendedUse).toBeVisible();
+    const privacyPolicy = page.getByRole("region", { name: "Privacidad y responsabilidad de uso" });
     await expect(privacyPolicy).toBeVisible();
-
+    await expect(page.getByRole("region", { name: "Uso previsto" })).toHaveCount(0);
     const createBox = await create.boundingBox();
-    const textareaBox = await textarea.boundingBox();
-    const intendedUseBox = await intendedUse.boundingBox();
     const privacyPolicyBox = await privacyPolicy.boundingBox();
     expect(createBox).not.toBeNull();
-    expect(textareaBox).not.toBeNull();
-    expect(intendedUseBox).not.toBeNull();
     expect(privacyPolicyBox).not.toBeNull();
-    expect(textareaBox!.y).toBeLessThan(intendedUseBox!.y);
-    expect(intendedUseBox!.y).toBeLessThan(createBox!.y);
     expect(createBox!.y).toBeLessThan(privacyPolicyBox!.y);
-    await expect(page.locator("details.sx-intended-use-disclosure")).not.toHaveAttribute(
-      "open",
-      ""
-    );
-    await page.getByText("Uso previsto y política de privacidad").click();
-    await expect(intendedUse).toContainText("No concede aprobación de investigación.");
+    await page.getByRole("button", { name: "Elegir política" }).click();
+    const dialog = page.getByRole("dialog", { name: /cómo utilizarás el resultado/i });
+    await expect(dialog).toContainText("No concede aprobación de investigación.");
+    await dialog.getByRole("button", { name: "Cancelar" }).click();
 
     await page.getByRole("button", { name: "Archivos y tablas", exact: true }).click();
     const fileSelect = page.getByLabel("Seleccionar archivos (TXT, PDF, DOCX, CSV, XLS, XLSX)");
@@ -432,7 +436,7 @@ test("secondary examples help is closed by default and never affects the draft o
 }) => {
   await page.goto("/");
 
-  const summary = page.getByText("Ejemplos sintéticos y ayuda para pegar", { exact: true });
+  const summary = page.getByText("Ver ejemplos de uso", { exact: true });
   const extras = page.locator("details.sx-intake-extras");
   const textarea = page.getByRole("textbox", { name: "Pegar texto" });
   const pegar = page.getByRole("button", { name: "Pegar desde el portapapeles" });
@@ -455,7 +459,9 @@ test("secondary examples help is closed by default and never affects the draft o
   await expect(example).toBeEnabled();
   await example.click();
   await expect(textarea).toHaveValue(EJEMPLO_URGENCIAS);
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
 
   await page.getByRole("button", { name: "Archivos y tablas", exact: true }).click();
   await expect(textarea).toHaveCount(0);
@@ -475,7 +481,9 @@ test("secondary examples help is closed by default and never affects the draft o
   await expect(extras).not.toHaveAttribute("open", "");
   await expect(textarea).toHaveValue(EJEMPLO_URGENCIAS);
   await expect(textarea).toBeVisible();
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
   await expect(page.getByRole("button", { name: "Iniciar revisión" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Ver resultado" })).toHaveCount(0);
 });
@@ -565,16 +573,24 @@ test("CORA-91-F1 session help follows policy in keyboard focus order", async ({ 
     await page.getByRole("textbox", { name: "Pegar texto" }).fill(EJEMPLO_URGENCIAS);
     await page.getByRole("button", { name: "Crear trabajo" }).click();
     await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
-    await expect(page.getByRole("banner")).toContainText("Texto pegado");
+    await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+      "Texto pegado"
+    );
 
     // F5: the existing real Review landing must retain the pre-Entrada shell
     // styles, including at 375px where Entrada uses compact mobile overrides.
     await expect(page.locator(".sophilux-shell")).toHaveAttribute("data-step", "review");
     await expect(page.locator("#main-content")).toHaveCSS("padding-top", "32px");
-    await expect(page.locator(".sx-sitebar-row")).toHaveCSS("padding-top", "14px");
-    await expect(page.locator(".sx-brand-name")).toHaveCSS("font-size", "24px");
+    await expect(page.locator(".sx-sitebar-row")).toHaveCSS(
+      "padding-top",
+      width === 375 ? "8px" : "14px"
+    );
+    await expect(page.locator(".sx-brand-name")).toHaveCSS(
+      "font-size",
+      width === 375 ? "20px" : "24px"
+    );
 
-    const banner = page.getByRole("banner");
+    const banner = page.getByRole("region", { name: "Contexto del trabajo" });
     const policy = banner.getByRole("combobox", { name: /Política de privacidad/ });
     const help = page.locator("details.sx-session-help");
     const summary = help.locator("summary");

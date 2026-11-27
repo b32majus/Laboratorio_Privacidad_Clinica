@@ -86,7 +86,7 @@ for (const mode of ["text", "structured"] as const) {
     expect(networkRecorder.violations).toEqual([]);
 
     await page.reload();
-    await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+    await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Aún no hay trabajo");
     await expect(page.getByRole("textbox", { name: "Pegar texto" })).toHaveValue("");
     const after = await inspect(page);
     expect(after.href).not.toContain(marker);

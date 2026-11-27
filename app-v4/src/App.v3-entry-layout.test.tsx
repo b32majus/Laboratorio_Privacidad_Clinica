@@ -7,9 +7,10 @@ import { SYNTHETIC_EXAMPLES } from "./input/synthetic-examples";
 afterEach(cleanup);
 
 describe("D-025 · composición Entrada fiel a V3", () => {
-  it("sitúa los ejemplos sintéticos en un panel visible y deja el editor protagonista", () => {
+  it("oculta los ejemplos por defecto y los revela bajo demanda junto al editor", () => {
     render(<App />);
-    const sidebar = screen.getByRole("complementary", { name: "Ejemplos de uso" });
+    fireEvent.click(screen.getByText("Ver ejemplos de uso", { selector: "summary" }));
+    const sidebar = screen.getByRole("region", { name: "Ejemplos de uso" });
     expect(sidebar).toBeVisible();
     expect(screen.getByRole("heading", { name: "Entrada de texto" })).toBeVisible();
     for (const example of SYNTHETIC_EXAMPLES) {
@@ -29,7 +30,8 @@ describe("D-025 · composición Entrada fiel a V3", () => {
 
   it("el ejemplo visible rellena el mismo borrador real, sin crear trabajo", () => {
     render(<App />);
-    const sidebar = screen.getByRole("complementary", { name: "Ejemplos de uso" });
+    fireEvent.click(screen.getByText("Ver ejemplos de uso", { selector: "summary" }));
+    const sidebar = screen.getByRole("region", { name: "Ejemplos de uso" });
     fireEvent.click(
       within(sidebar).getByRole("button", {
         name: `${SYNTHETIC_EXAMPLES[0].label} ${SYNTHETIC_EXAMPLES[0].description}`,
@@ -43,9 +45,7 @@ describe("D-025 · composición Entrada fiel a V3", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Archivos y tablas" }));
     expect(screen.getByRole("heading", { name: "Entrada de archivos" })).toBeVisible();
-    expect(
-      screen.queryByRole("complementary", { name: "Ejemplos de uso" })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Ejemplos de uso" })).not.toBeInTheDocument();
     expect(screen.getByLabelText(/seleccionar archivos/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("Pegar texto")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Texto clínico" }));

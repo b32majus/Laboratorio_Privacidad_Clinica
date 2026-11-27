@@ -16,7 +16,7 @@ test("R7 clipboard permission refusal gives Pega Ctrl+V, never formal Pegue; no 
   const error = page.getByRole("alert").filter({ hasText: /portapapeles/ });
   await expect(error).toContainText("Pega con Ctrl+V directamente en el campo de texto.");
   await expect(error).not.toContainText("Pegue con Ctrl+V");
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Aún no hay trabajo");
   await expect(page.getByRole("textbox", { name: "Pegar texto" })).toHaveValue("");
 });
 

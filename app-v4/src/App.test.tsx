@@ -162,11 +162,9 @@ describe("App shell", () => {
     render(<App />);
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
     expect(screen.getByText(LOCAL_ONLY_FACT)).toBeInTheDocument();
-    expect(screen.getByLabelText("Política de privacidad:")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Estándar" }) as HTMLOptionElement).toHaveProperty(
-      "selected",
-      true
-    );
+    expect(screen.queryByLabelText("Política de privacidad:")).toBeNull();
+    expect(screen.getByText("Estándar", { selector: ".sx-v3-policy-name" })).toBeVisible();
+    expect(screen.getByRole("banner")).not.toHaveTextContent("Aún no hay trabajo");
     // Issue #84 correction (spec F): the internal job kind is not permanent
     // chrome — not even as a placeholder while no job exists.
     expect(screen.queryByText("Type:")).not.toBeInTheDocument();
@@ -210,7 +208,9 @@ describe("App shell", () => {
     expect(JSON.stringify(job.source)).not.toContain("Texto pegado");
 
     // The visible header still presents the Spanish label for that same Job.
-    expect(screen.getByRole("banner")).toHaveTextContent("Trabajo: Texto pegado");
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).toHaveTextContent(
+      "Trabajo: Texto pegado"
+    );
   });
 
   it("creates a structured job and classifies its columns in the Configure workspace (T20 #24)", async () => {
@@ -229,8 +229,12 @@ describe("App shell", () => {
     expect(screen.getByText("labs.csv")).toBeInTheDocument();
     // A files job keeps its literal filename in the header; only the
     // pasted-text source presents the Spanish label.
-    expect(screen.getByRole("banner")).toHaveTextContent("Trabajo: labs.csv");
-    expect(screen.getByRole("banner")).not.toHaveTextContent("Texto pegado");
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).toHaveTextContent(
+      "Trabajo: labs.csv"
+    );
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).not.toHaveTextContent(
+      "Texto pegado"
+    );
 
     // The structured job lands directly in its real Configure workspace (the
     // parsed canonical configuration arrives asynchronously).
@@ -264,7 +268,9 @@ describe("App shell", () => {
     expect(job.source.files.map((file) => file.name)).toEqual(["labs.csv"]);
     expect(JSON.stringify(job.source)).not.toContain("Texto pegado");
 
-    expect(screen.getByRole("banner")).toHaveTextContent("Trabajo: labs.csv");
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).toHaveTextContent(
+      "Trabajo: labs.csv"
+    );
   });
 
   it("surfaces the typed domain error instead of guessing a job kind", async () => {

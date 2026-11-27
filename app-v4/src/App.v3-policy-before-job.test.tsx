@@ -33,7 +33,7 @@ describe("D-025 · elección de política antes de crear un trabajo", () => {
     fireEvent.click(within(dialog).getByRole("radio", { name: /IA externa/i }));
     fireEvent.click(within(dialog).getByRole("button", { name: "Usar esta política" }));
     expect(screen.getByText("IA externa", { selector: ".sx-v3-policy-name" })).toBeVisible();
-    expect(screen.getByLabelText("Política de privacidad:")).toHaveValue("external-ai");
+    expect(screen.queryByLabelText("Política de privacidad:")).toBeNull();
 
     fireEvent.change(screen.getByLabelText("Pegar texto"), { target: { value: NOTE } });
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));

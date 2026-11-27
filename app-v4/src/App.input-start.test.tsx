@@ -52,7 +52,7 @@ function pegarButton(): HTMLElement {
 /** CORA-91-U1-V01: the examples/clipboard help is a secondary closed-by-default disclosure. */
 function expandExampleHelp(): void {
   fireEvent.click(
-    screen.getByText("Ejemplos sintéticos y ayuda para pegar", {
+    screen.getByText("Ver ejemplos de uso", {
       selector: "summary",
     })
   );
@@ -642,32 +642,32 @@ describe("Input start intended-use wording (REC-08 #80)", () => {
 
   it("lists the four accepted policies in Spanish human-purpose language derived from the policy seam", () => {
     render(<App />);
-    const section = screen.getByRole("region", { name: "Uso previsto" });
-    expect(section).toBeInTheDocument();
-    const disclosure = screen.getByText("Uso previsto y política de privacidad");
-    expect(disclosure.closest("details")).not.toHaveAttribute("open");
-    fireEvent.click(disclosure);
-    const items = within(section).getAllByRole("listitem");
-    // Same identity/order authority as the Policy workspace (POLICY_IDS).
+    expect(screen.queryByRole("region", { name: "Uso previsto" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Elegir política" }));
+    const section = screen.getByRole("dialog", { name: /cómo utilizarás el resultado/i });
+    const items = within(section).getAllByRole("radio");
     expect(items).toHaveLength(POLICY_IDS.length);
-    expect(items[0]).toHaveTextContent("Estándar");
-    expect(items[1]).toHaveTextContent("IA externa");
-    expect(items[2]).toHaveTextContent("Investigación longitudinal");
-    expect(items[3]).toHaveTextContent("Estricta");
-    // Human purpose per D-020 semantics, in Spanish.
+    for (const [i, name] of [
+      "Estándar",
+      "IA externa",
+      "Investigación longitudinal",
+      "Estricta",
+    ].entries()) {
+      expect(items[i]).toHaveAccessibleName(name);
+    }
     expect(section).toHaveTextContent(/nada sale de este dispositivo/i);
     expect(section).toHaveTextContent(/no concede aprobación de investigación/i);
-    // No unsupported claims on the touched surface.
     expect(section.textContent ?? "").not.toMatch(FORBIDDEN_CLAIM);
-    // Before a job exists no availability is claimed (honest unknown state).
     expect(within(section).queryByText("Disponible")).toBeNull();
-    expect(section).toHaveTextContent(/se confirma al crear el trabajo/i);
+    expect(section).toHaveTextContent(/dependen del tipo de información/i);
   });
 
   it("derives availability from the same authority once a job exists", async () => {
     render(<App />);
     // Before a job exists the start surface claims no availability.
-    const startSection = screen.getByRole("region", { name: "Uso previsto" });
+    const startSection = screen.getByRole("region", {
+      name: "Privacidad y responsabilidad de uso",
+    });
     expect(within(startSection).queryByText("Disponible")).toBeNull();
     fireEvent.change(draftTextarea(), { target: { value: "Nota clínica sintética." } });
     fireEvent.click(createButton());

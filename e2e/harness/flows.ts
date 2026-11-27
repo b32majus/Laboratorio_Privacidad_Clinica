@@ -68,7 +68,7 @@ export async function createTextJob(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Crear trabajo" }).click();
   // Issue #84 correction (spec F): the internal job kind is not permanent
   // header chrome, so the persistent header fact asserted here is the job NAME.
-  await expect(page.getByRole("banner")).toContainText("Texto pegado");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Texto pegado");
 }
 
 /** Create a single-document job and assert the real Review landing. */
@@ -99,7 +99,7 @@ export async function createStructuredJob(page: Page, csvPath: string): Promise<
   await page.getByRole("button", { name: "Crear trabajo" }).click();
   // Issue #84 correction: the internal kind is not header chrome; the job NAME
   // (the structured file's name) is the persistent header fact.
-  await expect(page.getByRole("banner")).toContainText(path.basename(csvPath));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(csvPath));
 }
 
 /** The Privacy Policy guidance list (POLICY-01 workspace; on demand, #84 CORA-84-01). */

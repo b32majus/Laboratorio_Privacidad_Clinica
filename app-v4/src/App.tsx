@@ -19,7 +19,6 @@ import {
   type FlowStep,
   type Job,
   type JobInput,
-  type JobKind,
   JobModelError,
   type JobModelErrorCode,
   type JobSourceFile,
@@ -1023,18 +1022,7 @@ export function App() {
           select, local-only processing fact) with the same accessible names,
           titles, help ids and control order; presentation only. */}
       <header className="sx-sitebar">
-        <div
-          className={`mx-auto px-4 ${
-            currentStep === "input" ||
-            (currentStep === "review" && (isBatch || review !== null)) ||
-            (currentStep === "configure" && job?.kind === "structured") ||
-            (currentStep === "review" && job?.kind === "structured" && hasFreeTextColumns) ||
-            currentStep === "privacy-gate" ||
-            currentStep === "export"
-              ? "max-w-[1350px]"
-              : "max-w-5xl"
-          }`}
-        >
+        <div className="mx-auto max-w-[1350px] px-4">
           <div className="sx-sitebar-row">
             <div className="sx-brand">
               <span className="sx-brand-mark" aria-hidden="true">
@@ -1086,14 +1074,14 @@ export function App() {
               </button>
             </div>
           </div>
-          <div className="sx-sitebar-context">
+        </div>
+      </header>
+      <section aria-label="Contexto del trabajo" className="sx-sitebar-context sx-work-context">
+        {job ? (
+          <>
             <p>
               <span className="sx-fact-label">Trabajo:</span>{" "}
-              {job === null
-                ? "Aún no hay trabajo"
-                : job.source.type === "pasted-text"
-                  ? "Texto pegado"
-                  : job.name}
+              {job?.source.type === "pasted-text" ? "Texto pegado" : job?.name}
             </p>
             {/* Issue #84 correction (spec F): the internal job kind is not
                 permanent chrome on any task surface. The kind stays a factual,
@@ -1103,8 +1091,7 @@ export function App() {
             <label className="flex items-center gap-2">
               <span className="sx-fact-label">Política de privacidad:</span>
               <select
-                value={job ? job.policyId : draftPolicy}
-                disabled={!job}
+                value={job?.policyId ?? draftPolicy}
                 onChange={(event) => {
                   // POLICY-01 (#56): the option is disabled AND this handler
                   // guards the same derived availability, so a change event for
@@ -1114,7 +1101,6 @@ export function App() {
                   if (job === null || !isPolicySelectableForJobKind(next, job.kind)) return;
                   session.updatePolicy(next);
                 }}
-                title={job ? undefined : "La política elegida se aplicará al crear el trabajo"}
                 className={`sx-select ${focusRing}`}
               >
                 {(Object.keys(POLICY_LABELS) as PrivacyPolicyId[]).map((policyId) => (
@@ -1128,23 +1114,29 @@ export function App() {
                 ))}
               </select>
             </label>
-            <p>
-              El procesamiento se ejecuta localmente en tu navegador; el contenido del trabajo
-              permanece en este dispositivo.
-            </p>
-            <details className="sx-session-help">
-              <summary>Ayuda sobre las acciones de sesión</summary>
-              <p id="session-actions-help">
-                Nuevo trabajo inicia un trabajo nuevo y sustituye al actual. Borrar sesión descarta
-                de forma deliberada todos los datos del trabajo en memoria, el estado de revisión y
-                los borradores de esta sesión del navegador. Recargar o cerrar la pestaña también
-                supone perder la revisión. Los archivos originales, las descargas y el portapapeles
-                del sistema no se eliminan con esta acción.
-              </p>
-            </details>
-          </div>
-        </div>
-      </header>
+          </>
+        ) : (
+          <p className="sr-only" role="status">
+            Aún no hay trabajo
+          </p>
+        )}
+        {job && (
+          <p>
+            El procesamiento se ejecuta localmente en tu navegador; el contenido del trabajo
+            permanece en este dispositivo.
+          </p>
+        )}
+        <details className="sx-session-help">
+          <summary>Ayuda sobre las acciones de sesión</summary>
+          <p id="session-actions-help">
+            Nuevo trabajo inicia un trabajo nuevo y sustituye al actual. Borrar sesión descarta de
+            forma deliberada todos los datos del trabajo en memoria, el estado de revisión y los
+            borradores de esta sesión del navegador. Recargar o cerrar la pestaña también supone
+            perder la revisión. Los archivos originales, las descargas y el portapapeles del sistema
+            no se eliminan con esta acción.
+          </p>
+        </details>
+      </section>
 
       <main
         id="main-content"
@@ -1421,8 +1413,67 @@ export function App() {
        * current-policy line and the patient-ID qualification stay derived from
        * the same `buildPolicyGuidance` authorities and never vanish.
        */}
-      <PolicyGuidance job={job} />
+      {currentStep === "input" ? <LocalPrivacyNotice /> : <PolicyGuidance job={job} />}
     </div>
+  );
+}
+
+/** B1: explain the product's local data handling, not the work's treatment policy. */
+function LocalPrivacyNotice() {
+  const items = [
+    {
+      title: "Procesamiento íntegramente local",
+      description:
+        "El procesamiento se ejecuta localmente en tu navegador. La detección y transformación de los datos se realizan en este dispositivo. El contenido introducido no se envía a servidores ni a servicios externos de inteligencia artificial.",
+      icon: "M3 4h18v12H3zM8 20h8M12 16v4",
+    },
+    {
+      title: "Sin almacenamiento permanente por la aplicación",
+      description:
+        "Los datos del trabajo se gestionan temporalmente en memoria. Puedes borrar la sesión en cualquier momento. Los archivos originales, las descargas y el portapapeles quedan bajo tu control.",
+      icon: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",
+    },
+    {
+      title: "Uso responsable de la información",
+      description:
+        "Debes disponer de autorización para tratar los datos, revisar los resultados y garantizar que su uso posterior sea adecuado a la finalidad prevista y a las obligaciones aplicables.",
+      icon: "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-3a5 5 0 0 1 5-5h4M16 18l2 2 4-5",
+    },
+  ];
+  return (
+    <section aria-labelledby="local-privacy-heading" className="sx-local-privacy">
+      <div className="sx-local-privacy-inner">
+        <h2 id="local-privacy-heading">Privacidad y responsabilidad de uso</h2>
+        <ul className="sx-local-privacy-list">
+          {items.map((item) => (
+            <li key={item.title}>
+              <svg
+                aria-hidden="true"
+                focusable="false"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d={item.icon} />
+              </svg>
+              <div>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="sx-local-privacy-limit">
+          La herramienta facilita la protección de la información clínica, pero no garantiza por sí
+          sola su anonimización ni autoriza su comunicación a terceros.
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -1964,45 +2015,6 @@ const POLICY_PURPOSE_ES: Readonly<Record<PrivacyPolicyId, { name: string; purpos
   },
 };
 
-function IntendedUseGuidance({ jobKind }: { jobKind: JobKind | null }) {
-  const entries = buildPolicyGuidance(jobKind);
-  return (
-    <section aria-label="Uso previsto" className="sx-intended-use">
-      <details className="sx-intended-use-disclosure">
-        <summary>Uso previsto y política de privacidad</summary>
-        <div className="sx-intended-use-content">
-          <p className="text-sm leading-relaxed text-neutral-700">
-            El resultado se prepara según el uso que vaya a darle. La disponibilidad exacta depende
-            del tipo de información y se confirma al crear el trabajo.
-          </p>
-          <ul
-            aria-label="Usos previstos"
-            className="mt-3 grid gap-2 text-sm text-neutral-700 sm:grid-cols-2"
-          >
-            {POLICY_IDS.map((policyId) => {
-              const entry = entries.find((candidate) => candidate.policyId === policyId);
-              const copy = POLICY_PURPOSE_ES[policyId];
-              return (
-                <li key={policyId}>
-                  <span className="font-semibold text-neutral-800">{copy.name}</span>
-                  {entry && entry.availability !== "unknown" && (
-                    <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold tracking-wide text-neutral-700">
-                      {entry.availability === "available"
-                        ? "Disponible"
-                        : "No disponible para este tipo de trabajo"}
-                    </span>
-                  )}
-                  <span className="block">{copy.purpose}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </details>
-    </section>
-  );
-}
-
 function InputStep(props: {
   draftText: string;
   draftFiles: File[];
@@ -2202,35 +2214,6 @@ function InputStep(props: {
           below keeps its existing id, accessible name, handler and order; this
           block only re-composes presentation (no new route, no mock state). */}
       <div className={`sx-v3-entry ${intakeMode === "files" ? "sx-v3-entry--files" : ""}`}>
-        {intakeMode === "text" && (
-          <aside className="sx-v3-entry-examples" aria-label="Ejemplos de uso">
-            <div className="sx-v3-entry-examples-card">
-              <h2 className="sx-v3-entry-examples-title">Ejemplos de uso</h2>
-              <p className="sx-v3-entry-examples-lede">
-                Casos sintéticos sin datos reales. Elegir un ejemplo solo rellena el borrador; no
-                crea ningún trabajo.
-              </p>
-              <ul className="sx-v3-entry-example-list">
-                {SYNTHETIC_EXAMPLES.map((example) => (
-                  <li key={example.id}>
-                    <button
-                      type="button"
-                      onClick={() => handleExample(example.text)}
-                      className={`sx-v3-entry-example ${focusRing}`}
-                    >
-                      <span className="sx-v3-entry-example-label">{example.label}</span>{" "}
-                      <span className="sx-v3-entry-example-desc">{example.description}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <p className="sx-v3-entry-examples-note">
-              Los ejemplos de esta pantalla son ficticios: no contienen datos de pacientes reales.
-            </p>
-          </aside>
-        )}
-
         <div className="sx-v3-entry-main">
           <div className="sx-v3-entry-heading">
             <p className="sx-smallcaps">Nuevo trabajo</p>
@@ -2310,7 +2293,8 @@ function InputStep(props: {
                       </h2>
                       <p id="policy-dialog-description" className="sx-v3-policy-dialog-desc">
                         Selecciona la política del trabajo que vas a crear. La elección se aplica al
-                        crear el trabajo y no cambia la del trabajo actual.
+                        crear el trabajo y no cambia la del trabajo actual. La disponibilidad y los
+                        tratamientos concretos dependen del tipo de información.
                       </p>
                     </div>
                     <button
@@ -2356,7 +2340,7 @@ function InputStep(props: {
                             className="sx-v3-policy-choice-desc"
                             id={`policy-option-desc-${entry.policyId}`}
                           >
-                            {entry.guidance}
+                            {POLICY_PURPOSE_ES[entry.policyId].purpose} {entry.guidance}
                           </span>
                         </button>
                       );
@@ -2446,13 +2430,41 @@ function InputStep(props: {
                     rows={7}
                     className={`sx-textarea ${focusRing}`}
                   />
+                  <p className="sx-entry-clipboard-hint">
+                    Lee el contenido actual del portapapeles con el botón Pegar. También puedes usar
+                    Ctrl+V directamente.
+                  </p>
                   <details className="sx-intake-extras">
-                    <summary>Ejemplos sintéticos y ayuda para pegar</summary>
-                    <p className="mt-2 text-sm leading-relaxed sx-muted">
-                      Los ejemplos sintéticos están en la columna izquierda: son casos ficticios que
-                      solo rellenan el borrador. Lee el contenido actual del portapapeles en este
-                      navegador. También puedes usar Ctrl+V directamente en el campo de texto.
-                    </p>
+                    <summary>Ver ejemplos de uso</summary>
+                    <section aria-label="Ejemplos de uso" className="sx-entry-examples-expanded">
+                      <div className="sx-v3-entry-examples-card">
+                        <h3 className="sx-v3-entry-examples-title">Ejemplos de uso</h3>
+                        <p className="sx-v3-entry-examples-lede">
+                          Casos sintéticos sin datos reales. Elegir un ejemplo solo rellena el
+                          borrador; no crea ningún trabajo.
+                        </p>
+                        <ul className="sx-v3-entry-example-list">
+                          {SYNTHETIC_EXAMPLES.map((example) => (
+                            <li key={example.id}>
+                              <button
+                                type="button"
+                                onClick={() => handleExample(example.text)}
+                                className={`sx-v3-entry-example ${focusRing}`}
+                              >
+                                <span className="sx-v3-entry-example-label">{example.label}</span>{" "}
+                                <span className="sx-v3-entry-example-desc">
+                                  {example.description}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <p className="sx-v3-entry-examples-note">
+                        Los ejemplos de esta pantalla son ficticios: no contienen datos de pacientes
+                        reales.
+                      </p>
+                    </section>
                   </details>
                 </section>
               )}
@@ -2557,8 +2569,6 @@ function InputStep(props: {
                 </section>
               )}
             </div>
-
-            <IntendedUseGuidance jobKind={props.batchJob ? props.batchJob.kind : null} />
           </div>
 
           <div className="sx-card-foot">
