@@ -1,3 +1,4 @@
+import { assessTextResidualRisk } from "./privacy-gate/residual-risk.d026";
 import {
   bindBatchOutputAvailability,
   type BatchSessions,
@@ -126,6 +127,37 @@ import {
   replaceFreeTextCellSession,
   type StructuredFreeTextState,
 } from "./structured/free-text";
+
+/** Navigation only: a completed cell never decides the next cell. Prefer actual
+ * pending decisions, then other unresolved cells, in row-major cyclic order. */
+function nextStructuredReviewCell(state: StructuredFreeTextState, after: number): number | null {
+  const positions = state.cells.map((_, i) => i).filter((i) => i !== after);
+  const ordered = [...positions.filter((i) => i > after), ...positions.filter((i) => i < after)];
+  const pending = ordered.find((i) => {
+    const c = state.cells[i];
+    return c.ok && !canFinalize(c.session);
+  });
+  if (pending !== undefined) return pending;
+  return (
+    ordered.find((i) => {
+      const c = state.cells[i];
+      return !c.ok || !assessTextResidualRisk(c.session, state.policyId).checksPassed;
+    }) ?? null
+  );
+}
+function completedCellTarget(
+  previous: ReviewSession,
+  updated: ReviewSession,
+  state: StructuredFreeTextState,
+  position: number
+): number {
+  if (!canFinalize(updated) || !assessTextResidualRisk(updated, state.policyId).checksPassed)
+    return position;
+  if (canFinalize(previous) && assessTextResidualRisk(previous, state.policyId).checksPassed)
+    return position;
+  return nextStructuredReviewCell(state, position) ?? position;
+}
+
 import {
   createDefaultStructuredOutputOptions,
   resolveStudyIdPrefix,
@@ -1397,7 +1429,13 @@ export function useJobSession() {
           outcome.cell.rowIndex,
           session
         );
-        setFreeText({ ...held, state: nextState });
+        const nextHeld = {
+          ...held,
+          state: nextState,
+          activeCell: completedCellTarget(outcome.session, session, nextState, held.activeCell!),
+        };
+        freeTextRef.current = nextHeld;
+        setFreeText(nextHeld);
         installStructured(
           structuredState.configuration,
           nextState,
@@ -1482,7 +1520,11 @@ export function useJobSession() {
           cell.cell.rowIndex,
           session
         );
-        const nextHeld = { ...held, state: next };
+        const nextHeld = {
+          ...held,
+          state: next,
+          activeCell: completedCellTarget(expected, session, next, held.activeCell),
+        };
         freeTextRef.current = nextHeld;
         setFreeText(nextHeld);
         installStructured(scope.configuration, next, optionsForJob(job.id), true);
@@ -2025,7 +2067,8 @@ export function useJobSession() {
         setFreeText({
           jobId: job.id,
           state: produced,
-          activeCell: produced.cells.length > 0 ? 0 : null,
+          activeCell:
+            nextStructuredReviewCell(produced, -1) ?? (produced.cells.length > 0 ? 0 : null),
         });
         installStructured(configuration, produced, optionsForJob(job.id), true);
         setState((state) =>

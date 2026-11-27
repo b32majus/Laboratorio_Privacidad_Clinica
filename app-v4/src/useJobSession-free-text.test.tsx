@@ -112,8 +112,12 @@ describe("WU-C bridge — run installs job-scoped cell sessions and gates Safe o
     acceptActiveCell(result);
     // One cell decided: Safe stays blocked on the other cell.
     expect(result.current.job?.outputs.safeOutputReady).toBe(false);
-    act(() => result.current.selectFreeTextCell(1));
+    // Completing the first cell advances to the next pending cell, without deciding it.
     expect(result.current.structuredFreeTextActive).toBe(1);
+    expect(
+      result.current.structuredFreeText?.cells[1].ok &&
+        canFinalize(result.current.structuredFreeText.cells[1].session)
+    ).toBe(false);
     acceptActiveCell(result);
 
     expect(result.current.job?.outputs.safeOutputReady).toBe(true);

@@ -79,6 +79,7 @@ function cellLabel(header: string, rowIndex: number): string {
 export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): ReactElement {
   const { configuration, preparation, freeText, activeCell, runError } = props;
   const [running, setRunning] = useState(false);
+  const [pendingOnly, setPendingOnly] = useState(false);
   const routedCount = configuration.columns.filter(
     (column) => column.effectiveAction === "process-as-text"
   ).length;
@@ -210,8 +211,23 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
           <div className="sx-cells-grid mt-4">
             <nav aria-label="Celdas de texto libre" className="sx-cells-queue mt-4 max-w-3xl">
               <h3 className="font-display text-base font-bold text-primary-dark">Celdas</h3>
+              <label className="flex items-center gap-2 mt-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={pendingOnly}
+                  onChange={(e) => setPendingOnly(e.target.checked)}
+                />{" "}
+                Solo celdas pendientes
+              </label>
               <ul className="mt-2 space-y-1">
                 {freeText.cells.map((cell, position) => {
+                  if (
+                    pendingOnly &&
+                    cell.ok &&
+                    canFinalize(cell.session) &&
+                    !residualBlocked.has(position)
+                  )
+                    return null;
                   const label = cellLabel(cell.cell.header, cell.cell.rowIndex);
                   const status = !cell.ok
                     ? `Error: ${cell.failure.message}`
@@ -244,6 +260,14 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
                   );
                 })}
               </ul>
+              {pendingOnly &&
+                pendingTotal === 0 &&
+                failedTotal === 0 &&
+                residualBlocked.size === 0 && (
+                  <p role="status" className="mt-2 text-sm">
+                    No quedan celdas pendientes.
+                  </p>
+                )}
             </nav>
 
             <div className="sx-cells-current min-w-0">
@@ -321,7 +345,7 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
         >
           Volver a preparar datos
         </button>
-        {reviewPrepared && (
+        {reviewPrepared && props.safeAuthorized !== true && (
           <button
             type="button"
             onClick={() => props.onGoToStep("privacy-gate")}
