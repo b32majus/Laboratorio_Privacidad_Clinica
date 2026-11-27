@@ -276,6 +276,10 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
                   <h3 className="font-display text-base font-bold text-primary-dark">
                     Revisando {cellLabel(active.cell.header, active.cell.rowIndex)}
                   </h3>
+                  <p className="mt-1 text-sm text-neutral-700">
+                    Las referencias de nombre y fecha de esta celda no equivalen al ID_ESTUDIO ni a
+                    Visita_Num de la tabla.
+                  </p>
                   <div className="mt-2">
                     <ReviewWorkspace
                       key={activeCell}

@@ -324,6 +324,7 @@ type HeaderState =
   | { readonly kind: "conflict" }
   | { readonly kind: "unresolved-date" }
   | { readonly kind: "family"; readonly family: HeaderFamily }
+  | { readonly kind: "categorical-sex" }
   | { readonly kind: "unrecognised" };
 
 /**
@@ -342,6 +343,7 @@ function analyseHeaders(headers: readonly string[]): readonly HeaderState[] {
     if (key === "") return { kind: "blank" } as const;
     if ((counts.get(key) ?? 0) > 1) return { kind: "duplicate" } as const;
 
+    if (key === "sexo" || key === "sex") return { kind: "categorical-sex" } as const;
     const match = matchHeaderTokens(key.split(" "));
     if (match !== null) {
       if (match.conflict) return { kind: "conflict" } as const;
@@ -365,7 +367,16 @@ type ColumnFlags = {
   boolean: boolean;
   date: boolean;
   signals: Set<ColumnContentSignal>;
+  allSexValues: boolean;
 };
+
+/** Literal, controlled vocabulary only; no inference of what M/F means. */
+export function isControlledSexValue(cell: StructuredCell): boolean {
+  return (
+    typeof cell === "string" &&
+    /^(?:M|F|H|V|masculino|femenino|hombre|mujer|male|female)$/iu.test(cell)
+  );
+}
 
 function cellKind(cell: StructuredCell, recognizeDecimalComma = false): CellKind | null {
   if (cell === null) return null;
@@ -511,6 +522,10 @@ function classifyColumn(columnIndex: number, state: HeaderState, flags: ColumnFl
       return uncertainResult(columnIndex, ["header-conflict"]);
     case "unresolved-date":
       return uncertainResult(columnIndex, ["header-date-role-unresolved"]);
+    case "categorical-sex":
+      if (flags.nonEmpty && flags.allSexValues && flags.signals.size === 0)
+        return { columnIndex, category: "no-signal", reasons: ["controlled-sex-category"] };
+      return classifyUnrecognised(columnIndex, flags);
     case "unrecognised":
       return classifyUnrecognised(columnIndex, flags);
     case "family":
@@ -556,6 +571,7 @@ export function deriveExceptionInventory(
     boolean: false,
     date: false,
     signals: new Set<ColumnContentSignal>(),
+    allSexValues: true,
   }));
 
   let scannedCells = 0;
@@ -571,6 +587,8 @@ export function deriveExceptionInventory(
       if (isBlankCell(cell)) continue;
       const columnFlags = flags[columnIndex];
       columnFlags.nonEmpty = true;
+      if (headerStates[columnIndex].kind === "categorical-sex" && !isControlledSexValue(cell))
+        columnFlags.allSexValues = false;
       const kind = cellKind(cell, options.recognizeDecimalComma === true);
       if (kind !== null) columnFlags[kind] = true;
       for (const signal of cellSignals(cell)) columnFlags.signals.add(signal);

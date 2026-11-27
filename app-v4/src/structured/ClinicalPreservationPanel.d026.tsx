@@ -90,7 +90,9 @@ export function ClinicalPreservationPanel({
       <h2>Conservar variables clínicas compatibles</h2>
       <p className="sx-d026-hint">
         Se propone conservar solo variables con significado clínico reconocido y valores
-        compatibles. Una columna sin señales no es necesariamente segura.
+        compatibles. Una columna sin señales no es necesariamente segura. Las categorías literales
+        se conservan sin reinterpretarlas; una unidad ausente no se deduce. Diagnósticos o
+        tratamientos redactados como texto requieren revisión de su contenido.
       </p>
       <p>
         {evidence.coverage.scannedCells.toLocaleString("es-ES")} de{" "}

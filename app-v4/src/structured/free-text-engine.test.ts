@@ -177,3 +177,19 @@ describe("WU-C oracle 4 — low-confidence candidate remains pending/visible", (
     expect(canFinalize(next)).toBe(true);
   }, 120000);
 });
+
+it("B2 · distinguishes dates relative to a cell from structured visit numbering", async () => {
+  const state = await processStructuredFreeTextCells({
+    jobId: "b2-date-label",
+    jobName: "synthetic",
+    policyId: "standard",
+    configuration: routed(gridFor(["Atendida el 12/03/2024.", "Control el 20/03/2024."])),
+    engine: await loadRegistryEngine(),
+  });
+  for (const cell of state.cells) {
+    if (!cell.ok) throw new Error("Synthetic cell processing failed");
+    const date = cell.session.detections.find((d) => d.type === "FECHA");
+    expect(date?.proposed).toMatch(/^Fecha relativa de la celda 1 \(/);
+    expect(getFinalText(acceptAll(cell.session))).not.toMatch(/Visita 1|12\/03\/2024|20\/03\/2024/);
+  }
+});

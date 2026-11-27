@@ -251,9 +251,36 @@ export async function processStructuredFreeTextCell(
       );
     }
     const outcome = await engine.process({ text, context, policyId: job.policyId });
+    // The legacy relative-date ordinal is local to this cell, not the
+    // structured Visita_Num. Relabel only its generated FECHA proposals;
+    // preserve offsets, relative precision, policy and mandatory review.
+    const localDateLabel = (value: string | undefined): string | undefined =>
+      value && /^Visita [1-9]\d* \(/u.test(value)
+        ? value.replace(/\bVisita ([1-9]\d*)\b/gu, "Fecha relativa de la celda $1")
+        : value;
+    const result =
+      job.policyId === "standard" || job.policyId === "strict"
+        ? {
+            ...outcome.result,
+            entities: outcome.result.entities.map((entity) =>
+              entity.type === "FECHA"
+                ? { ...entity, transformed: localDateLabel(entity.transformed) }
+                : entity
+            ),
+            ...(outcome.result.candidates === undefined
+              ? {}
+              : {
+                  candidates: outcome.result.candidates.map((candidate) =>
+                    candidate.type === "FECHA"
+                      ? { ...candidate, proposed: localDateLabel(candidate.proposed)! }
+                      : candidate
+                  ),
+                }),
+          }
+        : outcome.result;
     return {
       ok: true,
-      session: createReviewSessionFromProcessor(outcome.result) as ReviewSession,
+      session: createReviewSessionFromProcessor(result) as ReviewSession,
       context: outcome.context,
     };
   } catch (error) {

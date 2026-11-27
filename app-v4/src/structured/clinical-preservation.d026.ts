@@ -7,6 +7,7 @@
 import type { StructuredConfiguration } from "./configuration";
 import {
   deriveExceptionInventory,
+  isControlledSexValue,
   type ExceptionInventoryCoverage,
 } from "./exception-inventory.d026";
 import { isBlankCell, type StructuredCell } from "./grid";
@@ -19,8 +20,24 @@ type ClinicalSchema = {
   readonly min: number;
   readonly max: number;
   readonly integer?: boolean;
+  readonly categorical?: "sex";
 };
 const SCHEMAS: readonly ClinicalSchema[] = [
+  {
+    id: "sex-literal",
+    label: "Sexo (categoría literal, sin reinterpretar)",
+    aliases: ["sexo", "sex"],
+    min: 0,
+    max: 0,
+    categorical: "sex",
+  },
+  {
+    id: "glucose-unit-unspecified",
+    label: "Glucosa (unidad no indicada)",
+    aliases: ["glucosa", "glucose"],
+    min: 0,
+    max: 9999,
+  },
   {
     id: "crp-mg-l",
     label: "Proteína C reactiva (mg/L)",
@@ -150,6 +167,11 @@ export function deriveClinicalPreservationCandidates(
       const cell = row[columnIndex];
       if (isBlankCell(cell)) continue;
       nonEmptyCount++;
+      if (schema.categorical === "sex") {
+        if (!isControlledSexValue(cell) || detectColumnContentSignals(String(cell)).length > 0)
+          return record("incompatible-value");
+        continue;
+      }
       const n = numeric(cell);
       if (
         n === null ||

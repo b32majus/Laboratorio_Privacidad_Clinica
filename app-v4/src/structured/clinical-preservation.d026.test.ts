@@ -189,3 +189,30 @@ describe("F-005 repeated clinical measurements", () => {
     expect(result.columns.filter((c) => c.eligible).map((c) => c.columnIndex)).toEqual([0, 1, 7]);
   });
 });
+
+it("B2 · recognizes only literal controlled sex categories and numeric glucose without inventing units", () => {
+  const result = derive({
+    headers: ["Sexo", "Glucosa", "Diagnostico", "Tratamiento"],
+    rows: [
+      ["M", 105, "Asma", "Budesonida"],
+      ["F", 98, "Fractura", "Rehabilitación"],
+    ],
+  });
+  expect(result.columns.filter((c) => c.eligible).map((c) => c.columnIndex)).toEqual([0, 1]);
+  expect(result.columns[1].schemaLabel).toContain("unidad no indicada");
+  expect(
+    derive({
+      headers: ["Sexo", "Glucosa"],
+      rows: [
+        ["M", 105],
+        ["Carmen Sánchez", "12345678A"],
+      ],
+    }).columns.every((c) => !c.eligible)
+  ).toBe(true);
+  expect(derive({ headers: ["Sexo"], rows: [["M"], ["F"], ["=A1"]] }).columns[0].eligible).toBe(
+    false
+  );
+  expect(
+    derive({ headers: ["Sexo", "Sexo"], rows: [["M", "F"]] }).columns.every((c) => !c.eligible)
+  ).toBe(true);
+});
