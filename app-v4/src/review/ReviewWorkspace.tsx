@@ -3,7 +3,12 @@ import {
   availableExactTextTreatment,
   type ExactClinicalTreatment,
 } from "./text-exact-clinical.d026";
-import { getTextIdentityGroups, type TextIdentityInput } from "./text-identity.d026";
+import {
+  getTextIdentityGroups,
+  type TextIdentityInput,
+  type ReferenceKind,
+  type ReferenceIdentityPlan,
+} from "./text-identity.d026";
 import { availableTextLocationTreatments, type TextLocationTreatment } from "./text-location.d026";
 import type { PrivacyPolicyId } from "../domain/job";
 import type { AgeBandWidth } from "../engine/age-operator";
@@ -12,6 +17,7 @@ import {
   TextExceptionCategories,
   TextExceptionTreatment,
   TextIdentityPanel,
+  TextReferencePanel,
 } from "./TextExceptionPanels.d026";
 import {
   nextExceptionPending,
@@ -178,6 +184,13 @@ export type ReviewWorkspaceProps = {
     policy: PrivacyPolicyId
   ) => void;
   readonly onConfirmDirectDeletions?: (expected: ReviewSession, ids: readonly string[]) => void;
+  readonly onConfirmReferencePlan?: (
+    expected: ReviewSession,
+    kind: ReferenceKind,
+    ids: readonly string[],
+    policy: PrivacyPolicyId,
+    plan: ReferenceIdentityPlan
+  ) => void;
   readonly onConfirmIdentity?: (
     expected: ReviewSession,
     input: TextIdentityInput,
@@ -307,6 +320,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     code?: string;
     undo?: boolean;
     action?: SelectedProposalAction;
+    referencePlan?: ReferenceIdentityPlan;
   } | null>(null);
   const [keepOriginalIntent, setKeepOriginalIntent] = useState<KeepOriginalIntent | null>(null);
   // Canonical decisions retain detection identity; manual appends retain the
@@ -540,23 +554,34 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
     if (
       sameContext &&
       session !== groupReceipt.session &&
-      (groupReceipt.code
-        ? groupReceipt.undo
-          ? !getTextIdentityGroups(session).some((g) => g.code === groupReceipt.code) &&
-            groupReceipt.ids.every((id) => !session.decisions[id])
-          : getTextIdentityGroups(session).some(
+      (groupReceipt.referencePlan
+        ? groupReceipt.referencePlan.every((wanted) =>
+            getTextIdentityGroups(session).some(
               (g) =>
-                g.code === groupReceipt.code &&
-                g.memberIds.length === groupReceipt.ids.length &&
-                g.memberIds.every((id, i) => id === groupReceipt.ids[i])
+                g.code === wanted.code &&
+                g.referenceKind === wanted.referenceKind &&
+                g.referenceId === wanted.referenceId &&
+                g.memberIds.length === wanted.memberIds.length &&
+                g.memberIds.every((id, i) => id === wanted.memberIds[i])
             )
-        : groupReceipt.ids.every((id) => {
-            const d = groupReceipt.session.detections.find((x) => x.id === id);
-            const decision = session.decisions[id];
-            return groupReceipt.action === "delete" && d?.proposed !== ""
-              ? decision?.status === "modified" && decision.replacement === ""
-              : decision?.status === "accepted";
-          }))
+          )
+        : groupReceipt.code
+          ? groupReceipt.undo
+            ? !getTextIdentityGroups(session).some((g) => g.code === groupReceipt.code) &&
+              groupReceipt.ids.every((id) => !session.decisions[id])
+            : getTextIdentityGroups(session).some(
+                (g) =>
+                  g.code === groupReceipt.code &&
+                  g.memberIds.length === groupReceipt.ids.length &&
+                  g.memberIds.every((id, i) => id === groupReceipt.ids[i])
+              )
+          : groupReceipt.ids.every((id) => {
+              const d = groupReceipt.session.detections.find((x) => x.id === id);
+              const decision = session.decisions[id];
+              return groupReceipt.action === "delete" && d?.proposed !== ""
+                ? decision?.status === "modified" && decision.replacement === ""
+                : decision?.status === "accepted";
+            }))
     ) {
       setSelectedId(
         groupReceipt.undo
@@ -1275,6 +1300,33 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
               </div>
               <div className="sx-v3-review-main">
                 {paneElements.document}
+                {clinical &&
+                  (category === "direct" || category === "patient" || category === "uncertain") &&
+                  props.policyId === "standard" &&
+                  props.onConfirmReferencePlan && (
+                    <TextReferencePanel
+                      key={category}
+                      session={session}
+                      blocked={groupBlocked}
+                      onConfirm={(expected, kind, ids, plan) => {
+                        if (
+                          groupBlocked ||
+                          currentContextRef.current.session !== expected ||
+                          currentContextRef.current.policyId !== "standard" ||
+                          disposedRef.current
+                        )
+                          return;
+                        try {
+                          props.onConfirmReferencePlan?.(expected, kind, ids, "standard", plan);
+                          setGroupReceipt({ session: expected, ids, referencePlan: plan });
+                        } catch {
+                          setError(
+                            "No se pudo confirmar la seudonimización. Revisa la referencia y los fragmentos."
+                          );
+                        }
+                      }}
+                    />
+                  )}
                 {clinical && props.onConfirmDirectDeletions && (
                   <TextExceptionTreatment
                     {...categoryProps}
@@ -1295,7 +1347,7 @@ export function ReviewWorkspace(props: ReviewWorkspaceProps): ReactElement {
                   />
                 )}
                 {clinical &&
-                  category === "patient" &&
+                  (category === "patient" || getTextIdentityGroups(session).length > 0) &&
                   props.policyId === "standard" &&
                   props.onConfirmIdentity &&
                   props.onUndoIdentity && (

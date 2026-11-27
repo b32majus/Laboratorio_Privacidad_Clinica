@@ -4571,3 +4571,16 @@
   .sx-d026-text-layout .sx-inspector-navigation { position: absolute; inset-inline: 8px; top: 190px; pointer-events: none; }
   .sx-d026-text-layout .sx-inspector-nav-arrow { pointer-events: auto; }
 }
+
+/* B1 · Explicit identity reference and compact local preview. */
+.sx-reference-panel { border-color: var(--sx-line-strong); background: var(--sx-paper); }
+.sx-reference-candidates { display: grid; gap: 6px; max-height: 260px; overflow-y: auto; padding: 6px; }
+.sx-reference-candidates li { padding: 6px 8px; border-bottom: 1px solid var(--sx-line); }
+.sx-reference-candidates input, .sx-reference-panel input[type=checkbox] { flex: none; accent-color: var(--sx-rose-deep); }
+.sx-reference-preview { margin-top: 12px; padding: 14px; background: #edf3ef; border: 1px solid #cddbd4; border-radius: 9px; }
+.sx-reference-preview > strong { color: var(--sx-sage); }
+.sx-reference-preview li { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 8px; align-items: center; padding: 7px 0; overflow-wrap: anywhere; }
+.sx-reference-preview li > span:first-child { text-decoration: line-through; color: var(--sx-ink-soft); }
+.sx-reference-preview li > strong { color: var(--sx-sage); }
+
+.sx-b1-blocked-selection { margin-top: 8px; padding: 10px 12px; background: var(--sx-rose-soft); border-radius: 8px; font-size: 13px; color: var(--sx-ink); }

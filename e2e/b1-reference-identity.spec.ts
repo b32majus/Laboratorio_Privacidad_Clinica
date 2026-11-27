@@ -1,0 +1,107 @@
+import { test, expect } from "./harness/fixtures";
+import { buildHighVolumeText } from "./harness/flows";
+import { readFileSync } from "node:fs";
+async function start(page: import("@playwright/test").Page, text: string) {
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Pegar texto" }).fill(text);
+  await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+}
+async function preview(page: import("@playwright/test").Page, kind: string, count: number) {
+  const panel = page.getByRole("region", { name: "Seudonimización de identidad" });
+  await panel.getByRole("button", { name: "Elegir referencia y seudonimizar" }).click();
+  await panel.getByRole("combobox", { name: "Identificador de referencia" }).selectOption(kind);
+  await panel
+    .getByRole("checkbox", { name: "Seleccionar referencias para seudonimizar", exact: true })
+    .check();
+  await panel.getByRole("button", { name: "Revisar seudonimización", exact: true }).click();
+  const group = panel.getByRole("group", { name: "Confirmar seudonimización" });
+  await expect(group.getByRole("listitem")).toHaveCount(count);
+  return group;
+}
+async function safe(page: import("@playwright/test").Page) {
+  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await expect(page.getByText("Preparado", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Ir al resultado", exact: true }).click();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar como TXT (.txt)", exact: true }).click(),
+  ]);
+  return readFileSync(await download.path(), "utf8");
+}
+test("B1: modified contact, undo, all contacts then six independent NHC codes and separate artifacts", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await start(page, buildHighVolumeText());
+  const categories = page.getByRole("region", { name: "Categorías detectadas" });
+  const direct = categories.getByRole("button", { name: /Contacto y documentos/ });
+  const patient = categories.getByRole("button", { name: /Identidad de paciente/ });
+  const treatment = page.getByRole("region", { name: "Tratamientos por categoría" });
+  const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
+  await inspector.getByLabel("Sustitución", { exact: true }).fill("DATO-RETIRADO");
+  await expect(
+    treatment.getByRole("checkbox", { name: "Seleccionar todos los compatibles" })
+  ).toBeDisabled();
+  await expect(treatment).toContainText("desbloquear la selección");
+  await inspector.getByRole("button", { name: "Aplicar modificación", exact: true }).click();
+  await expect(direct).toContainText("17/18 pendientes");
+  await treatment.getByRole("button", { name: "Ver decisión 12345670A", exact: true }).click();
+  await inspector.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
+  await expect(direct).toContainText("18/18 pendientes");
+  await treatment
+    .getByRole("checkbox", { name: "Seleccionar todos los compatibles", exact: true })
+    .check();
+  await treatment.getByRole("button", { name: "Revisar selección", exact: true }).click();
+  await treatment.getByRole("button", { name: "Confirmar 18 eliminaciones", exact: true }).click();
+  await expect(direct).toContainText("0/18 pendientes");
+  await expect(patient).toHaveAttribute("aria-pressed", "true");
+  const group = await preview(page, "nhc", 6);
+  await expect(patient).toContainText("6/6 pendientes");
+  await expect(group).toContainText("PAC_006");
+  await page.screenshot({ path: test.info().outputPath("identidad-preview.png"), fullPage: true });
+  await group
+    .getByRole("button", { name: "Confirmar tratamiento de 6 identificadores", exact: true })
+    .click();
+  await expect(patient).toContainText("0/6 pendientes");
+  await expect(direct).toContainText("0/18 pendientes");
+  const out = await safe(page);
+  for (let i = 0; i < 6; i++) {
+    expect(out).toContain("PAC_00" + (i + 1));
+    expect(out).not.toContain("0044231" + i);
+  }
+  expect(out).not.toContain("CONFIDENTIAL");
+  await page
+    .getByRole("button", { name: "Descargar auditoría confidencial (.txt)", exact: true })
+    .click();
+  const [auditDownload] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Confirmar descarga confidencial", exact: true }).click(),
+  ]);
+  const audit = readFileSync(await auditDownload.path(), "utf8");
+  expect(audit).toContain("00442310");
+  expect(audit).toContain("PAC_001");
+});
+for (const [kind, source, original, count] of [
+  ["nhc", "NHC: 00012345. NHC: 00067890. NHC: 00012345. Diagnóstico: asma.", "00012345", 3],
+  ["dni", "DNI 12345670A. Diagnóstico: asma.", "12345670A", 1],
+  ["paciente", "Paciente Carmen Sánchez. Diagnóstico: asma.", "Carmen Sánchez", 1],
+] as const) {
+  test("B1 sole reference: " + kind, async ({ page }) => {
+    await start(page, source);
+    const group = await preview(page, kind, count);
+    await group
+      .getByRole("button", {
+        name: "Confirmar tratamiento de " + count + " identificadores",
+        exact: true,
+      })
+      .click();
+    const out = await safe(page);
+    expect(out).toContain("PAC_001");
+    expect(out).not.toContain(original);
+    expect(out).toContain("Diagnóstico: asma.");
+    if (kind === "nhc") {
+      expect(out.match(/PAC_001/g)).toHaveLength(2);
+      expect(out.match(/PAC_002/g)).toHaveLength(1);
+    }
+  });
+}

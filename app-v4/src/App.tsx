@@ -1294,6 +1294,11 @@ export function App() {
                   ? session.confirmTextSelectedProposals
                   : undefined
               }
+              onConfirmReferencePlan={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeReferencePlan
+                  : undefined
+              }
               onConfirmIdentity={
                 job?.kind === "text" || job?.kind === "document"
                   ? session.confirmNarrativeIdentity

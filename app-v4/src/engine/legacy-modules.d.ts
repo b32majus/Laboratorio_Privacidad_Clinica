@@ -115,6 +115,7 @@ interface V4ReviewSession {
     readonly referenceId: string;
     readonly memberIds: readonly string[];
     readonly confirmed: true;
+    readonly referenceKind?: string;
   }[];
 }
 

@@ -113,7 +113,9 @@ export function serializeConfidentialAudit(audit: ConfidentialAudit): string {
       for (const id of group.memberIds) {
         if (id !== group.referenceId) {
           const member = audit.mapping.find((entry) => entry.detectionId === id);
-          lines.push(`    ${id}: ${inline(member?.original ?? "")} → ${group.code}`);
+          lines.push(
+            `    ${id}: ${inline(member?.original ?? "")} → ${inline(member?.replacement ?? "")}`
+          );
         }
       }
     });

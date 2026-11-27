@@ -24,6 +24,9 @@ import {
 } from "./structured/clinical-preservation-decision.d026";
 import {
   confirmTextIdentityGroup,
+  confirmReferenceIdentityPlan,
+  type ReferenceKind,
+  type ReferenceIdentityPlan,
   undoTextIdentityGroup,
   assertTextIdentityDecisionAllowed,
   assertTextIdentityManualAllowed,
@@ -1587,6 +1590,22 @@ export function useJobSession() {
     },
     [changeNarrative]
   );
+  const confirmNarrativeReferencePlan = useCallback(
+    (
+      expected: ReviewSession,
+      kind: ReferenceKind,
+      ids: readonly string[],
+      policy: PrivacyPolicyId,
+      plan: ReferenceIdentityPlan
+    ) =>
+      changeNarrative(
+        expected,
+        policy,
+        (s) => confirmReferenceIdentityPlan(s, expected, kind, ids, policy, plan),
+        true
+      ),
+    [changeNarrative]
+  );
   const undoNarrativeIdentity = useCallback(
     (expected: ReviewSession, code: string, policy: PrivacyPolicyId) => {
       if (policy === "standard")
@@ -2367,6 +2386,7 @@ export function useJobSession() {
     confirmTextFalsePositive,
     confirmNarrativeLocationTreatment,
     confirmNarrativeIdentity,
+    confirmNarrativeReferencePlan,
     undoNarrativeIdentity,
     resetTextDecision,
     addManual,

@@ -7,6 +7,7 @@ export type TextIdentityInput = {
   readonly referenceId: string;
   readonly memberIds: readonly string[];
   readonly prefix?: string;
+  readonly referenceKind?: ReferenceKind;
 };
 const fail = (): never => {
   throw new Error("Invalid identity correspondence");
@@ -39,6 +40,110 @@ function referenceValue(session: ReviewSession, d: ReviewDetection): string | un
 }
 const isName = (d: ReviewDetection) =>
   d.type === "NOMBRE" && d.subtype === "paciente" && d.original.trim().length > 0;
+export const REFERENCE_KINDS = [
+  "nhc",
+  "dni",
+  "nie",
+  "tarjeta_sanitaria",
+  "pasaporte",
+  "nuss",
+  "codigo_identidad",
+  "paciente",
+] as const;
+export type ReferenceKind = (typeof REFERENCE_KINDS)[number];
+export const REFERENCE_LABELS: Record<ReferenceKind, string> = {
+  nhc: "Número de historia clínica (NHC)",
+  dni: "DNI",
+  nie: "NIE",
+  tarjeta_sanitaria: "Tarjeta sanitaria",
+  pasaporte: "Pasaporte",
+  nuss: "Número de Seguridad Social",
+  codigo_identidad: "Identificador de paciente",
+  paciente: "Nombre del paciente",
+};
+export function isReferenceKind(kind: unknown): kind is ReferenceKind {
+  return REFERENCE_KINDS.some((k) => k === kind);
+}
+/** Shared value syntax for session and confidential mapping validation.
+ * No fuzzy matching or numeric conversion. Names are never grouping keys. */
+export function referenceIdentityKey(
+  kind: ReferenceKind,
+  original: string,
+  id: string
+): string | undefined {
+  const raw = original.trim();
+  if (kind === "paciente") return raw && /\p{L}/u.test(raw) ? "name:" + id : undefined;
+  let value: string | undefined;
+  switch (kind) {
+    case "nhc":
+      value = identityReferenceValue(raw);
+      break;
+    case "dni":
+      value = /^\d{8}[A-Za-z]$/.test(raw) ? raw.toUpperCase() : undefined;
+      break;
+    case "nie":
+      value = /^[XYZxyz]\d{7}[A-Za-z]$/.test(raw) ? raw.toUpperCase() : undefined;
+      break;
+    case "nuss":
+      value = /^(?:\d{12}|\d{2}[/ ]\d{8}[/ ]\d{2})$/.test(raw)
+        ? raw.replace(/[/ ]/g, "")
+        : undefined;
+      break;
+    case "tarjeta_sanitaria":
+      value = /^[A-Z0-9][A-Z0-9 -]{4,39}$/i.test(raw) && /\d/.test(raw) ? raw : undefined;
+      break;
+    case "pasaporte":
+    case "codigo_identidad":
+      value =
+        /^[A-Z0-9]+(?:[_/-][A-Z0-9]+)*$/i.test(raw) &&
+        /\d/.test(raw) &&
+        raw.length >= 4 &&
+        raw.length <= 64
+          ? raw
+          : undefined;
+      break;
+  }
+  return value === undefined ? undefined : kind + ":" + value;
+}
+function referenceKey(
+  session: ReviewSession,
+  d: ReviewDetection,
+  kind: ReferenceKind
+): string | undefined {
+  if (kind === "paciente")
+    return isName(d) ? referenceIdentityKey(kind, d.original, d.id) : undefined;
+  if (d.type !== "IDENTIFICADOR" || d.subtype !== kind || d.proposed !== "") return undefined;
+  if (kind === "nhc" && !referenceValue(session, d)) return undefined;
+  if (
+    kind !== "nhc" &&
+    (/[\p{L}\p{N}_/-]/u.test(session.originalText.charAt(d.start - 1)) ||
+      /[\p{L}\p{N}_/-]/u.test(session.originalText.charAt(d.end)))
+  )
+    return undefined;
+  // Generic identity codes also identify professionals and institutions; only
+  // the explicit patient-labelled variant can serve as patient authority.
+  if (
+    kind === "codigo_identidad" &&
+    !/(?:^|[^\p{L}\p{N}])(?:c[oó]digo|identificador|ID)[ \t]+(?:(?:de|del)[ \t]+)?(?:la[ \t]+)?paciente[ \t]*[:\-]?[ \t]*$/iu.test(
+      session.originalText.slice(0, d.start)
+    )
+  )
+    return undefined;
+  return referenceIdentityKey(kind, d.original, d.id);
+}
+export function eligibleReferenceCandidates(
+  session: ReviewSession,
+  kind: ReferenceKind
+): readonly ReviewDetection[] {
+  return session.detections.filter(
+    (d) =>
+      eligibleNarrativeTreatmentDetection(session, d.id) &&
+      referenceKey(session, d, kind) !== undefined
+  );
+}
+function groupReplacement(group: TextIdentityGroup, d: ReviewDetection): string {
+  return group.referenceKind !== undefined || isName(d) ? group.code : "";
+}
 function detection(session: ReviewSession, id: string): ReviewDetection {
   return session.detections.find((d) => d.id === id) ?? fail();
 }
@@ -56,11 +161,12 @@ function effectiveReplacement(session: ReviewSession, d: ReviewDetection): strin
 function validateMembers(
   session: ReviewSession,
   memberIds: readonly string[],
-  referenceId: string
+  referenceId: string,
+  kind?: string
 ): string {
   if (
     !Array.isArray(memberIds) ||
-    memberIds.length < 2 ||
+    memberIds.length < (kind === undefined ? 2 : 1) ||
     memberIds[0] !== referenceId ||
     memberIds.some((id) => typeof id !== "string") ||
     new Set(memberIds).size !== memberIds.length
@@ -69,6 +175,20 @@ function validateMembers(
   const selected = memberIds.map(
     (id) => eligibleNarrativeTreatmentDetection(session, id) ?? fail()
   );
+  if (kind !== undefined) {
+    if (!isReferenceKind(kind)) return fail();
+    const key = referenceKey(session, selected[0], kind);
+    if (!key || selected.some((d) => referenceKey(session, d, kind) !== key)) return fail();
+    // A single reference kind/value has one complete explicit group. A name
+    // alone is one occurrence, not proof that matching names are the same person.
+    if (
+      session.detections.some(
+        (d) => referenceKey(session, d, kind) === key && !memberIds.includes(d.id)
+      )
+    )
+      return fail();
+    return key;
+  }
   const value = referenceValue(session, selected[0]);
   if (
     !value ||
@@ -76,12 +196,13 @@ function validateMembers(
     selected.some((d) => !isName(d) && referenceValue(session, d) !== value)
   )
     return fail();
-  return value;
+  return "nhc:" + value;
 }
 export function getTextIdentityGroups(session: ReviewSession): readonly TextIdentityGroup[] {
   if (session.identityGroups === undefined) return EMPTY;
   const groups = session.identityGroups;
   if (!Array.isArray(groups) || !groups.length) return fail();
+  const kinds = new Set<string>();
   const all = new Set<string>(),
     codes = new Set<string>(),
     refs = new Set<string>();
@@ -89,7 +210,11 @@ export function getTextIdentityGroups(session: ReviewSession): readonly TextIden
     if (
       !g ||
       typeof g !== "object" ||
-      Object.keys(g).sort().join(",") !== "code,confirmed,memberIds,referenceId" ||
+      Object.keys(g).sort().join(",") !==
+        (g.referenceKind === undefined
+          ? "code,confirmed,memberIds,referenceId"
+          : "code,confirmed,memberIds,referenceId,referenceKind") ||
+      (g.referenceKind !== undefined && !isReferenceKind(g.referenceKind)) ||
       g.confirmed !== true ||
       typeof g.code !== "string" ||
       !GROUP_CODE.test(g.code) ||
@@ -98,17 +223,23 @@ export function getTextIdentityGroups(session: ReviewSession): readonly TextIden
       !Array.isArray(g.memberIds)
     )
       return fail();
+    kinds.add(g.referenceKind ?? "nhc");
+    if (kinds.size !== 1) return fail();
     const decisions = { ...session.decisions };
     for (const id of g.memberIds) {
       if (all.has(id)) return fail();
       all.add(id);
       const d = detection(session, id),
         dec = decisions[id];
-      if (dec?.status !== "modified" || dec.replacement !== (isName(d) ? g.code : ""))
-        return fail();
+      if (dec?.status !== "modified" || dec.replacement !== groupReplacement(g, d)) return fail();
       delete decisions[id];
     }
-    const value = validateMembers({ ...session, decisions }, g.memberIds, g.referenceId);
+    const value = validateMembers(
+      { ...session, decisions },
+      g.memberIds,
+      g.referenceId,
+      g.referenceKind
+    );
     if (
       refs.has(value) ||
       containsCode(session.originalText, g.code) ||
@@ -142,8 +273,21 @@ export function previewTextIdentityGroup(
   )
     return fail();
   const groups = getTextIdentityGroups(session);
-  const value = validateMembers(session, input.memberIds, input.referenceId);
-  if (groups.some((g) => referenceValue(session, detection(session, g.referenceId)) === value))
+  if (groups.some((g) => (g.referenceKind ?? "nhc") !== (input.referenceKind ?? "nhc")))
+    return fail();
+  const value = validateMembers(session, input.memberIds, input.referenceId, input.referenceKind);
+  if (
+    groups.some((g) => {
+      const ref = detection(session, g.referenceId);
+      const key =
+        g.referenceKind === undefined
+          ? "nhc:" + referenceValue(session, ref)
+          : isReferenceKind(g.referenceKind)
+            ? referenceKey(session, ref, g.referenceKind)
+            : undefined;
+      return key === value;
+    })
+  )
     return fail();
   const prefix = resolveStudyIdPrefix(input.prefix);
   if (prefix.status !== "valid") return fail();
@@ -175,11 +319,12 @@ export function confirmTextIdentityGroup(
     referenceId: input.referenceId,
     memberIds: Object.freeze([...input.memberIds]),
     confirmed: true,
+    ...(input.referenceKind !== undefined ? { referenceKind: input.referenceKind } : {}),
   });
   let next = current;
   for (const id of group.memberIds)
     next = applyDecision(next, id, "modified", {
-      replacement: isName(detection(current, id)) ? code : "",
+      replacement: groupReplacement(group, detection(current, id)),
     });
   next = Object.freeze({
     ...next,
@@ -188,6 +333,97 @@ export function confirmTextIdentityGroup(
   getTextIdentityGroups(next);
   return next;
 }
+export type ReferenceIdentityPlan = readonly TextIdentityGroup[];
+export function previewReferenceIdentityPlan(
+  session: ReviewSession,
+  kind: ReferenceKind,
+  ids: readonly string[],
+  policy: unknown
+): ReferenceIdentityPlan {
+  if (
+    policy !== "standard" ||
+    !isReferenceKind(kind) ||
+    ids.length === 0 ||
+    new Set(ids).size !== ids.length
+  )
+    return fail();
+  const existing = getTextIdentityGroups(session);
+  if (existing.some((g) => (g.referenceKind ?? "nhc") !== kind)) return fail();
+  const eligible = new Map(eligibleReferenceCandidates(session, kind).map((d) => [d.id, d]));
+  const byKey = new Map<string, string[]>();
+  for (const id of ids) {
+    const d = eligible.get(id);
+    if (!d) return fail();
+    const key = referenceKey(session, d, kind) ?? fail();
+    const members = byKey.get(key) ?? [];
+    members.push(id);
+    byKey.set(key, members);
+  }
+  const occupied = [
+    session.originalText,
+    ...existing.map((g) => g.code),
+    ...session.detections.flatMap((d) => [d.proposed, effectiveReplacement(session, d)]),
+  ]
+    .filter((v): v is string => typeof v === "string")
+    .map((v) => v.toUpperCase());
+  const usedKeys = new Set(
+    existing.map((g) => {
+      const ref = detection(session, g.referenceId);
+      return g.referenceKind === undefined
+        ? "nhc:" + referenceValue(session, ref)
+        : referenceKey(session, ref, kind);
+    })
+  );
+  const plan: TextIdentityGroup[] = [];
+  let index = 1;
+  for (const members of byKey.values()) {
+    const key = validateMembers(session, members, members[0], kind);
+    if (usedKeys.has(key)) return fail();
+    let code: string;
+    do {
+      if (index >= 1000000) return fail();
+      code = formatStudyId(index++, "PAC");
+    } while (
+      occupied.some((v) => v.includes(code) || (GROUP_CODE.test(v) && code.includes(v))) ||
+      plan.some((g) => code.includes(g.code) || g.code.includes(code))
+    );
+    plan.push(
+      Object.freeze({
+        code,
+        referenceId: members[0],
+        memberIds: Object.freeze([...members]),
+        confirmed: true,
+        referenceKind: kind,
+      })
+    );
+    usedKeys.add(key);
+  }
+  return Object.freeze(plan);
+}
+export function confirmReferenceIdentityPlan(
+  current: ReviewSession,
+  expected: ReviewSession,
+  kind: ReferenceKind,
+  ids: readonly string[],
+  policy: unknown,
+  plan: ReferenceIdentityPlan
+): ReviewSession {
+  if (current !== expected) return fail();
+  const verified = previewReferenceIdentityPlan(current, kind, ids, policy);
+  if (JSON.stringify(verified) !== JSON.stringify(plan)) return fail();
+  let next = current;
+  for (const group of verified)
+    for (const id of group.memberIds) {
+      next = applyDecision(next, id, "modified", { replacement: group.code });
+    }
+  next = Object.freeze({
+    ...next,
+    identityGroups: Object.freeze([...getTextIdentityGroups(current), ...verified]),
+  });
+  getTextIdentityGroups(next);
+  return next;
+}
+
 export function undoTextIdentityGroup(
   current: ReviewSession,
   expected: ReviewSession,

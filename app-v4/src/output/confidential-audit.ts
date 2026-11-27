@@ -43,7 +43,12 @@ import {
 // added by the T01 authority. Imported from the authority module itself — the
 // same single module ../review/review-domain re-exports (D-004); the facade
 // file is outside this work unit's allowed edit surfaces.
-import { getTextIdentityGroups, identityReferenceValue } from "../review/text-identity.d026";
+import {
+  getTextIdentityGroups,
+  identityReferenceValue,
+  isReferenceKind,
+  referenceIdentityKey,
+} from "../review/text-identity.d026";
 import { getEffectiveStatus } from "../../../js/domain/review-session.js";
 
 /**
@@ -102,6 +107,7 @@ export interface ConfidentialIdentityGroup {
   readonly referenceId: string;
   readonly memberIds: readonly string[];
   readonly confirmed: true;
+  readonly referenceKind?: string;
 }
 
 /**
@@ -347,6 +353,7 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
       new Set(entries.map((e) => e.detectionId)).size !== entries.length
     )
       return false;
+    const kinds = new Set<string>();
     const ids = new Set<string>(),
       codes = new Set<string>(),
       refs = new Set<string>();
@@ -354,17 +361,25 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
       if (
         !group ||
         typeof group !== "object" ||
-        Object.keys(group).sort().join(",") !== "code,confirmed,memberIds,referenceId"
+        ![
+          "code,confirmed,memberIds,referenceId",
+          "code,confirmed,memberIds,referenceId,referenceKind",
+        ].includes(Object.keys(group).sort().join(","))
       )
         return false;
       const g = group as Record<string, unknown>;
+      const kind = g.referenceKind;
+      if (Object.prototype.hasOwnProperty.call(g, "referenceKind") && !isReferenceKind(kind))
+        return false;
+      kinds.add(isReferenceKind(kind) ? kind : "nhc");
+      if (kinds.size !== 1) return false;
       if (
         typeof g.code !== "string" ||
         !/^[A-Z][A-Z0-9]{0,9}_\d{3,}$/.test(g.code) ||
         g.confirmed !== true ||
         typeof g.referenceId !== "string" ||
         !Array.isArray(g.memberIds) ||
-        g.memberIds.length < 2 ||
+        g.memberIds.length < (kind === undefined ? 2 : 1) ||
         g.memberIds[0] !== g.referenceId ||
         !g.memberIds.every((id) => typeof id === "string") ||
         new Set(g.memberIds).size !== g.memberIds.length ||
@@ -372,8 +387,13 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
       )
         return false;
       const ref = entries.find((e) => e.detectionId === g.referenceId);
-      const value =
-        ref?.type === "IDENTIFICADOR" ? identityReferenceValue(ref.original) : undefined;
+      const value = isReferenceKind(kind)
+        ? ref?.type === (kind === "paciente" ? "NOMBRE" : "IDENTIFICADOR")
+          ? referenceIdentityKey(kind, ref.original, ref.detectionId)
+          : undefined
+        : ref?.type === "IDENTIFICADOR" && identityReferenceValue(ref.original)
+          ? "nhc:" + identityReferenceValue(ref.original)
+          : undefined;
       if (!value || refs.has(value)) return false;
       refs.add(value);
       codes.add(g.code);
@@ -383,16 +403,23 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
         ids.add(id);
         const entry = entries.find((e) => e.detectionId === id);
         if (!entry || entry.status !== "modified" || entry.keptOriginal) return false;
-        if (entry.type === "NOMBRE" && entry.replacement === g.code && entry.original.trim())
+        if (isReferenceKind(kind)) {
+          if (
+            entry.type !== (kind === "paciente" ? "NOMBRE" : "IDENTIFICADOR") ||
+            entry.replacement !== g.code ||
+            referenceIdentityKey(kind, entry.original, entry.detectionId) !== value
+          )
+            return false;
+        } else if (entry.type === "NOMBRE" && entry.replacement === g.code && entry.original.trim())
           names++;
         else if (
           entry.type !== "IDENTIFICADOR" ||
           entry.replacement !== "" ||
-          identityReferenceValue(entry.original) !== value
+          "nhc:" + identityReferenceValue(entry.original) !== value
         )
           return false;
       }
-      if (!names) return false;
+      if (kind === undefined && !names) return false;
     }
   }
   return true;

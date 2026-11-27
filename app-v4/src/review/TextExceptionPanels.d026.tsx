@@ -1,5 +1,11 @@
 import {
   eligibleTextIdentityMembers,
+  eligibleReferenceCandidates,
+  REFERENCE_KINDS,
+  REFERENCE_LABELS,
+  previewReferenceIdentityPlan,
+  type ReferenceKind,
+  type ReferenceIdentityPlan,
   getTextIdentityGroups,
   previewTextIdentityGroup,
   type TextIdentityInput,
@@ -203,6 +209,12 @@ export function TextExceptionTreatment({
           Tratamiento permitido: eliminar identificadores directos confirmados.
         </p>
       )}
+      {blocked && selectable && group.pendingCount > 0 && (
+        <p role="status" className="sx-b1-blocked-selection">
+          Termina o descarta el borrador o la confirmación individual del inspector para desbloquear
+          la selección de hallazgos.
+        </p>
+      )}
       {selectable && group.pendingCount > 0 && (
         <div className="sx-b1-select-all">
           <label className="flex items-center gap-2 text-sm font-semibold">
@@ -338,13 +350,207 @@ export function TextExceptionTreatment({
               </div>
             </div>
           )}
-          {blocked && (
-            <p className="mt-2 text-xs">
-              Termina o descarta la decisión individual antes de confirmar un grupo.
-            </p>
-          )}
         </div>
       )}
+    </section>
+  );
+}
+
+export function TextReferencePanel({
+  session,
+  blocked,
+  onConfirm,
+}: {
+  session: ReviewSession;
+  blocked: boolean;
+  onConfirm: (
+    expected: ReviewSession,
+    kind: ReferenceKind,
+    ids: readonly string[],
+    plan: ReferenceIdentityPlan
+  ) => void;
+}): ReactElement | null {
+  const available = REFERENCE_KINDS.filter(
+    (kind) => eligibleReferenceCandidates(session, kind).length > 0
+  );
+  const [expanded, setExpanded] = useState(false);
+  const [draft, setDraft] = useState<{
+    session: ReviewSession;
+    kind: ReferenceKind;
+    ids: readonly string[];
+    plan: ReferenceIdentityPlan | null;
+  } | null>(null);
+  const current = draft?.session === session && !blocked ? draft : null;
+  if (draft && !current) setDraft(null);
+  const authority = getTextIdentityGroups(session)[0];
+  const allowed = available.filter((k) => !authority || (authority.referenceKind ?? "nhc") === k);
+  const kind = current?.kind ?? allowed[0];
+  const candidates = kind ? eligibleReferenceCandidates(session, kind) : [];
+  const ids = current?.ids ?? [];
+  const update = (
+    kind: ReferenceKind,
+    ids: readonly string[],
+    plan: ReferenceIdentityPlan | null = null
+  ) => setDraft({ session, kind, ids, plan });
+  const intent = useRef<ReferenceIdentityPlan | null>(null);
+  intent.current = current?.plan ?? null;
+  const [error, setError] = useState(false);
+  if (!available.length) return null;
+  return (
+    <section aria-label="Seudonimización de identidad" className={card + " sx-reference-panel"}>
+      <p className="sx-d026-eyebrow">Identidad del paciente</p>
+      <h3 className={heading}>Seudonimizar automáticamente</h3>
+      <p className="mt-1 text-sm">
+        Elige una referencia fiable y genera códigos locales sin escribirlos a mano. Los demás
+        identificadores se revisan por separado.
+      </p>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        className={button + " mt-3"}
+        onClick={() => {
+          setExpanded((v) => !v);
+          setDraft(null);
+          setError(false);
+        }}
+      >
+        {expanded ? "Cerrar seudonimización" : "Elegir referencia y seudonimizar"}
+      </button>
+      {expanded &&
+        (!allowed.length ? (
+          <p className="mt-2 text-sm">
+            Ya existe otra referencia confirmada. Deshaz sus grupos antes de cambiarla.
+          </p>
+        ) : (
+          <>
+            <label className="block mt-3 text-sm font-semibold">
+              Identificador de referencia
+              <select
+                value={kind}
+                disabled={blocked}
+                className="mt-1 block w-full rounded border border-primary bg-white p-2"
+                onChange={(e) => {
+                  setError(false);
+                  update(e.target.value as ReferenceKind, []);
+                }}
+              >
+                {allowed.map((k) => (
+                  <option key={k} value={k}>
+                    {REFERENCE_LABELS[k]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <p className="mt-2 text-xs">
+              Confirma que los fragmentos seleccionados identifican pacientes, no profesionales.{" "}
+              {kind === "paciente"
+                ? "Cada aparición de nombre se trata por separado: no se vinculan homónimos por coincidencia."
+                : "Un identificador único exacto se trata de forma coherente; no se deducen vínculos entre identificadores distintos."}
+            </p>
+            <div className="mt-3">
+              <label className="flex gap-2 items-center text-sm font-semibold">
+                <input
+                  type="checkbox"
+                  disabled={blocked}
+                  checked={candidates.length > 0 && ids.length === candidates.length}
+                  onChange={(e) => {
+                    setError(false);
+                    update(kind, e.target.checked ? candidates.map((d) => d.id) : []);
+                  }}
+                />{" "}
+                Seleccionar referencias para seudonimizar
+              </label>
+              <ul className="mt-2 sx-reference-candidates" aria-label="Referencias de paciente">
+                {candidates.map((d) => (
+                  <li key={d.id}>
+                    <label className="flex gap-2 items-center text-sm">
+                      <input
+                        type="checkbox"
+                        disabled={blocked}
+                        checked={ids.includes(d.id)}
+                        onChange={(e) => {
+                          setError(false);
+                          update(
+                            kind,
+                            e.target.checked ? [...ids, d.id] : ids.filter((id) => id !== d.id)
+                          );
+                        }}
+                      />
+                      <span className="min-w-0 break-words">
+                        {d.original}{" "}
+                        <small className="text-neutral-600">· posición {d.start}</small>
+                      </span>
+                    </label>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            {current?.plan ? (
+              <div
+                role="group"
+                aria-label="Confirmar seudonimización"
+                className="sx-reference-preview"
+              >
+                <strong>Vista previa del tratamiento</strong>
+                <ul>
+                  {current.plan.flatMap((g) =>
+                    g.memberIds.map((id) => (
+                      <li key={id}>
+                        <span>{session.detections.find((d) => d.id === id)?.original}</span>
+                        <span aria-hidden="true">→</span>
+                        <strong>{g.code}</strong>
+                      </li>
+                    ))
+                  )}
+                </ul>
+                <p className="text-xs">
+                  El original se sustituye por el código. La correspondencia queda en la auditoría
+                  confidencial; no en el resultado preparado.
+                </p>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  <button className={button} type="button" onClick={() => update(kind, ids)}>
+                    Cancelar
+                  </button>
+                  <button
+                    className={primary}
+                    type="button"
+                    disabled={blocked}
+                    onClick={() => {
+                      if (intent.current !== current.plan || blocked) return;
+                      intent.current = null;
+                      onConfirm(session, kind, ids, current.plan!);
+                      setDraft(null);
+                    }}
+                  >
+                    Confirmar tratamiento de {ids.length} identificadores
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                className={primary + " mt-3"}
+                type="button"
+                disabled={blocked || !ids.length}
+                onClick={() => {
+                  try {
+                    setError(false);
+                    update(kind, ids, previewReferenceIdentityPlan(session, kind, ids, "standard"));
+                  } catch {
+                    setError(true);
+                  }
+                }}
+              >
+                Revisar seudonimización
+              </button>
+            )}
+            {error && (
+              <p role="alert" className="mt-2 text-sm">
+                No se puede confirmar esta selección: revisa las apariciones repetidas, las
+                decisiones previas y la referencia elegida. No se ha aplicado ningún cambio.
+              </p>
+            )}
+          </>
+        ))}
     </section>
   );
 }
@@ -424,7 +630,7 @@ export function TextIdentityPanel({
               const d = session.detections.find((x) => x.id === id);
               return (
                 <li key={id}>
-                  {d?.original} → {d?.type === "IDENTIFICADOR" ? "eliminado" : g.code}
+                  {d?.original} → {session.decisions[id]?.replacement || "eliminado"}
                 </li>
               );
             })}
@@ -443,7 +649,12 @@ export function TextIdentityPanel({
         <button
           type="button"
           className={`${button} mt-3`}
-          disabled={blocked || !refs.length || !names.length}
+          disabled={
+            blocked ||
+            !refs.length ||
+            !names.length ||
+            groups.some((g) => (g.referenceKind ?? "nhc") !== "nhc")
+          }
           onClick={() => update({ open: true })}
         >
           Vincular hallazgos
