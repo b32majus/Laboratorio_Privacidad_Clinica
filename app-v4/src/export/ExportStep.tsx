@@ -80,6 +80,7 @@ import { loadXlsx } from "../structured/xlsx-loader";
 import {
   deriveStructuredSummary,
   type StructuredOutputPreparation,
+  type StructuredSafeDataset,
 } from "../structured/transformed-dataset";
 import { localizeStructuredBlockReason } from "../structured/reason-labels";
 import { localizeDomainErrorMessage } from "../presentation/domain-message-labels";
@@ -288,6 +289,115 @@ export type ExportStepProps = {
  * Safe downloads never require it and download directly when ready.
  */
 type StructuredConfidentialFormat = "txt" | "xlsx";
+
+/** Presentation only: render the same authorized Safe dataset as CSV/XLSX. */
+function StructuredSafePreview({
+  dataset,
+  removed,
+  reviewed,
+}: {
+  dataset: StructuredSafeDataset;
+  removed: number;
+  reviewed: number;
+}): ReactElement {
+  const [rowPage, setRowPage] = useState(0);
+  const [columnPage, setColumnPage] = useState(0);
+  const rowSize = 10,
+    columnSize = 8;
+  const rowPages = Math.max(1, Math.ceil(dataset.rows.length / rowSize));
+  const columnPages = Math.max(1, Math.ceil(dataset.headers.length / columnSize));
+  const row = Math.min(rowPage, rowPages - 1),
+    column = Math.min(columnPage, columnPages - 1);
+  const start = column * columnSize;
+  const headers = dataset.headers.slice(start, start + columnSize);
+  return (
+    <section
+      aria-label="Vista previa de la tabla preparada"
+      className="sx-b2-table-preview rounded-xl border border-primary/40 bg-white p-4 min-w-0"
+    >
+      <h3 className={zoneHeading}>Vista previa de la tabla preparada</h3>
+      <p className="mt-1 text-sm">
+        {dataset.rows.length} filas · {dataset.headers.length} columnas · {removed} columnas
+        eliminadas · {reviewed} columnas revisadas como texto
+      </p>
+      <p className="mt-1 text-sm">
+        Estos son los valores preparados para CSV y Excel; no se muestran las correspondencias
+        confidenciales.
+      </p>
+      <div
+        className="sx-b2-table-scroll mt-3"
+        role="region"
+        aria-label="Tabla desplazable"
+        tabIndex={0}
+      >
+        <table>
+          <thead>
+            <tr>
+              {headers.map((h, i) => (
+                <th scope="col" key={start + i}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {dataset.rows.slice(row * rowSize, (row + 1) * rowSize).map((r, i) => (
+              <tr key={row * rowSize + i}>
+                {headers.map((_, j) => (
+                  <td key={start + j}>
+                    {r[start + j] === null || r[start + j] === undefined
+                      ? ""
+                      : String(r[start + j])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <button
+          className={focusRing}
+          type="button"
+          disabled={row === 0}
+          onClick={() => setRowPage(row - 1)}
+        >
+          Filas anteriores
+        </button>
+        <span aria-live="polite">
+          Filas: página {row + 1} de {rowPages}
+        </span>
+        <button
+          className={focusRing}
+          type="button"
+          disabled={row + 1 >= rowPages}
+          onClick={() => setRowPage(row + 1)}
+        >
+          Filas siguientes
+        </button>
+        <button
+          className={focusRing}
+          type="button"
+          disabled={column === 0}
+          onClick={() => setColumnPage(column - 1)}
+        >
+          Columnas anteriores
+        </button>
+        <span aria-live="polite">
+          Columnas: página {column + 1} de {columnPages}
+        </span>
+        <button
+          className={focusRing}
+          type="button"
+          disabled={column + 1 >= columnPages}
+          onClick={() => setColumnPage(column + 1)}
+        >
+          Columnas siguientes
+        </button>
+      </div>
+    </section>
+  );
+}
 
 function StructuredExport({
   job,
@@ -661,6 +771,17 @@ function StructuredExport({
         </div>
       </section>
 
+      {!blocked && structured !== null && preparation?.status === "ready" && (
+        <StructuredSafePreview
+          key={job.id}
+          dataset={preparation.output.safe}
+          removed={structured.plan.columns.filter((c) => c.disposition.kind === "remove").length}
+          reviewed={
+            structured.plan.columns.filter((c) => c.disposition.kind === "free-text").length
+          }
+        />
+      )}
+
       <section
         aria-labelledby="structured-confidential-heading"
         className="mt-6 overflow-hidden rounded-xl border-2 border-surface-dark bg-white shadow-sm"
@@ -722,9 +843,10 @@ function StructuredExport({
                 Confirmar descarga confidencial ({pendingConfirmation === "txt" ? ".txt" : ".xlsx"})
               </h4>
               <p className="mt-1 text-sm leading-relaxed text-neutral-800">
-                Este entregable contiene correspondencia identificable y reversible entre los
-                valores originales y sus transformados, y es solo para manejo interno autorizado.
-                Confirma para descargarlo una vez ahora, o cancela para no descargar nada.
+                Este entregable contiene una correspondencia identificable entre valores originales
+                y sus transformaciones. Algunas correspondencias no permiten una reversión
+                automática inequívoca. Solo para manejo interno autorizado. Confirma para
+                descargarlo una vez ahora, o cancela para no descargar nada.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button

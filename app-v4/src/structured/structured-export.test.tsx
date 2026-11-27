@@ -1044,3 +1044,31 @@ describe("D026 E4b actual session, exact clinical CSV and XLSX bytes", () => {
     }
   });
 });
+
+it("B2 · renders only the current authorized canonical table and removes it when readiness is revoked", () => {
+  const input = readyInput();
+  if (input.preparation.status !== "ready") throw new Error("Fixture not ready");
+  const view = render(
+    <ExportStep
+      job={jobFor("job-1", true, true, "standard", input)}
+      review={null}
+      structured={input}
+    />
+  );
+  const region = screen.getByRole("region", { name: "Vista previa de la tabla preparada" });
+  const rows = Array.from(region.querySelectorAll("tbody tr")).map((tr) =>
+    Array.from(tr.querySelectorAll("td")).map((td) => td.textContent)
+  );
+  expect(rows).toEqual(
+    input.preparation.output.safe.rows.map((row) =>
+      row.map((cell) => (cell === null ? "" : String(cell)))
+    )
+  );
+  expect(region).not.toHaveTextContent("P-001");
+  view.rerender(
+    <ExportStep job={jobFor("job-1", false, false, "standard")} review={null} structured={input} />
+  );
+  expect(
+    screen.queryByRole("region", { name: "Vista previa de la tabla preparada" })
+  ).not.toBeInTheDocument();
+});

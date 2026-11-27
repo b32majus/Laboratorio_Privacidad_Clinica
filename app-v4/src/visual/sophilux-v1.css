@@ -4689,3 +4689,43 @@
 .sx-confidential-product svg { color: var(--sx-rose-deep); flex: none; }
 .sx-confidential-product:hover:not(:disabled) { background: var(--sx-paper-muted); border-color: var(--sx-rose-deep); }
 .sx-confidential-product:disabled { opacity: .55; cursor: not-allowed; }
+
+/* B2 canonical Safe table: bounded pages, local horizontal scrolling only. */
+.sophilux-shell .sx-result-task .sx-b2-table-preview {
+  border-color: var(--sx-line);
+  background: var(--sx-paper);
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll th,
+.sophilux-shell .sx-result-task .sx-b2-table-scroll td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--sx-line);
+  text-align: left;
+  vertical-align: top;
+  min-width: 90px;
+  max-width: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll th {
+  background: var(--sx-paper-muted);
+  font-weight: 600;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-preview button {
+  border: 1px solid var(--sx-line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-preview button:disabled {
+  opacity: 0.5;
+}
