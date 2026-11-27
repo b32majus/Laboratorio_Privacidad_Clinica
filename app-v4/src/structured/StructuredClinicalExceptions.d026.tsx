@@ -45,6 +45,22 @@ const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
   "no-signal": "Sin señales detectadas",
 };
 
+/**
+ * D-026 B2-A: fixed category reading order of the compact configurator.
+ * Empty groups are omitted and rows keep their source column order.
+ */
+const DETECTION_GROUPS: readonly {
+  readonly label: string;
+  readonly categories: readonly ExceptionCategory[];
+}[] = [
+  { label: "Identidad del paciente", categories: ["patient-id", "patient-name"] },
+  { label: "Contacto y documentos", categories: ["direct-contact"] },
+  { label: "Profesionales y centros", categories: ["professional", "center", "locality"] },
+  { label: "Edad y fechas", categories: ["age", "birth-date", "care-date"] },
+  { label: "Texto libre", categories: ["free-text"] },
+  { label: "Detecciones dudosas", categories: ["uncertain"] },
+];
+
 const PROPOSAL_LABELS: Readonly<Record<ExceptionProposal, string>> = {
   pseudonymize: "Propuesta: seudonimizar",
   remove: "Propuesta: eliminar",
@@ -100,6 +116,9 @@ export function StructuredClinicalExceptions({
   const [page, setPage] = useState(0);
   const [acknowledged, setAcknowledged] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  // null = follow the initial rule (open for <= 8 detections); explicit
+  // entries keep the reviewer's own open/closed choice per group.
+  const [groupOpen, setGroupOpen] = useState<Readonly<Record<string, boolean>> | null>(null);
   const advancedRef = useRef<HTMLDivElement>(null);
 
   const [previousConfiguration, setPreviousConfiguration] = useState(configuration);
@@ -116,6 +135,7 @@ export function StructuredClinicalExceptions({
       setQuery("");
       setShowAll(false);
       setPage(0);
+      setGroupOpen(null);
     }
   }
 
@@ -203,6 +223,20 @@ export function StructuredClinicalExceptions({
     }
     return choices;
   }, [clinicalPreservation?.scope, clinicalPreservation?.onConfirmExact, inventory]);
+  /**
+   * Advisory row state only: a chosen treatment is a configuration choice, not
+   * an authorization, and "Por confirmar" is never presented as unsafe.
+   */
+  const rowState = (index: number): "chosen" | "pending" => {
+    if (configuration.columns[index].effectiveAction === "study-id") return "chosen";
+    if (confirmedExact(index)) return "chosen";
+    return selectedTreatment(index) === null ? "pending" : "chosen";
+  };
+  const detectionGroups = DETECTION_GROUPS.map((group) => ({
+    label: group.label,
+    columns: detections.filter((column) => group.categories.includes(column.category)),
+  })).filter((group) => group.columns.length > 0);
+  const groupsOpenByDefault = detections.length <= 8;
   const proposalSummary = [...detections, ...manualColumns];
   const freeTextReviewCount = detections.filter((column) => column.category === "free-text").length;
 
@@ -248,8 +282,10 @@ export function StructuredClinicalExceptions({
                 <p className="sx-d026-eyebrow">2 · Campos detectados</p>
                 <h2>Revisa solo lo que necesita atención</h2>
                 <p className="sx-d026-hint">
-                  Los identificadores del paciente se configuran arriba. Elige los tratamientos
-                  disponibles; las alternativas aún no implementadas requieren revisión.
+                  Los identificadores del paciente se configuran arriba. Elige un tratamiento por
+                  campo; los casos dudosos y el texto libre se resuelven en la revisión avanzada.
+                  Cada grupo muestra cuántas columnas siguen por confirmar: son elecciones de este
+                  configurador, no una autorización de salida ni el número exacto de bloqueos.
                 </p>
               </div>
             </div>
@@ -264,120 +300,164 @@ export function StructuredClinicalExceptions({
                 No se pudo aplicar el tratamiento. Revisa la configuración de la columna.
               </p>
             )}
-            {detections.map((column) => (
-              <div key={column.columnIndex} className="sx-d026-signal-row">
-                <div className="sx-d026-signal-info">
-                  <strong>{header(column.columnIndex)}</strong>
-                  <span>{CATEGORY_LABELS[column.category]}</span>
-                  {(column.category === "uncertain" || column.category === "free-text") && (
-                    <span className="sx-d026-hint">
-                      {column.reasons
-                        .map((reason) => REVIEW_REASON_LABELS[reason])
-                        .filter(Boolean)
-                        .join(" ") || "La detección requiere una comprobación adicional."}
+            {detectionGroups.map((group) => {
+              const pendingCount = group.columns.filter(
+                (column) => rowState(column.columnIndex) === "pending"
+              ).length;
+              return (
+                <details
+                  key={group.label}
+                  className="sx-d026-group"
+                  open={groupOpen?.[group.label] ?? groupsOpenByDefault}
+                  onToggle={(event) => {
+                    const open = event.currentTarget.open;
+                    setGroupOpen((current) =>
+                      current?.[group.label] === open
+                        ? current
+                        : { ...(current ?? {}), [group.label]: open }
+                    );
+                  }}
+                >
+                  <summary className="sx-d026-group-summary">
+                    <span className="sx-d026-group-line">
+                      <span className="sx-d026-group-name">{group.label}</span>
+                      <span className="sx-d026-group-count">{group.columns.length} columnas</span>
+                      <span className="sx-d026-group-count">{pendingCount} por confirmar</span>
                     </span>
-                  )}
-                </div>
-                <div className="sx-d026-signal-controls">
-                  {configuration.columns[column.columnIndex].effectiveAction === "study-id" ? (
-                    <span className="sx-d026-proposal">
-                      ID_ESTUDIO · identificación seleccionada
-                    </span>
-                  ) : confirmedExact(column.columnIndex) ? (
-                    <>
-                      <span className="sx-d026-proposal">
-                        {clinicalPreservation?.scope.preparation.status === "ready"
-                          ? "Conservación exacta confirmada · comprobación superada"
-                          : "Conservación exacta confirmada · pendiente de comprobación"}
-                      </span>
-                      <button
-                        type="button"
-                        aria-label={`Deshacer conservación exacta ${header(column.columnIndex)}`}
-                        onClick={() => {
-                          setAcknowledged(false);
-                          if (
-                            !clinicalPreservation?.onUndoExact?.(
-                              clinicalPreservation.scope,
-                              column.columnIndex
-                            )
-                          )
-                            setTreatmentError(true);
-                        }}
-                      >
-                        Deshacer
-                      </button>
-                    </>
-                  ) : onTreatment && treatments[column.columnIndex]?.length > 0 ? (
-                    <select
-                      className="sx-d026-field"
-                      aria-label={`Tratamiento ${header(column.columnIndex)}`}
-                      value={selectedTreatment(column.columnIndex) ?? ""}
-                      onChange={(event) => {
-                        const choice = event.target.value as ExceptionTreatment;
-                        if (
-                          !treatments[column.columnIndex]?.includes(choice) ||
-                          !ageBandActionAllowed(choice, policyId)
-                        )
-                          return;
-                        setAcknowledged(false);
-                        setTreatmentError(false);
-                        try {
-                          onTreatment(column.columnIndex, choice);
-                        } catch {
-                          setTreatmentError(true);
-                        }
-                      }}
-                    >
-                      <option value="" disabled>
-                        {PROPOSAL_LABELS[column.proposal]}
-                      </option>
-                      {treatments[column.columnIndex].map((treatment) => (
-                        <option
-                          key={treatment}
-                          value={treatment}
-                          disabled={!ageBandActionAllowed(treatment, policyId)}
-                        >
-                          {treatmentLabel(treatment, column.category, column.columnIndex)}
-                        </option>
-                      ))}
-                    </select>
-                  ) : selectedTreatment(column.columnIndex) === "date-policy" ? (
-                    <span className="sx-d026-proposal">
-                      {treatmentLabel("date-policy", column.category, column.columnIndex)}
-                    </span>
-                  ) : (
-                    <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
-                  )}
-                  {!confirmedExact(column.columnIndex) &&
-                    exactOptions.has(column.columnIndex) &&
-                    !manual.has(column.columnIndex) &&
-                    clinicalPreservation?.onConfirmExact && (
-                      <button
-                        type="button"
-                        className="sx-d026-button"
-                        aria-label={`Conservar exacta ${header(column.columnIndex)}`}
-                        onClick={() => {
-                          setAcknowledged(false);
-                          setTreatmentError(false);
-                          if (
-                            !clinicalPreservation.onConfirmExact?.(
-                              clinicalPreservation.scope,
-                              column.columnIndex,
-                              exactOptions.get(column.columnIndex)!
-                            )
-                          )
-                            setTreatmentError(true);
-                        }}
-                      >
-                        {exactOptions.get(column.columnIndex) === "exact-age"
-                          ? "Conservar edad exacta"
-                          : "Conservar fecha asistencial exacta"}{" "}
-                        · pendiente de comprobación
-                      </button>
-                    )}
-                </div>
-              </div>
-            ))}
+                  </summary>
+                  <div className="sx-d026-group-body">
+                    {group.columns.map((column) => (
+                      <div key={column.columnIndex} className="sx-d026-signal-row">
+                        <div className="sx-d026-signal-info">
+                          <strong>{header(column.columnIndex)}</strong>
+                          <span>{CATEGORY_LABELS[column.category]}</span>
+                          <span
+                            className={
+                              rowState(column.columnIndex) === "chosen"
+                                ? "sx-d026-row-state is-chosen"
+                                : "sx-d026-row-state"
+                            }
+                          >
+                            {rowState(column.columnIndex) === "chosen"
+                              ? "Tratamiento elegido"
+                              : "Por confirmar"}
+                          </span>
+                          {(column.category === "uncertain" || column.category === "free-text") && (
+                            <span className="sx-d026-hint">
+                              {column.reasons
+                                .map((reason) => REVIEW_REASON_LABELS[reason])
+                                .filter(Boolean)
+                                .join(" ") || "La detección requiere una comprobación adicional."}
+                            </span>
+                          )}
+                        </div>
+                        <div className="sx-d026-signal-controls">
+                          {configuration.columns[column.columnIndex].effectiveAction ===
+                          "study-id" ? (
+                            <span className="sx-d026-proposal">
+                              ID_ESTUDIO · identificación seleccionada
+                            </span>
+                          ) : confirmedExact(column.columnIndex) ? (
+                            <>
+                              <span className="sx-d026-proposal">
+                                {clinicalPreservation?.scope.preparation.status === "ready"
+                                  ? "Conservación exacta confirmada · comprobación superada"
+                                  : "Conservación exacta confirmada · pendiente de comprobación"}
+                              </span>
+                              <button
+                                type="button"
+                                aria-label={`Deshacer conservación exacta ${header(column.columnIndex)}`}
+                                onClick={() => {
+                                  setAcknowledged(false);
+                                  if (
+                                    !clinicalPreservation?.onUndoExact?.(
+                                      clinicalPreservation.scope,
+                                      column.columnIndex
+                                    )
+                                  )
+                                    setTreatmentError(true);
+                                }}
+                              >
+                                Deshacer
+                              </button>
+                            </>
+                          ) : onTreatment && treatments[column.columnIndex]?.length > 0 ? (
+                            <select
+                              className="sx-d026-field"
+                              aria-label={`Tratamiento ${header(column.columnIndex)}`}
+                              value={selectedTreatment(column.columnIndex) ?? ""}
+                              onChange={(event) => {
+                                const choice = event.target.value as ExceptionTreatment;
+                                if (
+                                  !treatments[column.columnIndex]?.includes(choice) ||
+                                  !ageBandActionAllowed(choice, policyId)
+                                )
+                                  return;
+                                setAcknowledged(false);
+                                setTreatmentError(false);
+                                try {
+                                  onTreatment(column.columnIndex, choice);
+                                } catch {
+                                  setTreatmentError(true);
+                                }
+                              }}
+                            >
+                              <option value="" disabled>
+                                {PROPOSAL_LABELS[column.proposal]}
+                              </option>
+                              {treatments[column.columnIndex].map((treatment) => (
+                                <option
+                                  key={treatment}
+                                  value={treatment}
+                                  disabled={!ageBandActionAllowed(treatment, policyId)}
+                                >
+                                  {treatmentLabel(treatment, column.category, column.columnIndex)}
+                                </option>
+                              ))}
+                            </select>
+                          ) : selectedTreatment(column.columnIndex) === "date-policy" ? (
+                            <span className="sx-d026-proposal">
+                              {treatmentLabel("date-policy", column.category, column.columnIndex)}
+                            </span>
+                          ) : (
+                            <span className="sx-d026-proposal">
+                              {PROPOSAL_LABELS[column.proposal]}
+                            </span>
+                          )}
+                          {!confirmedExact(column.columnIndex) &&
+                            exactOptions.has(column.columnIndex) &&
+                            !manual.has(column.columnIndex) &&
+                            clinicalPreservation?.onConfirmExact && (
+                              <button
+                                type="button"
+                                className="sx-d026-button"
+                                aria-label={`Conservar exacta ${header(column.columnIndex)}`}
+                                onClick={() => {
+                                  setAcknowledged(false);
+                                  setTreatmentError(false);
+                                  if (
+                                    !clinicalPreservation.onConfirmExact?.(
+                                      clinicalPreservation.scope,
+                                      column.columnIndex,
+                                      exactOptions.get(column.columnIndex)!
+                                    )
+                                  )
+                                    setTreatmentError(true);
+                                }}
+                              >
+                                {exactOptions.get(column.columnIndex) === "exact-age"
+                                  ? "Conservar edad exacta"
+                                  : "Conservar fecha asistencial exacta"}{" "}
+                                · pendiente de comprobación
+                              </button>
+                            )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              );
+            })}
             {manualColumns.map((column) => (
               <div key={`manual-${column.columnIndex}`} className="sx-d026-signal-row">
                 <div className="sx-d026-signal-info">
@@ -526,6 +606,17 @@ export function StructuredClinicalExceptions({
                             )
                           : PROPOSAL_LABELS[column.proposal]}
                   </strong>
+                  <span
+                    className={
+                      rowState(column.columnIndex) === "chosen"
+                        ? "sx-d026-preview-state is-chosen"
+                        : "sx-d026-preview-state"
+                    }
+                  >
+                    {rowState(column.columnIndex) === "chosen"
+                      ? "Tratamiento elegido"
+                      : "Por confirmar"}
+                  </span>
                 </li>
               ))}
             </ul>

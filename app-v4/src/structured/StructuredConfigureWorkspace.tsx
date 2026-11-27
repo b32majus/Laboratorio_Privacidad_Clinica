@@ -82,6 +82,18 @@ const focusRing =
  */
 const EXCEPTION_WORKSPACE_MIN_COLUMNS = 32;
 
+/**
+ * D-026 B2-A: canonical identity block-reason prefixes owned by the domain.
+ * This panel only picks those exact reasons out of `exportReadiness.reasons`;
+ * it never re-derives identity detection or correspondence.
+ */
+const IDENTITY_BLOCK_REASON_PREFIXES: readonly string[] = [
+  "Conflicto de identidad:",
+  "La correspondencia de identidad",
+  "No se pudo confirmar la correspondencia de identidad",
+  "La selección de la columna de identidad",
+];
+
 /** Visible class labels: classification is never conveyed by color alone. */
 const CLASS_LABELS: Record<ColumnClass, string> = {
   identifier: "Identificador",
@@ -367,6 +379,7 @@ export function StructuredConfigureWorkspace(
                 configuration={configuration}
                 onSelectPatientId={onSelectPatientId}
                 outputOptions={outputOptions}
+                identityBlockReasons={exportReadiness?.reasons}
                 compact
               />
             }
@@ -859,9 +872,20 @@ function IdentityAndNumberingPanel(props: {
   configuration: StructuredConfiguration;
   onSelectPatientId: (header: string | null) => void;
   outputOptions: StructuredConfigureWorkspaceProps["outputOptions"];
+  /** Canonical export block reasons; only identity reasons are surfaced here. */
+  identityBlockReasons?: readonly string[];
   compact?: boolean;
 }): ReactElement {
-  const { configuration, onSelectPatientId, outputOptions, compact = false } = props;
+  const {
+    configuration,
+    onSelectPatientId,
+    outputOptions,
+    identityBlockReasons,
+    compact = false,
+  } = props;
+  const identityReasons = (identityBlockReasons ?? []).filter((reason) =>
+    IDENTITY_BLOCK_REASON_PREFIXES.some((prefix) => reason.startsWith(prefix))
+  );
   if (compact) {
     const invalid =
       outputOptions?.prefixInvalid != null || outputOptions?.prefixResolution?.status === "invalid";
@@ -905,6 +929,19 @@ function IdentityAndNumberingPanel(props: {
                 </div>
               )}
             </div>
+            {identityReasons.length > 0 && (
+              <div role="alert" className="sx-d026-flag sx-d026-identity-alert">
+                <strong>Identidad sin resolver</strong>
+                Mientras este aviso siga activo no se muestra un recuento de pacientes ni de filas
+                vinculadas como válido, y el ejemplo de identificador es ficticio. Revisa el resumen
+                de bloqueo antes de continuar.
+                <ul>
+                  {identityReasons.map((reason) => (
+                    <li key={reason}>{reason}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {outputOptions && (
               <>
                 <label className="sx-d026-visit" htmlFor="structured-visit-number">
@@ -964,7 +1001,7 @@ function IdentityAndNumberingPanel(props: {
                 </div>
               </>
             )}
-            {outputOptions && (
+            {outputOptions && identityReasons.length === 0 && (
               <p className="sx-d026-hint">
                 {outputOptions.summary.rowCount} filas
                 {outputOptions.summary.patient
