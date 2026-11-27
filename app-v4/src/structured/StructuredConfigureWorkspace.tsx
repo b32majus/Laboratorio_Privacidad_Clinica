@@ -963,8 +963,8 @@ function IdentityAndNumberingPanel(props: {
                   Añadir columna Visita_Num
                 </label>
                 <p className="sx-d026-hint">
-                  Cuenta las ocurrencias de cada paciente en el orden de las filas; no indica orden
-                  cronológico.
+                  Añade una columna independiente del código del paciente. Cuenta las ocurrencias en
+                  el orden de las filas; no indica orden cronológico.
                 </p>
               </>
             )}
@@ -984,29 +984,35 @@ function IdentityAndNumberingPanel(props: {
                 <p className="sx-d026-hint">
                   Ejemplo ficticio: un código por paciente en todas sus visitas.
                 </p>
-                <div className="sx-d026-id-examples">
-                  <span>
-                    Paciente A{" "}
-                    <code>
-                      {first}
-                      {outputOptions?.addVisitNumber ? " · Visita 1" : ""}
-                    </code>
-                  </span>
-                  <span>
-                    Paciente A{" "}
-                    <code>
-                      {first}
-                      {outputOptions?.addVisitNumber ? " · Visita 2" : ""}
-                    </code>
-                  </span>
-                  <span>
-                    Paciente B{" "}
-                    <code>
-                      {second}
-                      {outputOptions?.addVisitNumber ? " · Visita 1" : ""}
-                    </code>
-                  </span>
-                </div>
+                <table
+                  className="mt-2 w-full table-fixed text-left text-xs"
+                  aria-label="Ejemplo de columnas resultantes"
+                >
+                  <thead>
+                    <tr>
+                      <th scope="col" className="border-b border-primary/30 p-2">
+                        ID_ESTUDIO
+                      </th>
+                      {outputOptions?.addVisitNumber && (
+                        <th scope="col" className="border-b border-primary/30 p-2">
+                          Visita_Num
+                        </th>
+                      )}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {[first, first, second].map((id, index) => (
+                      <tr key={index}>
+                        <td className="border-b border-primary/20 p-2 break-all">
+                          <code>{id}</code>
+                        </td>
+                        {outputOptions?.addVisitNumber && (
+                          <td className="border-b border-primary/20 p-2">{index === 1 ? 2 : 1}</td>
+                        )}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </>
             )}
             {outputOptions && identityReasons.length === 0 && (

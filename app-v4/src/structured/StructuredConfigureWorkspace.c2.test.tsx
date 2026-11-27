@@ -133,3 +133,51 @@ describe("D-025 C2 approved structured presentation", () => {
     expect(screen.queryByText("PAC_001")).not.toBeInTheDocument();
   });
 });
+
+it("B2 · presents the stable patient code and optional visit number as separate columns", () => {
+  const props = {
+    clinicalExceptions: true,
+    configuration: config,
+    onSelectSheet: () => {},
+    onOverrideClass: () => {},
+    onSelectPatientId: () => {},
+    outputOptions: {
+      prefix: "PAC",
+      prefixResolution: { status: "valid" as const, prefix: "PAC" },
+      prefixInvalid: null,
+      addVisitNumber: true,
+      visitAvailable: true,
+      summary: deriveStructuredSummary(config),
+      onPrefixChange: () => {},
+      onToggleVisitNumber: () => {},
+    },
+  };
+  const view = render(<StructuredConfigureWorkspace {...props} />);
+  const table = screen.getByRole("table", { name: "Ejemplo de columnas resultantes" });
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent)
+  ).toEqual(["ID_ESTUDIO", "Visita_Num"]);
+  expect(
+    within(table)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent)
+  ).toEqual(["PAC_001", "1", "PAC_001", "2", "PAC_002", "1"]);
+  view.rerender(
+    <StructuredConfigureWorkspace
+      {...props}
+      outputOptions={{ ...props.outputOptions, addVisitNumber: false }}
+    />
+  );
+  expect(
+    within(table)
+      .getAllByRole("columnheader")
+      .map((cell) => cell.textContent)
+  ).toEqual(["ID_ESTUDIO"]);
+  expect(
+    within(table)
+      .getAllByRole("cell")
+      .map((cell) => cell.textContent)
+  ).toEqual(["PAC_001", "PAC_001", "PAC_002"]);
+});
