@@ -4258,37 +4258,38 @@
    no new icons, no shadow. */
 .sophilux-shell .sx-structured-task .sx-d026-group {
   min-width: 0;
-  margin-top: 10px;
-  border: 1px solid var(--sx-line);
-  border-radius: 8px;
-  background: var(--sx-paper);
+  margin-top: 0;
 }
 .sophilux-shell .sx-structured-task .sx-d026-group-summary {
-  padding: 9px 12px;
   cursor: pointer;
+  list-style: none;
 }
-.sophilux-shell .sx-structured-task .sx-d026-group-summary:focus-visible {
-  outline: 2px solid var(--sx-rose-deep);
-  outline-offset: -2px;
+.sophilux-shell .sx-structured-task .sx-d026-group-summary::-webkit-details-marker {
+  display: none;
 }
 .sophilux-shell .sx-structured-task .sx-d026-group-line {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 12px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
-.sophilux-shell .sx-structured-task .sx-d026-group-name {
-  color: var(--sx-ink);
-  font-size: 13px;
-  font-weight: 600;
+.sophilux-shell .sx-structured-task .sx-d026-group-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
 }
-.sophilux-shell .sx-structured-task .sx-d026-group-count {
-  color: var(--sx-ink-soft);
-  font-size: 11px;
+.sophilux-shell .sx-structured-task .sx-d026-group-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 3px;
 }
-.sophilux-shell .sx-structured-task .sx-d026-group[open] > .sx-d026-group-summary {
-  border-bottom: 1px solid var(--sx-line);
+.sophilux-shell .sx-structured-task .sx-d026-group[open] .sx-d026-group-chevron {
+  transform: rotate(225deg);
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-body {
+  padding: 0 4px 8px;
 }
 .sophilux-shell .sx-structured-task .sx-d026-group-body > .sx-d026-signal-row {
   padding: 9px 12px;
@@ -4327,9 +4328,6 @@
   margin-top: 3px;
 }
 @media (max-width: 700px) {
-  .sophilux-shell .sx-structured-task .sx-d026-group-line {
-    gap: 2px 10px;
-  }
   .sophilux-shell .sx-structured-task .sx-d026-group-body > .sx-d026-signal-row {
     padding: 9px 10px;
   }
@@ -4384,7 +4382,8 @@
 .sophilux-shell .sx-review-task .sx-d026-text-layout .sx-v3-review-aside {
   padding: 12px;
 }
-.sophilux-shell .sx-review-task .sx-d026-text-category {
+.sophilux-shell .sx-review-task .sx-d026-text-category,
+.sophilux-shell .sx-structured-task .sx-d026-group-summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -4396,19 +4395,22 @@
   overflow-wrap: anywhere;
   color: var(--sx-ink);
 }
-.sophilux-shell .sx-review-task .sx-d026-text-category[aria-pressed="true"] {
+.sophilux-shell .sx-review-task .sx-d026-text-category[aria-pressed="true"],
+.sophilux-shell .sx-structured-task .sx-d026-group[open] > .sx-d026-group-summary {
   border: 1px solid var(--sx-line-strong);
   border-radius: 7px;
   background: var(--sx-paper-muted);
   padding: 10px 7px;
   color: var(--sx-rose-deep);
 }
-.sophilux-shell .sx-review-task .sx-d026-text-category small {
+.sophilux-shell .sx-review-task .sx-d026-text-category small,
+.sophilux-shell .sx-structured-task .sx-d026-group-summary small {
   display: block;
   font-size: 11px;
   color: var(--sx-ink-soft);
 }
-.sophilux-shell .sx-review-task .sx-d026-text-category:focus-visible {
+.sophilux-shell .sx-review-task .sx-d026-text-category:focus-visible,
+.sophilux-shell .sx-structured-task .sx-d026-group-summary:focus-visible {
   outline: 2px solid var(--sx-rose-deep);
   outline-offset: 2px;
 }

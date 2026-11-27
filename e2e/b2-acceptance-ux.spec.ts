@@ -39,6 +39,15 @@ test("B2 · grouped choices, controlled clinical preservation, automatic cell na
   await page.screenshot({ path: test.info().outputPath("config-1440.png"), fullPage: true });
   const contacts = await openGroup(page, "Contacto y documentos");
   await expect(contacts.locator("summary")).toContainText("2 por confirmar");
+  await contacts.screenshot({ path: test.info().outputPath("familia-abierta-1440.png") });
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+    await expect(contacts).toHaveAttribute("open", "");
+    await expect(contacts.getByLabel("Tratamiento DNI", { exact: true })).toBeVisible();
+    await contacts.screenshot({ path: test.info().outputPath(`familia-abierta-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await contacts.getByRole("button", { name: "Confirmar eliminar en 2 columnas" }).click();
   await expect(contacts.locator("summary")).toContainText("0 por confirmar");
   await expect(contacts.getByLabel("Tratamiento DNI", { exact: true })).toHaveValue("remove");

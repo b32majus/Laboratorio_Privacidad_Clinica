@@ -343,9 +343,14 @@ export function StructuredClinicalExceptions({
                 >
                   <summary className="sx-d026-group-summary">
                     <span className="sx-d026-group-line">
-                      <span className="sx-d026-group-name">{group.label}</span>
-                      <span className="sx-d026-group-count">{group.columns.length} columnas</span>
-                      <span className="sx-d026-group-count">{pendingCount} por confirmar</span>
+                      <strong>{group.label}</strong>
+                      <small>{group.columns.length} columnas</small>
+                    </span>
+                    <span className="sx-d026-group-progress">
+                      <span className="shrink-0 text-xs font-semibold">
+                        {pendingCount} por confirmar
+                      </span>
+                      <span className="sx-d026-group-chevron" aria-hidden="true" />
                     </span>
                   </summary>
                   <div className="sx-d026-group-body">
