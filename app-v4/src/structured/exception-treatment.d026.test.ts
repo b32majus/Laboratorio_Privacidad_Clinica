@@ -175,7 +175,7 @@ it("B2.6 · preserves only recognized clinical services through explicit quasi-i
       ["Dermatología", "Centro B", "Persona B"],
     ],
   });
-  expect(availableExceptionTreatments(c, 0)).toContain("keep");
+  expect(availableExceptionTreatments(c, 0)).toEqual(["keep", "remove"]);
   expect(availableExceptionTreatments(c, 1)).not.toContain("keep");
   expect(availableExceptionTreatments(c, 2)).not.toContain("keep");
   const next = [1, 2].reduce(
@@ -251,4 +251,21 @@ it("B2.7 · transforms birth dates to year through canonical Safe and Confidenti
     rows: [["31/02/1978"]],
   });
   expect(availableExceptionTreatments(malformed, 0)).not.toContain("birth-year");
+});
+
+it("B2 · clinical service without recognized label uses local review or removal, never pseudonymization", () => {
+  const c = createStructuredConfiguration({
+    headers: ["Servicio", "Planta", "Cama", "Codigo_Postal", "Diagnostico", "Alergias"],
+    rows: [["Unidad especial ficticia", 2, 17, "41001", "Asma", "Penicilina"]],
+  });
+  expect(availableExceptionTreatments(c, 0)).toEqual(["process-as-text", "remove"]);
+  for (const i of [1, 2, 3]) expect(availableExceptionTreatments(c, i)).toEqual(["remove"]);
+  for (const i of [4, 5])
+    expect(availableExceptionTreatments(c, i)).toEqual(["process-as-text", "remove"]);
+  const next = [0, 4, 5].reduce(
+    (current, i) => applyExceptionTreatment(current, i, "process-as-text"),
+    c
+  );
+  for (const i of [0, 4, 5]) expect(plan(next).columns[i].disposition.kind).toBe("free-text");
+  expect(prepareStructuredOutput(next, plan(next)).status).toBe("blocked");
 });

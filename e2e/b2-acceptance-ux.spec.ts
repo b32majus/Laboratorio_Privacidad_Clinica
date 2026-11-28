@@ -62,8 +62,12 @@ test("B2 · grouped choices, controlled clinical preservation, automatic cell na
     ["Fecha_Nacimiento", "remove"],
   ])
     await dates.getByLabel("Tratamiento " + field, { exact: true }).selectOption(value);
+  const content = await openGroup(page, "Información clínica");
+  await content
+    .getByRole("button", { name: "Confirmar conservar tras comprobación local en 2 columnas" })
+    .click();
   const text = await openGroup(page, "Texto libre");
-  await text.getByRole("button", { name: "Confirmar revisar texto libre en 3 columnas" }).click();
+  await text.getByLabel("Tratamiento Notas", { exact: true }).selectOption("process-as-text");
   const clinical = page.getByRole("region", { name: "Conservación clínica" });
   await expect(clinical).toContainText("4 variables compatibles");
   await clinical.getByRole("button", { name: "Seleccionar todas las compatibles" }).click();
@@ -183,7 +187,7 @@ test("B2 · resolves uncertain and manually added columns in place without advan
   await expect(dateRow).toContainText("Conservar mes y año");
   const notes = fields.getByLabel("Tratamiento Notas", { exact: true });
   await notes.selectOption("process-as-text");
-  await expect(fields).toContainText("Se analizarán las celdas al continuar");
+  await expect(fields).toContainText("Se comprobarán las celdas al continuar");
   await notes.selectOption("remove");
   await expect(notes).toHaveValue("remove");
   await notes.selectOption("process-as-text");

@@ -27,7 +27,7 @@ import { exceptionTreatmentOptions, type ExceptionTreatment } from "./exception-
 const PAGE_SIZE = 50;
 const TREATMENT_LABELS: Readonly<Record<ExceptionTreatment, string>> = {
   remove: "Eliminar",
-  keep: "Conservar servicio clínico",
+  keep: "Conservar",
   "birth-year": "Conservar únicamente el año",
   "reuse-study-id": "Usar el mismo ID de estudio",
   pseudonymize: "Seudonimizar",
@@ -46,8 +46,11 @@ const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
   "direct-contact": "Dato de contacto directo",
   professional: "Profesional sanitario",
   center: "Centro sanitario",
+  "clinical-service": "Servicio clínico",
+  "clinical-text": "Información clínica",
+  "disposable-location": "Dato prescindible",
   locality: "Localidad",
-  age: "Edad · intervalo o eliminar",
+  age: "Edad · exacta o intervalo",
   "birth-date": "Fecha de nacimiento · revisar",
   "care-date": "Fecha asistencial",
   "free-text": "Texto libre · revisar",
@@ -64,8 +67,9 @@ const DETECTION_GROUPS: readonly {
   readonly categories: readonly ExceptionCategory[];
 }[] = [
   { label: "Identidad del paciente", categories: ["patient-id", "patient-name"] },
-  { label: "Contacto y documentos", categories: ["direct-contact"] },
+  { label: "Contacto y documentos", categories: ["direct-contact", "disposable-location"] },
   { label: "Profesionales y centros", categories: ["professional", "center", "locality"] },
+  { label: "Información clínica", categories: ["clinical-service", "clinical-text"] },
   { label: "Edad y fechas", categories: ["age", "birth-date", "care-date"] },
   { label: "Texto libre", categories: ["free-text"] },
   { label: "Detecciones dudosas", categories: ["uncertain"] },
@@ -258,11 +262,14 @@ export function StructuredClinicalExceptions({
     index: number
   ): string => {
     const label =
-      treatment === "keep" && !treatments[index]?.includes("keep")
-        ? "Conservar, sujeto a comprobación"
-        : treatment === "pseudonymize-entity"
-          ? "Seudonimizar por categoría"
-          : (TREATMENT_LABELS[treatment as ExceptionTreatment] ?? treatment);
+      treatment === "process-as-text" &&
+      (category === "clinical-text" || category === "clinical-service")
+        ? "Conservar tras comprobación local"
+        : treatment === "keep" && !treatments[index]?.includes("keep")
+          ? "Conservar, sujeto a comprobación"
+          : treatment === "pseudonymize-entity"
+            ? "Seudonimizar por categoría"
+            : (TREATMENT_LABELS[treatment as ExceptionTreatment] ?? treatment);
     if (!ageBandActionAllowed(treatment, policyId))
       return `${label} · No permitido por la política`;
     if (treatment !== "date-policy" || policyId === undefined) return label;
@@ -478,7 +485,8 @@ export function StructuredClinicalExceptions({
       )}
       {selectedTreatment(column.columnIndex) === "process-as-text" && (
         <span className="sx-d026-hint">
-          Se analizarán las celdas al continuar. El contenido clínico sin hallazgos se conserva.
+          Se comprobarán las celdas al continuar. Solo se revisan los hallazgos; el contenido
+          clínico se conserva.
         </span>
       )}
       {!confirmedExact(column.columnIndex) &&
@@ -567,7 +575,7 @@ export function StructuredClinicalExceptions({
                   ? "remove"
                   : group.label === "Profesionales y centros"
                     ? "pseudonymize"
-                    : group.label === "Texto libre"
+                    : group.label === "Texto libre" || group.label === "Información clínica"
                       ? "process-as-text"
                       : null;
               const compatible =
@@ -611,8 +619,10 @@ export function StructuredClinicalExceptions({
                     {onBulkTreatment && bulkAction && compatible.length > 1 && (
                       <div className="sx-d026-reason">
                         <strong>
-                          {TREATMENT_LABELS[bulkAction]} · {compatible.length} columnas compatibles
-                          pendientes
+                          {group.label === "Información clínica"
+                            ? "Conservar tras comprobación local"
+                            : TREATMENT_LABELS[bulkAction]}{" "}
+                          · {compatible.length} columnas compatibles pendientes
                         </strong>
                         <p>{compatible.map((c) => header(c.columnIndex)).join(", ")}</p>
                         <button
@@ -632,8 +642,11 @@ export function StructuredClinicalExceptions({
                             }
                           }}
                         >
-                          Confirmar {TREATMENT_LABELS[bulkAction].toLocaleLowerCase("es")} en{" "}
-                          {compatible.length} columnas
+                          Confirmar{" "}
+                          {group.label === "Información clínica"
+                            ? "conservar tras comprobación local"
+                            : TREATMENT_LABELS[bulkAction].toLocaleLowerCase("es")}{" "}
+                          en {compatible.length} columnas
                         </button>
                       </div>
                     )}

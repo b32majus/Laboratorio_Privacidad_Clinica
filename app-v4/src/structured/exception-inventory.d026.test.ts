@@ -69,7 +69,7 @@ describe("D-026 B1: advisory inventory; never grants a V4 action", () => {
       "birth-date",
       "care-date",
       "free-text",
-      "free-text",
+      "clinical-text",
       "no-signal",
       "no-signal",
     ]);
@@ -90,7 +90,7 @@ describe("D-026 B1: advisory inventory; never grants a V4 action", () => {
       "preserve-proposed",
     ]);
     expect(r.columns[14].proposal).toBe("review");
-    expect(r.columns[15].proposal).toBe("review");
+    expect(r.columns[15].proposal).toBe("preserve-proposed");
     expect(r.columns[16].proposal).toBe("preserve-proposed");
     expect(r.columns[16].requiresAttention).toBe(false);
     expect(r.columns[11].requiresAttention).toBe(true);
@@ -111,7 +111,7 @@ describe("D-026 B1: advisory inventory; never grants a V4 action", () => {
     expect(r.columns[0].proposal).toBe("review");
     expect(r.columns[0].requiresAttention).toBe(true);
     expect(r.columns[1].category).toBe("no-signal");
-    expect(r.columns[2].category).toBe("free-text");
+    expect(r.columns[2].category).toBe("clinical-text");
     expect(r.columns[3].category).toBe("uncertain");
     expect(r.coverage.scannedCells).toBe(164);
     expect(JSON.stringify(r)).not.toContain("demo@example.invalid");
@@ -171,4 +171,53 @@ describe("D-026 B1: advisory inventory; never grants a V4 action", () => {
     expect(Object.isFrozen(r)).toBe(true);
     expect(Object.isFrozen(r.columns)).toBe(true);
   });
+});
+
+it("B2 · distinguishes clinical service, physical location, clinical text and discharge dates", () => {
+  const r = derive({
+    headers: [
+      "Servicio",
+      "Planta",
+      "Cama",
+      "Codigo_Postal",
+      "Diagnostico",
+      "Tratamiento",
+      "Medicacion",
+      "Motivo_Consulta",
+      "Motivo_Ingreso",
+      "Alergias",
+      "Dosis",
+      "Fecha_Alta",
+      "Notas",
+    ],
+    rows: [
+      [
+        "Reumatología",
+        2,
+        17,
+        "41001",
+        "Asma",
+        "Tratamiento habitual",
+        "Budesonida",
+        "Disnea",
+        "Exacerbación",
+        "Penicilina",
+        "200 mg",
+        "2024-01-02",
+        "Control",
+      ],
+    ],
+  });
+  expect(r.columns.map((c) => c.category)).toEqual([
+    "clinical-service",
+    "disposable-location",
+    "disposable-location",
+    "disposable-location",
+    ...Array(7).fill("clinical-text"),
+    "care-date",
+    "free-text",
+  ]);
+  expect(r.columns.slice(1, 4).every((c) => c.proposal === "remove")).toBe(true);
+  const injected = derive({ headers: ["Diagnostico"], rows: [["Asma"], ["12345678A"]] });
+  expect(injected.columns[0].reasons).toContain("content-signal-in-clinical-column");
 });

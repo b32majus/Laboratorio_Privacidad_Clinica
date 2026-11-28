@@ -35,6 +35,9 @@ export type ExceptionCategory =
   | "direct-contact"
   | "professional"
   | "center"
+  | "clinical-service"
+  | "clinical-text"
+  | "disposable-location"
   | "locality"
   | "age"
   | "birth-date"
@@ -96,6 +99,9 @@ const PROPOSAL_BY_CATEGORY: Readonly<Record<ExceptionCategory, ExceptionProposal
   "direct-contact": "remove",
   professional: "pseudonymize",
   center: "pseudonymize",
+  "clinical-service": "preserve-proposed",
+  "clinical-text": "preserve-proposed",
+  "disposable-location": "remove",
   locality: "pseudonymize",
   age: "preserve-proposed",
   "birth-date": "review",
@@ -221,6 +227,9 @@ const HEADER_PHRASES: readonly (readonly [HeaderMatchFamily, string])[] = [
   ["care-date", "fecha de visita"],
   ["care-date", "fecha consulta"],
   ["care-date", "fecha de consulta"],
+  ["care-date", "fecha alta"],
+  ["care-date", "fecha de alta"],
+  ["care-date", "discharge date"],
   ["care-date", "fecha ingreso"],
   ["care-date", "fecha de ingreso"],
   ["care-date", "fecha asistencial"],
@@ -343,6 +352,40 @@ function analyseHeaders(headers: readonly string[]): readonly HeaderState[] {
     if (key === "") return { kind: "blank" } as const;
     if ((counts.get(key) ?? 0) > 1) return { kind: "duplicate" } as const;
 
+    if (["servicio", "servicio clinico", "servicio asistencial"].includes(key))
+      return { kind: "family", family: "clinical-service" } as const;
+    if (
+      [
+        "planta",
+        "cama",
+        "numero cama",
+        "numero de cama",
+        "codigo postal",
+        "cp",
+        "postal code",
+        "zip code",
+      ].includes(key)
+    )
+      return { kind: "family", family: "disposable-location" } as const;
+    if (
+      [
+        "diagnostico",
+        "diagnosticos",
+        "tratamiento",
+        "tratamientos",
+        "medicacion",
+        "medicamento",
+        "medicamentos",
+        "dosis",
+        "alergia",
+        "alergias",
+        "motivo consulta",
+        "motivo de consulta",
+        "motivo ingreso",
+        "motivo de ingreso",
+      ].includes(key)
+    )
+      return { kind: "family", family: "clinical-text" } as const;
     if (key === "sexo" || key === "sex") return { kind: "categorical-sex" } as const;
     const match = matchHeaderTokens(key.split(" "));
     if (match !== null) {
@@ -443,10 +486,25 @@ function classifyFamily(
   const familyReason = `header:${family}`;
   const contentReasons = [...flags.signals].map((signal) => `content:${signal}`);
 
+  if (family === "disposable-location")
+    return { columnIndex, category: family, reasons: [familyReason] };
   if (!flags.nonEmpty) {
     return uncertainResult(columnIndex, [familyReason, "no-values-to-support-header"]);
   }
 
+  if (family === "clinical-service" || family === "clinical-text") {
+    // This is a semantic proposal, not permission to copy these cells. The
+    // local text-review engine remains the productive route for arbitrary text.
+    return {
+      columnIndex,
+      category: family,
+      reasons: [
+        familyReason,
+        ...contentReasons,
+        ...(flags.signals.size ? ["content-signal-in-clinical-column"] : []),
+      ],
+    };
+  }
   if (family === "patient-id" || family === "direct-contact") {
     if (flags.date || flags.boolean) {
       return uncertainResult(columnIndex, [

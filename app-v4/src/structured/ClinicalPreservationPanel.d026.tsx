@@ -38,14 +38,16 @@ export function ClinicalPreservationPanel({
   const eligible = evidence.columns.filter((c) => c.eligible && !excluded.has(c.columnIndex));
   const [previousScope, setPreviousScope] = useState(scope);
   const [previousExcluded, setPreviousExcluded] = useState(excluded);
-  const [selection, setSelection] = useState<ReadonlySet<number>>(() => new Set());
+  const [selection, setSelection] = useState<ReadonlySet<number>>(
+    () => new Set(eligible.map((c) => c.columnIndex))
+  );
   const [query, setQuery] = useState("");
   const [ack, setAck] = useState(false);
   const [error, setError] = useState(false);
   if (previousScope !== scope || previousExcluded !== excluded) {
     setPreviousScope(scope);
     setPreviousExcluded(excluded);
-    setSelection(new Set());
+    setSelection(new Set(eligible.map((c) => c.columnIndex)));
     setAck(false);
     setError(false);
     setQuery("");
@@ -91,10 +93,10 @@ export function ClinicalPreservationPanel({
       <p className="sx-d026-hint">
         Se propone conservar solo variables con significado clínico reconocido y valores
         compatibles. Una columna sin señales no es necesariamente segura. Las categorías literales
-        se conservan sin reinterpretarlas; una unidad ausente no se deduce. Diagnósticos o
-        tratamientos redactados como texto requieren revisión de su contenido. Para conservar un
-        número de visita ya existente, desmarca la generación de Visita_Num antes de confirmar la
-        conservación.
+        se conservan sin reinterpretarlas; una unidad ausente no se deduce. Las variables
+        compatibles están preseleccionadas. Los campos clínicos textuales se comprueban localmente y
+        se revisan sus hallazgos. Para conservar un número de visita ya existente, desmarca la
+        generación de Visita_Num antes de confirmar la conservación.
       </p>
       <p>
         {evidence.coverage.scannedCells.toLocaleString("es-ES")} de{" "}

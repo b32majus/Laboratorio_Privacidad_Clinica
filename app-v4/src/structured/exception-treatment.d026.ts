@@ -155,13 +155,18 @@ function treatmentOptions(
       return ["remove"];
     case "professional":
       return ["pseudonymize", "remove"];
+    case "clinical-service":
+      return serviceKeepEligible(configuration, index)
+        ? ["keep", "remove"]
+        : column.inferredType === "text"
+          ? ["process-as-text", "remove"]
+          : ["remove"];
+    case "clinical-text":
+      return column.inferredType === "text" ? ["process-as-text", "remove"] : ["remove"];
+    case "disposable-location":
+      return ["remove"];
     case "center":
-      return [
-        ...(serviceKeepEligible(configuration, index) ? ["keep" as const] : []),
-        "pseudonymize",
-        "generalize-entity",
-        "remove",
-      ];
+      return ["pseudonymize", "generalize-entity", "remove"];
     case "locality":
       return ["pseudonymize", "generalize-entity", "remove"];
     case "age":
@@ -310,7 +315,13 @@ export function applyExceptionTreatment(
         treatment
       );
     case "process-as-text":
-      return overrideColumnAction(configuration, index, "process-as-text");
+      return overrideColumnAction(
+        category === "clinical-text" || category === "clinical-service"
+          ? overrideColumnClass(configuration, index, "quasi-identifier")
+          : configuration,
+        index,
+        "process-as-text"
+      );
   }
 }
 
