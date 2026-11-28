@@ -201,7 +201,8 @@ function dateRoleHeader(
     (candidate) =>
       (candidate.disposition.kind === "date-age" &&
         candidate.disposition.role === role &&
-        candidate.disposition.precision !== "year") ||
+        candidate.disposition.precision !== "year" &&
+        !candidate.disposition.independent) ||
       (role === "visit-date" &&
         candidate.disposition.kind === "preserve-exact-pending" &&
         candidate.disposition.treatment === "exact-care-date" &&
@@ -306,6 +307,8 @@ function blockReasonsInternal(
       reasons.push(
         `Structured export is blocked: column "${columnLabel(column)}" has no accepted structured transformation.`
       );
+    } else if (column.disposition.reason === "clinical-treatment-required") {
+      reasons.push(`Confirma un tratamiento compatible para la columna "${columnLabel(column)}".`);
     } else if (column.disposition.reason === "unsupported-action") {
       reasons.push(
         `Structured export is blocked: column "${columnLabel(column)}" uses an action with no structured operator.`
@@ -610,7 +613,10 @@ function computeInternal(
     : new Map<number, ReadonlyMap<string, string>>();
 
   const dateColumns = plan.columns.filter(
-    (column) => column.disposition.kind === "date-age" && column.disposition.precision !== "year"
+    (column) =>
+      column.disposition.kind === "date-age" &&
+      column.disposition.precision !== "year" &&
+      !column.disposition.independent
   );
   let dateApplication: StructuredDateAgeApplication | null = null;
   if (dateColumns.length > 0) {
@@ -670,6 +676,26 @@ function computeInternal(
   // reused for correspondence and Safe materialization.
   const studyIdsByColumn = new Map<number, readonly (string | null)[]>();
 
+  // Secondary care dates use the same policy and deterministic patient seed,
+  // but cannot replace the explicit reference for age-at-visit.
+  const independentCareDates = new Map<number, readonly StructuredDateCellOutcome[]>();
+  for (const column of plan.columns) {
+    if (
+      column.disposition.kind !== "date-age" ||
+      !column.disposition.independent ||
+      column.disposition.precision === "year"
+    )
+      continue;
+    const applied = applyStructuredDateAgePolicy({
+      grid,
+      policyId: plan.policyId,
+      jobSeed: plan.jobSeed,
+      visitDateColumn: column.header,
+      birthDateColumn: null,
+      patientIdColumn: plan.patientIdColumn,
+    });
+    independentCareDates.set(column.columnIndex, applied.visitDate?.cells ?? []);
+  }
   const dateOutcomesFor = (
     column: StructuredTransformPlanColumn
   ): readonly StructuredDateCellOutcome[] =>
@@ -680,11 +706,13 @@ function computeInternal(
             ? { kind: "transformed", value: String(parsed.date.year).padStart(4, "0") }
             : parsed.kind === "absent"
               ? { kind: "absent" }
-              : { kind: "review-required", reason: "Fecha de nacimiento no válida" };
+              : { kind: "review-required", reason: "Fecha no válida" };
         })
-      : column.disposition.kind === "date-age" && column.disposition.role === "birth-date"
-        ? birthOutcomes
-        : visitOutcomes;
+      : independentCareDates.has(column.columnIndex)
+        ? independentCareDates.get(column.columnIndex)!
+        : column.disposition.kind === "date-age" && column.disposition.role === "birth-date"
+          ? birthOutcomes
+          : visitOutcomes;
 
   // REC-03 WU-C: index the free-text sessions by cell so Safe reads the
   // canonical reviewed final text. Blank cells have no session by

@@ -58,7 +58,7 @@ describe("D-026 B1 targeted correction: header tokens and numeric clinical value
       "no-signal",
       "no-signal",
       "no-signal",
-      "free-text",
+      "clinical-text",
       "uncertain",
     ]);
     expect(

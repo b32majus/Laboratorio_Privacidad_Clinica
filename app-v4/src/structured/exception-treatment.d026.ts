@@ -15,6 +15,7 @@ import { deriveExceptionInventory, type ExceptionCategory } from "./exception-in
 export type ExceptionTreatment =
   | "keep"
   | "birth-year"
+  | "care-year"
   | "remove"
   | "reuse-study-id"
   | "pseudonymize"
@@ -89,7 +90,10 @@ const SERVICE_LABELS = new Set([
   "microbiologia",
   "analisis clinicos",
 ]);
-function serviceKeepEligible(configuration: StructuredConfiguration, index: number): boolean {
+export function serviceKeepEligible(
+  configuration: StructuredConfiguration,
+  index: number
+): boolean {
   if (
     !["servicio", "servicio clinico", "servicio asistencial"].includes(
       serviceKey(configuration.grid.headers[index])
@@ -123,10 +127,15 @@ function treatmentOptions(
   if (configuration.groupClassifiedIndices.includes(index) || column.effectiveAction === "study-id")
     return [];
   if (category === "birth-date" || category === "care-date") {
+    if (
+      column.dateRole !== "none" &&
+      column.dateRole !== (category === "birth-date" ? "birth" : "visit")
+    )
+      return ["date-policy", "remove"];
     if (column.dateRole !== "none")
       return category === "birth-date"
         ? ["date-policy", "birth-year", "remove"]
-        : ["date-policy", "remove"];
+        : ["date-policy", "care-year", "remove"];
     const role = category === "birth-date" ? "birth" : "visit";
     const assignedElsewhere = Object.entries(configuration.dateRoles).some(
       ([key, value]) => Number(key) !== index && value === role
@@ -135,9 +144,7 @@ function treatmentOptions(
       ? assignedElsewhere
         ? ["birth-year", "remove"]
         : ["date-policy", "birth-year", "remove"]
-      : assignedElsewhere
-        ? ["remove"]
-        : ["date-policy", "remove"];
+      : ["date-policy", "care-year", "remove"];
   }
   if (column.actionLocked) return [];
   switch (category) {
@@ -150,6 +157,8 @@ function treatmentOptions(
       )
         return ["remove", "reuse-study-id"];
       return ["remove"];
+    case "episode-id":
+      return ["pseudonymize", "remove"];
     case "patient-name":
     case "direct-contact":
       return ["remove"];
@@ -245,6 +254,7 @@ export function applyExceptionTreatment(
         "keep"
       );
     case "birth-year":
+    case "care-year":
       return overrideColumnAction(
         overrideColumnClass(
           setStructuredDateRole(configuration, index, "none"),
@@ -252,7 +262,7 @@ export function applyExceptionTreatment(
           "quasi-identifier"
         ),
         index,
-        "birth-year"
+        treatment
       );
     case "remove":
       if (category === "birth-date" || category === "care-date") {
@@ -267,7 +277,10 @@ export function applyExceptionTreatment(
         category === "professional" ||
         category === "center" ||
         category === "locality" ||
-        category === "free-text"
+        category === "free-text" ||
+        category === "clinical-text" ||
+        category === "clinical-service" ||
+        category === "disposable-location"
         ? overrideColumnAction(
             overrideColumnClass(configuration, index, "quasi-identifier"),
             index,
@@ -279,6 +292,12 @@ export function applyExceptionTreatment(
             "remove"
           );
     case "pseudonymize":
+      if (category === "episode-id")
+        return overrideColumnAction(
+          overrideColumnClass(configuration, index, "quasi-identifier"),
+          index,
+          "pseudonymize"
+        );
       return category === "professional" || category === "center" || category === "locality"
         ? overrideColumnAction(
             overrideColumnClass(configuration, index, "quasi-identifier"),
@@ -300,6 +319,18 @@ export function applyExceptionTreatment(
       );
     case "date-policy":
       if (configuration.columns[index].dateRole !== "none") return configuration;
+      if (
+        category === "care-date" &&
+        Object.entries(configuration.dateRoles).some(
+          ([key, role]) => Number(key) !== index && role === "visit"
+        )
+      ) {
+        return overrideColumnAction(
+          overrideColumnClass(configuration, index, "quasi-identifier"),
+          index,
+          "care-date-policy"
+        );
+      }
       return setStructuredDateRole(
         configuration,
         index,

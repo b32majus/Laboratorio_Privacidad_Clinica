@@ -1346,6 +1346,7 @@ export function App() {
                       scope: session.structured,
                       decision: session.clinicalPreservation,
                       onConfirm: session.confirmClinicalPreservation,
+                      onApplyRecommendations: session.applyRecommendedClinicalTreatments,
                       onInvalidate: session.invalidateClinicalPreservation,
                       onUndoClinical: session.undoClinicalPreservation,
                       exactDecisions: session.exactStructuredDecisions,

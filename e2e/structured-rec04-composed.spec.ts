@@ -238,9 +238,9 @@ async function createAndConfigureComposedJob(page: Page, formulaLike = false): P
   });
   await expect(facts).toContainText("2 pacientes");
   await expect(facts).toContainText("HS1_001");
-  const exactAge = page.getByRole("button", { name: "Conservar exacta Edad_Num" });
+  const exactAge = page.getByLabel("Tratamiento Edad_Num", { exact: true });
   if (!(await exactAge.isVisible())) await page.getByText("Edad y fechas", { exact: true }).click();
-  await exactAge.click();
+  await exactAge.selectOption("exact-age");
   await expect(summary).toContainText("Columnas que requieren revisión: 0");
 }
 
@@ -533,4 +533,63 @@ test("B2 · real workbook readback for service retention and year-only birth dat
   expect(cellValues(auditBook, "Correspondence")).toContain(syntheticDate);
   expect(cellValues(auditBook, "Correspondence")).toContain("1978");
   expect(cellValues(auditBook, "Correspondence")).not.toContain("Reumatología");
+});
+
+test("B2 · clinical recommendations preserve the 32-column workbook in Safe XLSX", async ({
+  page,
+}) => {
+  const raw = fs
+    .readFileSync(path.resolve(__dirname, "fixtures/b2-clinical-32.csv"), "utf8")
+    .trim();
+  const rows = raw.split(/\r?\n/).map((line) => line.split(","));
+  expect(rows.every((row) => row.length === 32)).toBe(true);
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), "Datos");
+  await page.goto("/");
+  await selectFiles(page, {
+    name: "clinical-32-synthetic.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(XLSX.write(wb, { type: "array", bookType: "xlsx" })),
+  });
+  await page.getByRole("button", { name: "Crear trabajo", exact: true }).click();
+  await page.getByRole("button", { name: "Usar la fila 1 como encabezado" }).click();
+  await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+  await page.getByRole("button", { name: "Aplicar propuestas recomendadas" }).click();
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const [safeFile] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.xlsx)" }).click(),
+  ]);
+  const safe = readWorkbook(new Uint8Array(fs.readFileSync(await safeFile.path())));
+  const values = cellValues(safe, "Data");
+  for (const value of [
+    "Asma",
+    "Budesonida",
+    "Metformina",
+    "Penicilina",
+    "200 mg",
+    "Neumología",
+    "120/80",
+    "A+",
+    "2024-03-12",
+    "2024-03-14",
+    "1972",
+  ])
+    expect(values).toContain(value);
+  expect(JSON.stringify(safe)).not.toMatch(
+    /SINT-P001|EP-SINT-001|12345678Z|600123456|example\.invalid|1972-01-10|Calle Ficticia/
+  );
+  await page
+    .getByRole("button", { name: "Descargar auditoría confidencial estructurada (.xlsx)" })
+    .click();
+  const [auditFile] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Confirmar descarga confidencial (.xlsx)" }).click(),
+  ]);
+  const audit = readWorkbook(new Uint8Array(fs.readFileSync(await auditFile.path())));
+  expect(audit.SheetNames[0]).toBe("READ_FIRST");
+  expect(cellValues(audit, "Correspondence")).toContain("EP-SINT-001");
+  expect(cellValues(audit, "Correspondence")).toContain("1972-01-10");
 });

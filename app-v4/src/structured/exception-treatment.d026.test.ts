@@ -70,7 +70,7 @@ describe("D026 B2.2a: canonical productive treatments", () => {
       "generalize-entity",
       "remove",
     ]);
-    expect(availableExceptionTreatments(c, 8)).toEqual(["date-policy", "remove"]);
+    expect(availableExceptionTreatments(c, 8)).toEqual(["date-policy", "care-year", "remove"]);
     expect(availableExceptionTreatments(c, 9)).toEqual(["process-as-text", "remove"]);
     expect(availableExceptionTreatments(c, 10)).toEqual(["remove"]);
     expect(availableExceptionTreatments(c, 7)).toEqual([
@@ -268,4 +268,61 @@ it("B2 · clinical service without recognized label uses local review or removal
   );
   for (const i of [0, 4, 5]) expect(plan(next).columns[i].disposition.kind).toBe("free-text");
   expect(prepareStructuredOutput(next, plan(next)).status).toBe("blocked");
+});
+
+it("B2 · preserves episode grouping and transforms multiple care dates without changing the birth anchor", () => {
+  const c = createStructuredConfiguration(
+    {
+      headers: [
+        "NHC",
+        "Codigo_Episodio",
+        "Fecha_Visita",
+        "Fecha_Alta",
+        "Fecha_Ingreso",
+        "Fecha_Nacimiento",
+      ],
+      rows: [
+        ["SYNTH_1", "EP-ONE", "2024-03-10", "2024-04-05", "2024-02-28", "1970-03-01"],
+        ["SYNTH_1", "EP-ONE", "2024-05-11", "2024-06-12", "2024-05-10", "1970-03-01"],
+        ["SYNTH_2", "EP-TWO", "2024-07-13", "2024-07-15", "2024-07-10", "1980-04-01"],
+      ],
+    },
+    { selectedPatientIdColumn: "NHC" }
+  );
+  let next = applyExceptionTreatment(c, 1, "pseudonymize");
+  for (const index of [2, 3, 4]) next = applyExceptionTreatment(next, index, "date-policy");
+  next = applyExceptionTreatment(next, 5, "birth-year");
+  const p = plan(next);
+  expect(p.columns[3].disposition).toEqual({
+    kind: "date-age",
+    role: "visit-date",
+    independent: true,
+  });
+  const out = prepareStructuredOutput(next, p);
+  expect(out.status).toBe("ready");
+  if (out.status !== "ready") throw Error("not ready");
+  expect(out.output.safe.rows.map((r) => r.slice(2))).toEqual([
+    ["2024-03", "2024-04", "2024-02", "1970"],
+    ["2024-05", "2024-06", "2024-05", "1970"],
+    ["2024-07", "2024-07", "2024-07", "1980"],
+  ]);
+  expect(out.output.safe.rows[0][1]).toBe(out.output.safe.rows[1][1]);
+  expect(out.output.safe.rows[0][1]).not.toBe(out.output.safe.rows[2][1]);
+  expect(out.output.safe.rows[0][1]).not.toBe("EP-ONE");
+  const year = applyExceptionTreatment(next, 3, "care-year");
+  expect(plan(year).columns[3].disposition).toEqual({
+    kind: "date-age",
+    role: "visit-date",
+    precision: "year",
+    independent: true,
+  });
+  expect(
+    prepareStructuredOutput(
+      year,
+      buildStructuredTransformPlan(year, {
+        jobSeed: "synthetic",
+        policyId: "longitudinal-research",
+      })
+    ).status
+  ).toBe("blocked");
 });

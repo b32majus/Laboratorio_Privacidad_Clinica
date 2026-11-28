@@ -13,6 +13,10 @@ export type ClinicalPreservationControls = {
   readonly scope: ClinicalPreservationScope;
   readonly decision: ClinicalPreservationDecision | null;
   readonly onConfirm: ClinicalPreservationConfirm;
+  readonly onApplyRecommendations?: (
+    scope: ClinicalPreservationScope,
+    excluded: readonly number[]
+  ) => boolean;
   readonly onInvalidate: ClinicalPreservationInvalidate;
   readonly onUndoClinical?: ClinicalPreservationInvalidate;
   readonly exactDecisions?: readonly ExactStructuredDecision[];

@@ -231,3 +231,22 @@ it("preserves a bounded existing visit reference without assuming chronology", (
     expect(derive({ headers: ["Visita_Num"], rows: [[value]] }).columns[0].eligible).toBe(false);
   }
 });
+
+it("B2 · accepts literal BP and blood groups but not embedded identifiers or malformed measurements", () => {
+  const headers = ["Tension_Arterial", "Grupo_Sanguineo", "Peso_Kg", "Talla_Cm", "Glucosa", "Sexo"];
+  expect(
+    derive({
+      headers,
+      rows: [
+        ["120/80", "AB+", 72, 165, 105, "M"],
+        ["135/90 mmHg", "0-", 75, 169, 99, "F"],
+      ],
+    }).columns.every((c) => c.eligible)
+  ).toBe(true);
+  expect(
+    derive({
+      headers,
+      rows: [["DNI 12345678Z", "=A1", "Paciente Ficticio", 400, 12345678, "Nombre Apellido"]],
+    }).columns.every((c) => !c.eligible)
+  ).toBe(true);
+});

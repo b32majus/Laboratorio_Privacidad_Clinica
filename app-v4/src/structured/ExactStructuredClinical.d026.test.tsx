@@ -51,8 +51,12 @@ describe("D026 E3b structured exact clinical selections", () => {
     );
     const v = render(draw());
     const original = result.current.structured!;
-    expect(screen.queryByRole("button", { name: "Conservar exacta Fecha_Nacimiento" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Conservar exacta Edad" }));
+    expect(
+      within(screen.getByLabelText("Tratamiento Fecha_Nacimiento")).queryByRole("option", {
+        name: "Conservar fecha exacta",
+      })
+    ).toBeNull();
+    fireEvent.change(screen.getByLabelText("Tratamiento Edad"), { target: { value: "exact-age" } });
     v.rerender(draw());
     const first = result.current.structured!,
       ageReceipt = result.current.exactStructuredDecisions[0];
@@ -60,7 +64,9 @@ describe("D026 E3b structured exact clinical selections", () => {
       kind: "preserve-exact-pending",
       treatment: "exact-age",
     });
-    fireEvent.click(screen.getByRole("button", { name: "Conservar exacta Fecha_Visita" }));
+    fireEvent.change(screen.getByLabelText("Tratamiento Fecha_Visita"), {
+      target: { value: "exact-care-date" },
+    });
     v.rerender(draw());
     const panel = within(screen.getByRole("region", { name: "Conservación clínica" }));
     fireEvent.click(panel.getByRole("button", { name: "Seleccionar todas las compatibles" }));
@@ -88,7 +94,7 @@ describe("D026 E3b structured exact clinical selections", () => {
     expect(() =>
       computeStructuredOutput(combined.configuration, { ...combined.plan, dispositionsReady: true })
     ).toThrow();
-    fireEvent.click(screen.getByRole("button", { name: "Deshacer conservación exacta Edad" }));
+    fireEvent.change(screen.getByLabelText("Tratamiento Edad"), { target: { value: "" } });
     v.rerender(draw());
     expect(result.current.exactStructuredDecisions.map((r) => r.columnIndex)).toEqual([1]);
     expect(result.current.clinicalPreservation).not.toBeNull();
@@ -100,7 +106,11 @@ describe("D026 E3b structured exact clinical selections", () => {
     act(() => result.current.updatePolicy("strict"));
     v.rerender(draw());
     expect(result.current.exactStructuredDecisions).toEqual([]);
-    expect(screen.queryByRole("button", { name: "Conservar exacta Edad" })).toBeNull();
+    expect(
+      within(screen.getByLabelText("Tratamiento Edad")).queryByRole("option", {
+        name: "Conservar edad exacta",
+      })
+    ).toBeNull();
     act(() => {
       expect(result.current.confirmExactStructuredClinical(stale, 0, "exact-age")).toBe(false);
     });

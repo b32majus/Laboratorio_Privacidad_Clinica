@@ -1,3 +1,4 @@
+import { clinicalRecommendations } from "./clinical-recommendations.d026";
 import { availableExactStructuredTreatment } from "./exact-clinical.d026";
 import {
   ClinicalPreservationPanel,
@@ -29,6 +30,7 @@ const TREATMENT_LABELS: Readonly<Record<ExceptionTreatment, string>> = {
   remove: "Eliminar",
   keep: "Conservar",
   "birth-year": "Conservar únicamente el año",
+  "care-year": "Conservar únicamente el año",
   "reuse-study-id": "Usar el mismo ID de estudio",
   pseudonymize: "Seudonimizar",
   "generalize-entity": "Generalizar categoría",
@@ -49,6 +51,7 @@ const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
   "clinical-service": "Servicio clínico",
   "clinical-text": "Información clínica",
   "disposable-location": "Dato prescindible",
+  "episode-id": "Identificador de episodio",
   locality: "Localidad",
   age: "Edad · exacta o intervalo",
   "birth-date": "Fecha de nacimiento · revisar",
@@ -66,7 +69,7 @@ const DETECTION_GROUPS: readonly {
   readonly label: string;
   readonly categories: readonly ExceptionCategory[];
 }[] = [
-  { label: "Identidad del paciente", categories: ["patient-id", "patient-name"] },
+  { label: "Identidad del paciente", categories: ["patient-id", "patient-name", "episode-id"] },
   { label: "Contacto y documentos", categories: ["direct-contact", "disposable-location"] },
   { label: "Profesionales y centros", categories: ["professional", "center", "locality"] },
   { label: "Información clínica", categories: ["clinical-service", "clinical-text"] },
@@ -242,7 +245,11 @@ export function StructuredClinicalExceptions({
   ];
   const selectedTreatment = (index: number): ExceptionTreatment | StructuredAction | null => {
     const current = configuration.columns[index];
-    if (current.actionLocked && current.effectiveAction === "date-policy") return "date-policy";
+    if (
+      current.effectiveAction === "care-date-policy" ||
+      (current.actionLocked && current.effectiveAction === "date-policy")
+    )
+      return "date-policy";
     if (current.overridden || current.actionSource === "explicit") {
       if (
         current.effectiveAction === "pseudonymize-entity" &&
@@ -308,6 +315,33 @@ export function StructuredClinicalExceptions({
     if (configuration.columns[index].effectiveAction === "study-id") return "chosen";
     if (confirmedExact(index)) return "chosen";
     return selectedTreatment(index) === null ? "pending" : "chosen";
+  };
+  const recommendations = useMemo(
+    () =>
+      clinicalPreservation?.onApplyRecommendations
+        ? clinicalRecommendations(
+            clinicalPreservation.scope,
+            manualIndices,
+            new Set([
+              ...(clinicalPreservation.decision?.columns.map((c) => c.columnIndex) ?? []),
+              ...(clinicalPreservation.exactDecisions?.map((c) => c.columnIndex) ?? []),
+            ])
+          )
+        : [],
+    [clinicalPreservation, manualIndices]
+  );
+  const recommendedByIndex = new Map(recommendations.map((c) => [c.index, c.action]));
+  const recommendationLabel = (index: number, category: ExceptionCategory): string => {
+    const recommended = recommendedByIndex.get(index);
+    return recommended === undefined
+      ? PROPOSAL_LABELS[inventory.columns[index].proposal]
+      : recommended === "exact-age"
+        ? "Propuesta: conservar edad exacta"
+        : recommended === "exact-care-date"
+          ? "Propuesta: conservar fecha exacta"
+          : recommended === "preserve-clinical"
+            ? "Propuesta: conservar"
+            : `Propuesta: ${treatmentLabel(recommended, category, index).toLocaleLowerCase("es")}`;
   };
   const detectionGroups = DETECTION_GROUPS.map((group) => ({
     label: group.label,
@@ -418,33 +452,40 @@ export function StructuredClinicalExceptions({
     <>
       {configuration.columns[column.columnIndex].effectiveAction === "study-id" ? (
         <span className="sx-d026-proposal">ID_ESTUDIO · identificación seleccionada</span>
-      ) : confirmedExact(column.columnIndex) ? (
-        <>
-          <span className="sx-d026-proposal">
-            {clinicalPreservation?.scope.preparation.status === "ready"
-              ? "Conservación exacta confirmada · comprobación superada"
-              : "Conservación exacta confirmada · pendiente de comprobación"}
-          </span>
-          <button
-            type="button"
-            aria-label={`Deshacer conservación exacta ${header(column.columnIndex)}`}
-            onClick={() => {
-              setAcknowledged(false);
-              if (
-                !clinicalPreservation?.onUndoExact?.(clinicalPreservation.scope, column.columnIndex)
-              )
-                setTreatmentError(true);
-            }}
-          >
-            Deshacer
-          </button>
-        </>
-      ) : displayedOptions(column.columnIndex).length > 0 ? (
+      ) : displayedOptions(column.columnIndex).length > 0 ||
+        exactOptions.has(column.columnIndex) ? (
         <select
           className="sx-d026-field"
           aria-label={`Tratamiento ${header(column.columnIndex)}`}
-          value={selectedTreatment(column.columnIndex) ?? ""}
+          value={
+            confirmedExact(column.columnIndex)?.treatment ??
+            selectedTreatment(column.columnIndex) ??
+            ""
+          }
           onChange={(event) => {
+            const raw = event.target.value;
+            const exact = exactOptions.get(column.columnIndex);
+            if (raw === "" && confirmedExact(column.columnIndex)) {
+              setTreatmentError(
+                !clinicalPreservation?.onUndoExact?.(clinicalPreservation.scope, column.columnIndex)
+              );
+              return;
+            }
+            if (
+              (raw === "exact-age" || raw === "exact-care-date") &&
+              raw === exact &&
+              clinicalPreservation?.onConfirmExact
+            ) {
+              setAcknowledged(false);
+              setTreatmentError(
+                !clinicalPreservation.onConfirmExact(
+                  clinicalPreservation.scope,
+                  column.columnIndex,
+                  raw
+                )
+              );
+              return;
+            }
             const choice = event.target.value as ExceptionTreatment | StructuredAction;
             if (
               !displayedOptions(column.columnIndex).includes(choice) ||
@@ -463,9 +504,18 @@ export function StructuredClinicalExceptions({
             }
           }}
         >
-          <option value="" disabled>
-            {PROPOSAL_LABELS[column.proposal]}
+          <option value="" disabled={!confirmedExact(column.columnIndex)}>
+            {confirmedExact(column.columnIndex)
+              ? "Deshacer conservación exacta"
+              : recommendationLabel(column.columnIndex, column.category)}
           </option>
+          {exactOptions.has(column.columnIndex) && !manual.has(column.columnIndex) && (
+            <option value={exactOptions.get(column.columnIndex)}>
+              {exactOptions.get(column.columnIndex) === "exact-age"
+                ? "Conservar edad exacta"
+                : "Conservar fecha exacta"}
+            </option>
+          )}
           {displayedOptions(column.columnIndex).map((treatment) => (
             <option
               key={treatment}
@@ -489,33 +539,6 @@ export function StructuredClinicalExceptions({
           clínico se conserva.
         </span>
       )}
-      {!confirmedExact(column.columnIndex) &&
-        exactOptions.has(column.columnIndex) &&
-        !manual.has(column.columnIndex) &&
-        clinicalPreservation?.onConfirmExact && (
-          <button
-            type="button"
-            className="sx-d026-button"
-            aria-label={`Conservar exacta ${header(column.columnIndex)}`}
-            onClick={() => {
-              setAcknowledged(false);
-              setTreatmentError(false);
-              if (
-                !clinicalPreservation.onConfirmExact?.(
-                  clinicalPreservation.scope,
-                  column.columnIndex,
-                  exactOptions.get(column.columnIndex)!
-                )
-              )
-                setTreatmentError(true);
-            }}
-          >
-            {exactOptions.get(column.columnIndex) === "exact-age"
-              ? "Conservar edad exacta"
-              : "Conservar fecha asistencial exacta"}{" "}
-            · pendiente de comprobación
-          </button>
-        )}
       {(column.category === "uncertain" || manualIndices.has(column.columnIndex)) &&
         renderResolution(column)}
     </>
@@ -565,6 +588,32 @@ export function StructuredClinicalExceptions({
               <p role="alert">
                 No se pudo aplicar el tratamiento. Revisa la configuración de la columna.
               </p>
+            )}
+            {recommendations.length > 0 && clinicalPreservation?.onApplyRecommendations && (
+              <div className="sx-d026-reason">
+                <strong>{recommendations.length} propuestas compatibles</strong>
+                <p>
+                  Conservar información clínica, tratar identificadores y eliminar datos
+                  prescindibles según las propuestas. Las elecciones que ya has realizado no
+                  cambian. Las cadenas clínicas se comprueban localmente.
+                </p>
+                <button
+                  type="button"
+                  className="sx-d026-button"
+                  onClick={() => {
+                    setTreatmentError(false);
+                    setAcknowledged(false);
+                    if (
+                      !clinicalPreservation.onApplyRecommendations?.(clinicalPreservation.scope, [
+                        ...manualIndices,
+                      ])
+                    )
+                      setTreatmentError(true);
+                  }}
+                >
+                  Aplicar propuestas recomendadas
+                </button>
+              </div>
             )}
             {detectionGroups.map((group) => {
               const pendingCount = group.columns.filter(

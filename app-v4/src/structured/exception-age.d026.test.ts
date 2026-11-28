@@ -28,7 +28,7 @@ describe("D026 B2.2b age treatment", () => {
         createStructuredConfiguration({ headers: ["PCR"], rows: [[47]] }),
         0
       )
-    ).toEqual([]);
+    ).toEqual(["remove"]);
   });
   it.each([
     ["age-band-5", ["45–49 años", "85–89 años", "90+ años", null, "50–54 años"]],

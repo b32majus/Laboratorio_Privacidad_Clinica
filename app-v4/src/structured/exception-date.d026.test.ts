@@ -35,7 +35,7 @@ describe("D026 date treatment choices", () => {
   });
   it("switches between derived date policy and removal without unlocking patient identity", () => {
     const c = applyExceptionTreatment(fixture(), 0, "date-policy");
-    expect(availableExceptionTreatments(c, 0)).toEqual(["date-policy", "remove"]);
+    expect(availableExceptionTreatments(c, 0)).toEqual(["date-policy", "care-year", "remove"]);
     expect(() => overrideColumnAction(c, 0, "remove")).toThrow();
     const removed = applyExceptionTreatment(c, 0, "remove");
     expect(removed.columns[0].dateRole).toBe("none");
@@ -58,7 +58,11 @@ describe("D026 date treatment choices", () => {
       rows: [["2026-01-12", "2026-01-13"]],
     });
     const configured = applyExceptionTreatment(c, 0, "date-policy");
-    expect(availableExceptionTreatments(configured, 1)).toEqual(["remove"]);
+    expect(availableExceptionTreatments(configured, 1)).toEqual([
+      "date-policy",
+      "care-year",
+      "remove",
+    ]);
     const next = applyExceptionTreatment(configured, 1, "remove");
     expect(next.columns[0].dateRole).toBe("visit");
     expect(plan(next).columns[1].disposition).toEqual({ kind: "remove" });

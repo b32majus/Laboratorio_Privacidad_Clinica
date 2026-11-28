@@ -1,3 +1,7 @@
+import {
+  clinicalRecommendations,
+  stageClinicalRecommendations,
+} from "./structured/clinical-recommendations.d026";
 import { assessTextResidualRisk } from "./privacy-gate/residual-risk.d026";
 import {
   bindBatchOutputAvailability,
@@ -1042,6 +1046,83 @@ export function useJobSession() {
       installStructured(configuration, kept, effective);
     },
     [installStructured, optionsForJob]
+  );
+
+  /** One deliberate confirmation of the visible current proposals. Stage all
+   * configuration changes first; issue clinical/exact receipts only against
+   * the newly installed scope. Failed receipts leave the gate blocked. */
+  const applyRecommendedClinicalTreatments = useCallback(
+    (expected: ClinicalPreservationScope, excluded: readonly number[]): boolean => {
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        job.currentStep !== "configure" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId ||
+        clinicalScopeRef.current !== expected
+      )
+        return false;
+      const previousClinical = clinicalDecisionRef.current;
+      const previousExact = exactStructuredRef.current;
+      const confirmed = new Set([
+        ...(previousClinical?.columns.map((c) => c.columnIndex) ?? []),
+        ...previousExact.map((c) => c.columnIndex),
+      ]);
+      const choices = clinicalRecommendations(expected, new Set(excluded), confirmed);
+      if (!choices.length) return false;
+      try {
+        const configuration = stageClinicalRecommendations(expected, choices);
+        const clinicalIndices = [
+          ...(previousClinical?.columns.map((c) => c.columnIndex) ?? []),
+          ...choices.filter((c) => c.action === "preserve-clinical").map((c) => c.index),
+        ];
+        const exactChoices = [
+          ...previousExact.map((r) => ({ index: r.columnIndex, treatment: r.treatment })),
+          ...choices.flatMap((c) =>
+            c.action === "exact-age" || c.action === "exact-care-date"
+              ? [{ index: c.index, treatment: c.action }]
+              : []
+          ),
+        ];
+        if (configuration !== expected.configuration) applyStructuredConfiguration(configuration);
+        const current = clinicalScopeRef.current;
+        if (
+          !current ||
+          current.configuration !== configuration ||
+          current.jobId !== job.id ||
+          current.plan.policyId !== job.policyId
+        )
+          return false;
+        const decision = clinicalIndices.length
+          ? confirmClinicalPreservationDecision(current, current, clinicalIndices, excluded)
+          : null;
+        if (clinicalIndices.length && !decision) return false;
+        const exact: ExactStructuredDecision[] = [];
+        for (const item of exactChoices) {
+          const receipt = confirmExactStructuredTreatment(
+            current,
+            current,
+            item.index,
+            item.treatment
+          );
+          if (!receipt) {
+            revokeClinicalPreservationDecision(decision);
+            for (const r of exact) revokeExactStructuredTreatment(r);
+            return false;
+          }
+          exact.push(receipt);
+        }
+        if (!decision && !exact.length) return true;
+        if (installPendingClinicalPlan(current, decision, exact)) return true;
+        revokeClinicalPreservationDecision(decision);
+        for (const r of exact) revokeExactStructuredTreatment(r);
+        return false;
+      } catch {
+        return false;
+      }
+    },
+    [applyStructuredConfiguration, installPendingClinicalPlan]
   );
 
   const updatePolicy = useCallback(
@@ -2423,6 +2504,7 @@ export function useJobSession() {
     undoClinicalPreservation,
 
     confirmClinicalPreservation,
+    applyRecommendedClinicalTreatments,
     invalidateClinicalPreservation,
     /**
      * Job-scoped structured output options (REC-04 WU-B, D-022), or `null`

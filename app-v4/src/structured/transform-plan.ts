@@ -55,10 +55,14 @@ import { resolveStructuredDateAgePolicy, type StructuredDateColumnRole } from ".
 import type { PrivacyPolicyId } from "../domain/job";
 import { ageBandActionAllowed, type AgeBandWidth } from "./age-band.d026";
 import { deriveExceptionInventory } from "./exception-inventory.d026";
+import { serviceKeepEligible } from "./exception-treatment.d026";
 
 /** Why a column cannot be exported safely. */
 export type StructuredUnsupportedReason =
-  "unknown-review-required" | "generalize-without-operator" | "unsupported-action";
+  | "unknown-review-required"
+  | "generalize-without-operator"
+  | "unsupported-action"
+  | "clinical-treatment-required";
 
 /** The exact disposition of one column in the productive pipeline. */
 export type StructuredColumnDisposition =
@@ -66,6 +70,7 @@ export type StructuredColumnDisposition =
       readonly kind: "date-age";
       readonly role: StructuredDateColumnRole;
       readonly precision?: "year";
+      readonly independent?: true;
     }
   | { readonly kind: "study-id" }
   | { readonly kind: "reuse-study-id"; readonly primaryColumnIndex: number }
@@ -137,6 +142,8 @@ function dispositionFor(
     case "reuse-study-id":
       return { kind: "unsupported", reason: "unsupported-action" };
     case "birth-year":
+    case "care-year":
+    case "care-date-policy":
       return { kind: "unsupported", reason: "unsupported-action" };
     case "date-policy":
       if (role === "visit") return { kind: "date-age", role: "visit-date" };
@@ -243,51 +250,95 @@ export function buildStructuredTransformPlan(
             kind: "preserve-clinical-pending" as const,
             schemaId: members.get(column.columnIndex)!,
           })
-        : column.effectiveAction === "birth-year"
+        : column.effectiveAction === "care-year" || column.effectiveAction === "care-date-policy"
           ? inventory.coverage.complete &&
-            inventory.columns[column.columnIndex]?.category === "birth-date" &&
+            inventory.columns[column.columnIndex]?.category === "care-date" &&
             column.effectiveClass === "quasi-identifier" &&
             !column.actionLocked &&
             !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
-            ageBandActionAllowed("birth-year", options.policyId)
-            ? { kind: "date-age", role: "birth-date", precision: "year" }
+            ageBandActionAllowed(column.effectiveAction, options.policyId)
+            ? {
+                kind: "date-age",
+                role: "visit-date",
+                independent: true,
+                ...(column.effectiveAction === "care-year" ? { precision: "year" as const } : {}),
+              }
             : { kind: "unsupported", reason: "unsupported-action" }
-          : column.effectiveAction === "generalize-entity"
-            ? column.effectiveClass === "quasi-identifier" &&
+          : column.effectiveAction === "birth-year"
+            ? inventory.coverage.complete &&
+              inventory.columns[column.columnIndex]?.category === "birth-date" &&
+              column.effectiveClass === "quasi-identifier" &&
+              !column.actionLocked &&
               !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
-              column.dateRole === "none" &&
-              (configuration.patientId.status !== "resolved" ||
-                configuration.patientId.columnIndex !== column.columnIndex) &&
-              inventory.coverage.complete &&
-              ["center", "locality"].includes(inventory.columns[column.columnIndex]?.category ?? "")
-              ? {
-                  kind: "generalize-entity",
-                  category: inventory.columns[column.columnIndex].category as "center" | "locality",
-                }
+              ageBandActionAllowed("birth-year", options.policyId)
+              ? { kind: "date-age", role: "birth-date", precision: "year" }
               : { kind: "unsupported", reason: "unsupported-action" }
-            : column.effectiveAction === "pseudonymize-entity"
-              ? inventory.coverage.complete &&
-                ["professional", "center", "locality"].includes(
+            : column.effectiveAction === "generalize-entity"
+              ? column.effectiveClass === "quasi-identifier" &&
+                !configuration.groupClassifiedIndices.includes(column.columnIndex) &&
+                column.dateRole === "none" &&
+                (configuration.patientId.status !== "resolved" ||
+                  configuration.patientId.columnIndex !== column.columnIndex) &&
+                inventory.coverage.complete &&
+                ["center", "locality"].includes(
                   inventory.columns[column.columnIndex]?.category ?? ""
                 )
                 ? {
-                    kind: "pseudonymize",
-                    prefix:
-                      entityPrefixes[
-                        ["professional", "center", "locality"].indexOf(
-                          inventory.columns[column.columnIndex].category
-                        )
-                      ],
+                    kind: "generalize-entity",
+                    category: inventory.columns[column.columnIndex].category as
+                      "center" | "locality",
                   }
                 : { kind: "unsupported", reason: "unsupported-action" }
-              : column.effectiveAction === "reuse-study-id" &&
-                  configuration.patientId.status === "resolved"
-                ? {
-                    kind: "reuse-study-id",
-                    primaryColumnIndex: configuration.patientId.columnIndex,
-                  }
-                : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
+              : column.effectiveAction === "pseudonymize-entity"
+                ? inventory.coverage.complete &&
+                  ["professional", "center", "locality"].includes(
+                    inventory.columns[column.columnIndex]?.category ?? ""
+                  )
+                  ? {
+                      kind: "pseudonymize",
+                      prefix:
+                        entityPrefixes[
+                          ["professional", "center", "locality"].indexOf(
+                            inventory.columns[column.columnIndex].category
+                          )
+                        ],
+                    }
+                  : { kind: "unsupported", reason: "unsupported-action" }
+                : column.effectiveAction === "reuse-study-id" &&
+                    configuration.patientId.status === "resolved"
+                  ? {
+                      kind: "reuse-study-id",
+                      primaryColumnIndex: configuration.patientId.columnIndex,
+                    }
+                  : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
   }));
+
+  // Protect the new semantic defaults without revoking existing explicit
+  // advanced decisions. Clinical recommendations always use the local text
+  // engine; the legacy manual preservation path remains subject to residual
+  // risk, and recognized identifying signals cannot be copied as clinical text.
+  for (const column of columns) {
+    const record = inventory.columns[column.columnIndex];
+    const state = configuration.columns[column.columnIndex];
+    const kind = column.disposition.kind;
+    if (kind === "study-id" || kind === "remove" || kind === "unsupported") continue;
+    if (
+      (record?.category === "clinical-text" &&
+        kind === "keep" &&
+        record.reasons.includes("content-signal-in-clinical-column")) ||
+      (record?.category === "clinical-service" &&
+        kind !== "free-text" &&
+        !(kind === "keep" && serviceKeepEligible(configuration, column.columnIndex))) ||
+      (record?.category === "disposable-location" &&
+        state.actionSource === "proposed" &&
+        !state.overridden)
+    ) {
+      columns[column.columnIndex] = {
+        ...column,
+        disposition: { kind: "unsupported", reason: "clinical-treatment-required" },
+      };
+    }
+  }
 
   const blockingColumns = columns
     .filter(

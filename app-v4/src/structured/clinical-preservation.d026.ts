@@ -8,6 +8,8 @@ import type { StructuredConfiguration } from "./configuration";
 import {
   deriveExceptionInventory,
   isControlledSexValue,
+  isControlledBloodGroupValue,
+  isControlledBloodPressureValue,
   type ExceptionInventoryCoverage,
 } from "./exception-inventory.d026";
 import { isBlankCell, type StructuredCell } from "./grid";
@@ -20,9 +22,39 @@ type ClinicalSchema = {
   readonly min: number;
   readonly max: number;
   readonly integer?: boolean;
-  readonly categorical?: "sex";
+  readonly categorical?: "sex" | "blood" | "bp";
 };
 const SCHEMAS: readonly ClinicalSchema[] = [
+  {
+    id: "blood-group-literal",
+    label: "Grupo sanguíneo (literal)",
+    aliases: ["grupo sanguineo", "grupo sangre", "blood group"],
+    min: 0,
+    max: 0,
+    categorical: "blood",
+  },
+  {
+    id: "bp-literal",
+    label: "Tensión arterial (literal)",
+    aliases: ["tension arterial", "presion arterial", "ta", "blood pressure"],
+    min: 0,
+    max: 0,
+    categorical: "bp",
+  },
+  {
+    id: "bp-systolic",
+    label: "Tensión sistólica",
+    aliases: ["tas", "tension sistolica", "presion sistolica"],
+    min: 40,
+    max: 350,
+  },
+  {
+    id: "bp-diastolic",
+    label: "Tensión diastólica",
+    aliases: ["tad", "tension diastolica", "presion diastolica"],
+    min: 20,
+    max: 250,
+  },
   {
     id: "existing-visit-number",
     label: "Número de visita original (sin reordenar)",
@@ -54,12 +86,32 @@ const SCHEMAS: readonly ClinicalSchema[] = [
     max: 9999,
   },
   { id: "dlqi", label: "DLQI", aliases: ["dlqi", "dlqi total"], min: 0, max: 30, integer: true },
-  { id: "weight-kg", label: "Peso (kg)", aliases: ["peso kg", "weight kg"], min: 0.1, max: 999 },
+  {
+    id: "weight-kg",
+    label: "Peso (kg)",
+    aliases: ["peso kg", "weight kg"],
+    min: 0.1,
+    max: 999,
+  },
   {
     id: "height-cm",
     label: "Talla (cm)",
     aliases: ["talla cm", "altura cm", "height cm"],
     min: 1,
+    max: 300,
+  },
+  {
+    id: "weight-unspecified",
+    label: "Peso (unidad no indicada)",
+    aliases: ["peso", "weight"],
+    min: 0.1,
+    max: 999,
+  },
+  {
+    id: "height-unspecified",
+    label: "Talla (unidad no indicada)",
+    aliases: ["talla", "altura", "height"],
+    min: 0.1,
     max: 300,
   },
   { id: "bmi", label: "Índice de masa corporal", aliases: ["imc", "bmi"], min: 1, max: 200 },
@@ -175,8 +227,14 @@ export function deriveClinicalPreservationCandidates(
       const cell = row[columnIndex];
       if (isBlankCell(cell)) continue;
       nonEmptyCount++;
-      if (schema.categorical === "sex") {
-        if (!isControlledSexValue(cell) || detectColumnContentSignals(String(cell)).length > 0)
+      if (schema.categorical) {
+        const valid =
+          schema.categorical === "sex"
+            ? isControlledSexValue(cell)
+            : schema.categorical === "blood"
+              ? isControlledBloodGroupValue(cell)
+              : isControlledBloodPressureValue(cell);
+        if (!valid || detectColumnContentSignals(String(cell)).length > 0)
           return record("incompatible-value");
         continue;
       }

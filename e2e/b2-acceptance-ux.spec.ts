@@ -24,7 +24,7 @@ async function openGroup(page: Page, name: string) {
   const group = page
     .locator("details.sx-d026-group")
     .filter({ has: page.getByText(name, { exact: true }) });
-  if ((await group.getAttribute("open")) === null) await group.locator("summary").click();
+  if ((await group.getAttribute("open")) === null) await group.locator("summary.sx-d026-group-summary").click();
   await expect(group).toHaveAttribute("open", "");
   return group;
 }
@@ -232,4 +232,112 @@ test("B2 · preserves existing visit sequence without sorting or overwriting it"
     .trim()
     .split(/\r?\n/);
   expect(out).toEqual(["ID_ESTUDIO,Visita_Num", "PAC_001,3", "PAC_001,1", "PAC_002,2"]);
+});
+
+test("B2 · realistic 32-column clinical table with one combined recommendation confirmation", async ({
+  page,
+}) => {
+  const source = readFileSync(path.resolve(__dirname, "fixtures/b2-clinical-32.csv"), "utf8");
+  await upload(page, source);
+  const fields = page.getByRole("region", { name: "Campos detectados" });
+  await expect(
+    fields.getByRole("button", { name: "Aplicar propuestas recomendadas" })
+  ).toBeVisible();
+  await page.screenshot({
+    path: test.info().outputPath("clinical-config-1440.png"),
+    fullPage: true,
+  });
+  await fields.getByRole("button", { name: "Aplicar propuestas recomendadas" }).click();
+  await expect(fields.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByLabel("Tratamiento Edad", { exact: true })).toHaveValue("exact-age");
+  await expect(page.getByLabel("Tratamiento Fecha_Alta", { exact: true })).toHaveValue(
+    "exact-care-date"
+  );
+  await expect(page.getByLabel("Tratamiento Servicio", { exact: true })).toHaveValue("keep");
+  for (const name of ["Planta", "Cama", "Codigo_Postal"])
+    await expect(page.getByLabel("Tratamiento " + name, { exact: true })).toHaveValue("remove");
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const output = readFileSync((await file.path())!, "utf8");
+  for (const value of [
+    "Asma",
+    "Budesonida",
+    "Metformina",
+    "Penicilina",
+    "200 mg",
+    "Neumología",
+    "Endocrinología",
+    "120/80",
+    "A+",
+    "0-",
+    "2024-03-12",
+    "2024-03-14",
+    "1972",
+    "1983",
+  ])
+    expect(output).toContain(value);
+  expect(output).not.toMatch(
+    /SINT-P001|EP-SINT-001|12345678Z|600123456|example\.invalid|1972-01-10|Calle Ficticia/
+  );
+  const header = output.split(/\r?\n/)[0];
+  for (const name of [
+    "DNI",
+    "Planta",
+    "Cama",
+    "Codigo_Postal",
+    "Telefono",
+    "Email_Contacto",
+    "Direccion",
+  ])
+    expect(header.split(",")).not.toContain(name);
+  await page.screenshot({
+    path: test.info().outputPath("clinical-result-1440.png"),
+    fullPage: true,
+  });
+  await page.setViewportSize({ width: 375, height: 900 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
+test("B2 · clinical recommendations do not silently preserve injected identifiers or malformed measurements", async ({
+  page,
+}) => {
+  const source = readFileSync(
+    path.resolve(__dirname, "fixtures/b2-clinical-32-adversarial.csv"),
+    "utf8"
+  );
+  await upload(page, source);
+  const fields = page.getByRole("region", { name: "Campos detectados" });
+  const uncertain = await openGroup(page, "Detecciones dudosas");
+  for (const name of ["Tension_Arterial", "Grupo_Sanguineo"]) {
+    const choice = uncertain.getByLabel("Tratamiento " + name, { exact: true });
+    await expect(choice.locator('option[value="keep"]')).toHaveCount(0);
+    await choice.selectOption("remove");
+  }
+  await fields.getByRole("button", { name: "Aplicar propuestas recomendadas" }).click();
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  await expect(
+    queue.getByRole("button", { name: /Diagnostico, fila 3.*Pendiente/i })
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(0);
+  await queue.getByRole("button", { name: /Diagnostico, fila 3/ }).click();
+  await page
+    .getByRole("complementary", { name: "Inspector del hallazgo" })
+    .getByRole("button", { name: "Aceptar propuesta", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const output = readFileSync((await file.path())!, "utf8");
+  expect(output).toContain("Diabetes tipo 2");
+  expect(output).not.toMatch(/87654321X|12345678Z|=A1|SINT-P001|EP-SINT-001/);
+  expect(output.split(/\r?\n/)[0]).not.toMatch(/Tension_Arterial|Grupo_Sanguineo/);
 });

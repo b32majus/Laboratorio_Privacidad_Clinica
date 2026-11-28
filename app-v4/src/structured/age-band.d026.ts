@@ -11,6 +11,8 @@ export { AGE_BAND_WIDTHS, type AgeBandWidth } from "../engine/age-operator";
 
 /** D026 policy eligibility; legacy UI calls without a policy remain accepted. */
 export function ageBandActionAllowed(action: string, policyId?: PrivacyPolicyId): boolean {
+  if (action === "care-year")
+    return policyId === undefined || ["standard", "strict", "external-ai"].includes(policyId);
   if (action === "birth-year")
     return policyId === undefined || policyId === "standard" || policyId === "strict";
   if (!action.startsWith("age-band-")) return true;

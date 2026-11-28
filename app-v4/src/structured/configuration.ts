@@ -98,6 +98,8 @@ export type StructuredAction =
   | "study-id"
   | "date-policy"
   | "birth-year"
+  | "care-date-policy"
+  | "care-year"
   | "remove"
   | "keep"
   | "pseudonymize"
@@ -116,6 +118,8 @@ export const STRUCTURED_ACTIONS: readonly StructuredAction[] = Object.freeze([
   "study-id",
   "date-policy",
   "birth-year",
+  "care-date-policy",
+  "care-year",
   "remove",
   "keep",
   "pseudonymize",
@@ -446,7 +450,9 @@ function resolveColumnState(
     actionSource: resolved.source,
     actionLocked: locked,
     allowedActions:
-      (resolved.action === "pseudonymize-entity" || resolved.action === "birth-year") && !locked
+      ["pseudonymize-entity", "birth-year", "care-date-policy", "care-year"].includes(
+        resolved.action
+      ) && !locked
         ? Object.freeze([...allowedActions, resolved.action] as StructuredAction[])
         : allowedActions,
     requiresReview: resolved.action === "review-required",
@@ -684,10 +690,11 @@ function buildConfiguration(
       normalizedActionOverrides[columnIndex] = action;
       continue;
     }
-    if (action === "birth-year") {
+    if (action === "birth-year" || action === "care-date-policy" || action === "care-year") {
       if (
         !ageInventory.coverage.complete ||
-        ageInventory.columns[columnIndex]?.category !== "birth-date" ||
+        ageInventory.columns[columnIndex]?.category !==
+          (action === "birth-year" ? "birth-date" : "care-date") ||
         (normalizedOverrides[columnIndex] ?? classification.columnClass) !== "quasi-identifier" ||
         normalizedGroupIndices.includes(columnIndex) ||
         (normalizedDateRoles[columnIndex] ?? "none") !== "none" ||
@@ -695,7 +702,7 @@ function buildConfiguration(
       ) {
         throw new StructuredConfigurationError(
           "invalid-action",
-          "El año de nacimiento requiere una columna de nacimiento compatible."
+          "La reducción de fecha requiere una columna temporal compatible."
         );
       }
       normalizedActionOverrides[columnIndex] = action;
@@ -970,7 +977,9 @@ export function setStructuredDateRole(
         })
       : Object.fromEntries(
           Object.entries(configuration.actionOverrides).filter(
-            ([key, action]) => Number(key) !== columnIndex || action !== "birth-year"
+            ([key, action]) =>
+              Number(key) !== columnIndex ||
+              !["birth-year", "care-date-policy", "care-year"].includes(action)
           )
         ),
     configuration.groupClassifiedIndices
@@ -1046,7 +1055,10 @@ export function selectPatientIdColumn(
       Object.entries(nextActionOverrides).filter(
         ([key, action]) =>
           action !== "reuse-study-id" &&
-          !(action === "birth-year" && configuration.grid.headers[Number(key)] === header)
+          !(
+            ["birth-year", "care-date-policy", "care-year"].includes(action) &&
+            configuration.grid.headers[Number(key)] === header
+          )
       )
     );
   }
@@ -1121,17 +1133,18 @@ export function overrideColumnAction(
   const isPatientIdColumn =
     configuration.patientId.status === "resolved" &&
     configuration.patientId.columnIndex === columnIndex;
-  if (action === "birth-year") {
+  if (action === "birth-year" || action === "care-date-policy" || action === "care-year") {
     const inventory = deriveExceptionInventory(configuration);
     if (
       !inventory.coverage.complete ||
-      inventory.columns[columnIndex]?.category !== "birth-date" ||
+      inventory.columns[columnIndex]?.category !==
+        (action === "birth-year" ? "birth-date" : "care-date") ||
       column.effectiveClass !== "quasi-identifier" ||
       column.actionLocked
     )
       throw new StructuredConfigurationError(
         "invalid-action",
-        "El año de nacimiento requiere una columna de nacimiento compatible."
+        "La reducción de fecha requiere una columna temporal compatible."
       );
     return buildConfiguration(
       configuration.grid,

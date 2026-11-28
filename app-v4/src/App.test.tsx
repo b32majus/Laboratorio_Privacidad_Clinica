@@ -1781,11 +1781,8 @@ describe("App structured Configure workspace (T20 #24)", () => {
       })
     );
     fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Continuar a la comprobación de privacidad" })
-    );
-    await waitFor(() => expect(taskButton("Ir al resultado")).toBeEnabled());
-    fireEvent.click(taskButton("Ir al resultado"));
+    await waitFor(() => expect(taskButton("Ver resultado")).toBeEnabled());
+    fireEvent.click(taskButton("Ver resultado"));
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();

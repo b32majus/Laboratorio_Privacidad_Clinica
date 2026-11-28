@@ -38,6 +38,7 @@ export type ExceptionCategory =
   | "clinical-service"
   | "clinical-text"
   | "disposable-location"
+  | "episode-id"
   | "locality"
   | "age"
   | "birth-date"
@@ -102,6 +103,7 @@ const PROPOSAL_BY_CATEGORY: Readonly<Record<ExceptionCategory, ExceptionProposal
   "clinical-service": "preserve-proposed",
   "clinical-text": "preserve-proposed",
   "disposable-location": "remove",
+  "episode-id": "pseudonymize",
   locality: "pseudonymize",
   age: "preserve-proposed",
   "birth-date": "review",
@@ -334,6 +336,8 @@ type HeaderState =
   | { readonly kind: "unresolved-date" }
   | { readonly kind: "family"; readonly family: HeaderFamily }
   | { readonly kind: "categorical-sex" }
+  | { readonly kind: "categorical-blood" }
+  | { readonly kind: "categorical-bp" }
   | { readonly kind: "unrecognised" };
 
 /**
@@ -386,6 +390,20 @@ function analyseHeaders(headers: readonly string[]): readonly HeaderState[] {
       ].includes(key)
     )
       return { kind: "family", family: "clinical-text" } as const;
+    if (
+      [
+        "codigo episodio",
+        "codigo del episodio",
+        "id episodio",
+        "id de episodio",
+        "episode id",
+      ].includes(key)
+    )
+      return { kind: "family", family: "episode-id" } as const;
+    if (["grupo sanguineo", "grupo sangre", "blood group"].includes(key))
+      return { kind: "categorical-blood" } as const;
+    if (["tension arterial", "presion arterial", "ta", "blood pressure"].includes(key))
+      return { kind: "categorical-bp" } as const;
     if (key === "sexo" || key === "sex") return { kind: "categorical-sex" } as const;
     const match = matchHeaderTokens(key.split(" "));
     if (match !== null) {
@@ -411,6 +429,8 @@ type ColumnFlags = {
   date: boolean;
   signals: Set<ColumnContentSignal>;
   allSexValues: boolean;
+  allBloodValues: boolean;
+  allBpValues: boolean;
 };
 
 /** Literal, controlled vocabulary only; no inference of what M/F means. */
@@ -421,6 +441,25 @@ export function isControlledSexValue(cell: StructuredCell): boolean {
   );
 }
 
+/** Narrow literal forms; do not reinterpret blood type or blood pressure. */
+export function isControlledBloodGroupValue(cell: StructuredCell): boolean {
+  return (
+    typeof cell === "string" &&
+    /^(?:A|B|AB|0|O)(?:[ ]?(?:[+-]|Rh[ ]?[+-]|positivo|negativo))?$/iu.test(cell)
+  );
+}
+export function isControlledBloodPressureValue(cell: StructuredCell): boolean {
+  if (typeof cell !== "string") return false;
+  const match = /^(\d{2,3})\s*\/\s*(\d{2,3})(?:\s*mmHg)?$/iu.exec(cell);
+  return (
+    !!match &&
+    Number(match[1]) >= 40 &&
+    Number(match[1]) <= 350 &&
+    Number(match[2]) >= 20 &&
+    Number(match[2]) <= 250 &&
+    Number(match[1]) >= Number(match[2])
+  );
+}
 function cellKind(cell: StructuredCell, recognizeDecimalComma = false): CellKind | null {
   if (cell === null) return null;
   if (typeof cell === "number") return Number.isFinite(cell) ? "number" : "text";
@@ -493,6 +532,12 @@ function classifyFamily(
   }
 
   if (family === "clinical-service" || family === "clinical-text") {
+    if (flags.date || flags.boolean || (flags.text && flags.number))
+      return uncertainResult(columnIndex, [
+        familyReason,
+        ...contentReasons,
+        "incompatible-value-type",
+      ]);
     // This is a semantic proposal, not permission to copy these cells. The
     // local text-review engine remains the productive route for arbitrary text.
     return {
@@ -505,7 +550,7 @@ function classifyFamily(
       ],
     };
   }
-  if (family === "patient-id" || family === "direct-contact") {
+  if (family === "patient-id" || family === "direct-contact" || family === "episode-id") {
     if (flags.date || flags.boolean) {
       return uncertainResult(columnIndex, [
         familyReason,
@@ -580,6 +625,14 @@ function classifyColumn(columnIndex: number, state: HeaderState, flags: ColumnFl
       return uncertainResult(columnIndex, ["header-conflict"]);
     case "unresolved-date":
       return uncertainResult(columnIndex, ["header-date-role-unresolved"]);
+    case "categorical-blood":
+      return flags.nonEmpty && flags.allBloodValues && flags.signals.size === 0
+        ? { columnIndex, category: "no-signal", reasons: ["controlled-blood-group"] }
+        : uncertainResult(columnIndex, ["incompatible-value-type"]);
+    case "categorical-bp":
+      return flags.nonEmpty && flags.allBpValues && flags.signals.size === 0
+        ? { columnIndex, category: "no-signal", reasons: ["controlled-blood-pressure"] }
+        : uncertainResult(columnIndex, ["incompatible-value-type"]);
     case "categorical-sex":
       if (flags.nonEmpty && flags.allSexValues && flags.signals.size === 0)
         return { columnIndex, category: "no-signal", reasons: ["controlled-sex-category"] };
@@ -630,6 +683,8 @@ export function deriveExceptionInventory(
     date: false,
     signals: new Set<ColumnContentSignal>(),
     allSexValues: true,
+    allBloodValues: true,
+    allBpValues: true,
   }));
 
   let scannedCells = 0;
@@ -647,6 +702,16 @@ export function deriveExceptionInventory(
       columnFlags.nonEmpty = true;
       if (headerStates[columnIndex].kind === "categorical-sex" && !isControlledSexValue(cell))
         columnFlags.allSexValues = false;
+      if (
+        headerStates[columnIndex].kind === "categorical-blood" &&
+        !isControlledBloodGroupValue(cell)
+      )
+        columnFlags.allBloodValues = false;
+      if (
+        headerStates[columnIndex].kind === "categorical-bp" &&
+        !isControlledBloodPressureValue(cell)
+      )
+        columnFlags.allBpValues = false;
       const kind = cellKind(cell, options.recognizeDecimalComma === true);
       if (kind !== null) columnFlags[kind] = true;
       for (const signal of cellSignals(cell)) columnFlags.signals.add(signal);

@@ -506,8 +506,9 @@ export function assessStructuredResidualRisk(
   const protectedIndices = inventory.columns
     .filter(
       (c) =>
-        ["patient-id", "patient-name", "direct-contact", "professional"].includes(c.category) ||
-        configuration.columns[c.columnIndex]?.effectiveClass === "identifier"
+        ["patient-id", "patient-name", "direct-contact", "professional", "episode-id"].includes(
+          c.category
+        ) || configuration.columns[c.columnIndex]?.effectiveClass === "identifier"
     )
     .map((c) => c.columnIndex);
   // The selected patient authority is protected even if the header was arbitrary.
