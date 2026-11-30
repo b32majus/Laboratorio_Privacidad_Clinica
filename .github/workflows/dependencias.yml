@@ -1,0 +1,18 @@
+name: dependencias
+
+# Bloquea el PR solo si introduce vulnerabilidades conocidas nuevas en las dependencias.
+# Las que ya existen se tratan como tarea propia (CODING_STANDARDS.md §7).
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+  security-events: write
+
+jobs:
+  osv-nuevas:
+    uses: google/osv-scanner-action/.github/workflows/osv-scanner-reusable-pr.yml@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+    with:
+      upload-sarif: false
