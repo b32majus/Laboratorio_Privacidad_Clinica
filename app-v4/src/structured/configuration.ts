@@ -37,7 +37,7 @@ import {
 import type { ColumnSampleType } from "./column-profile";
 import { isBlankCell, type StructuredGrid } from "./grid";
 import { resolvePatientIdColumn, type PatientIdResolution } from "./patient-id";
-import { deriveExceptionInventory } from "./exception-inventory.d026";
+import { deriveExceptionInventory, rawKeepRequiresLocalReview } from "./exception-inventory.d026";
 
 /** Machine-readable codes carried by {@link StructuredConfigurationError}. */
 export type StructuredConfigurationErrorCode =
@@ -200,7 +200,7 @@ export type StructuredColumnState = {
    * their derived action). Never an unconstrained editor.
    */
   readonly allowedActions: readonly StructuredAction[];
-  /** True exactly when the effective Action is `review-required` (fail-closed review). */
+  /** Unresolved action or a proposed raw KEEP that requires local text review. */
   readonly requiresReview: boolean;
   /** Confidence of the automatic classification (0..1), for human review. */
   readonly confidence: number;
@@ -412,7 +412,8 @@ function resolveColumnState(
   isPatientIdColumn: boolean,
   ageEligible = false,
   aliasEligible = false,
-  generalizeEntityEligible = false
+  generalizeEntityEligible = false,
+  rawKeepNeedsReview: () => boolean = () => false
 ): StructuredColumnState {
   const detectedClass = classification.columnClass;
   const effectiveClass = override ?? detectedClass;
@@ -455,7 +456,8 @@ function resolveColumnState(
       ) && !locked
         ? Object.freeze([...allowedActions, resolved.action] as StructuredAction[])
         : allowedActions,
-    requiresReview: resolved.action === "review-required",
+    requiresReview:
+      resolved.action === "review-required" || (resolved.action === "keep" && rawKeepNeedsReview()),
     confidence: classification.confidence,
     evidence: Object.freeze([...classification.evidence]),
     matchedBy: classification.matchedBy,
@@ -769,7 +771,14 @@ function buildConfiguration(
         ["center", "locality"].includes(
           ageInventory.columns[classification.column.columnIndex]?.category ?? ""
         ) &&
-        !normalizedGroupIndices.includes(classification.column.columnIndex)
+        !normalizedGroupIndices.includes(classification.column.columnIndex),
+      () =>
+        rawKeepRequiresLocalReview(
+          grid,
+          ageInventory.columns[classification.column.columnIndex],
+          normalizedOverrides[classification.column.columnIndex] !== undefined ||
+            normalizedActionOverrides[classification.column.columnIndex] !== undefined
+        )
     )
   );
   const columnsRequiringReview = columns

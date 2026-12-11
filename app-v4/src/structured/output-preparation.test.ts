@@ -34,7 +34,7 @@ function readyConfig() {
   let config = createStructuredConfiguration(GRID, { selectedPatientIdColumn: "NHC" });
   config = overrideColumnClass(config, 1, "insensitive");
   config = overrideColumnClass(config, 2, "insensitive");
-  config = overrideColumnClass(config, 3, "insensitive");
+  // Diagnosis retains its unchanged legacy default; this test targets output options.
   return config;
 }
 
@@ -170,7 +170,6 @@ describe("Visita_Num — row-order occurrence per patient", () => {
     config = overrideColumnClass(config, 0, "insensitive");
     config = overrideColumnClass(config, 1, "insensitive");
     config = overrideColumnClass(config, 2, "insensitive");
-    config = overrideColumnClass(config, 3, "insensitive");
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     const preparation = prepareStructuredOutput(config, plan, {
       outputOptions: createDefaultStructuredOutputOptions(false),

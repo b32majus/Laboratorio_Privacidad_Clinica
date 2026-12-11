@@ -185,7 +185,9 @@ function treatmentOptions(
     case "no-signal":
       // Explicit removal is always a loss-only choice. Text review never
       // grants KEEP; it still requires the current per-cell review and gate.
-      return column.inferredType === "text" && column.allowedActions.includes("process-as-text")
+      return column.inferredType === "text" &&
+        (column.allowedActions.includes("process-as-text") ||
+          (column.effectiveAction === "keep" && column.requiresReview))
         ? ["process-as-text", "remove"]
         : ["remove"];
     default:
@@ -347,7 +349,9 @@ export function applyExceptionTreatment(
       );
     case "process-as-text":
       return overrideColumnAction(
-        category === "clinical-text" || category === "clinical-service"
+        category === "clinical-text" ||
+          category === "clinical-service" ||
+          !configuration.columns[index].allowedActions.includes("process-as-text")
           ? overrideColumnClass(configuration, index, "quasi-identifier")
           : configuration,
         index,

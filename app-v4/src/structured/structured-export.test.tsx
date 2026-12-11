@@ -849,7 +849,7 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     });
     configuration = overrideColumnClass(configuration, 1, "insensitive");
     configuration = overrideColumnClass(configuration, 2, "insensitive");
-    configuration = overrideColumnClass(configuration, 3, "insensitive");
+    // The unchanged diagnosis default is not an advanced KEEP override.
     const plan = buildStructuredTransformPlan(configuration, {
       policyId: "external-ai",
       jobSeed: seed,
@@ -890,7 +890,6 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     act(() => result.current.installStructuredGrid(GAP06_EDAD_GRID));
     act(() => result.current.selectStructuredPatientId("NHC"));
     act(() => result.current.overrideStructuredColumn(2, "insensitive"));
-    act(() => result.current.overrideStructuredColumn(3, "insensitive"));
     act(() => {
       expect(
         result.current.confirmExactStructuredClinical(result.current.structured!, 1, "exact-age")

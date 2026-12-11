@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createStructuredConfiguration,
   overrideColumnClass,
+  overrideColumnAction,
   selectPatientIdColumn,
 } from "./configuration";
 import { applyExceptionTreatment, availableExceptionTreatments } from "./exception-treatment.d026";
@@ -354,4 +355,38 @@ it("Astra A01 · a doubtful clinical measurement cannot disappear on an implicit
     { original: "125/80", transformed: null },
     { original: "12345678Z", transformed: null },
   ]);
+});
+
+describe("Astra residual: advanced classification is not a review receipt", () => {
+  it.each(["sensitive", "insensitive", "quasi-identifier"] as const)(
+    "blocks raw clinical KEEP under %s, even for a late labelled identifier",
+    (classification) => {
+      const rows = Array.from({ length: 40 }, (_, i) => [
+        "P-" + i,
+        i === 37 ? "Paciente: Persona Ficticia." : "Asma",
+      ]);
+      const original = createStructuredConfiguration(
+        { headers: ["NHC", "Diagnostico"], rows },
+        { selectedPatientIdColumn: "NHC" }
+      );
+      expect(original.columns[1].requiresReview).toBe(true);
+      let c = overrideColumnClass(original, 1, classification);
+      if (classification === "quasi-identifier") c = overrideColumnAction(c, 1, "keep");
+      expect(c.columns[1].requiresReview).toBe(true);
+      expect(plan(c).columns[1].disposition).toMatchObject({
+        kind: "unsupported",
+        reason: "clinical-treatment-required",
+      });
+      expect(prepareStructuredOutput(c, plan(c)).status).toBe("blocked");
+      const routed = applyExceptionTreatment(c, 1, "process-as-text");
+      expect(plan(routed).columns[1].disposition.kind).toBe("free-text");
+      expect(prepareStructuredOutput(routed, plan(routed)).status).toBe("blocked");
+    }
+  );
+  it("does not grant a raw clinical KEEP merely because the explicit class is changed", () => {
+    const c = createStructuredConfiguration({ headers: ["Diagnostico"], rows: [["Asma"]] });
+    const changed = overrideColumnClass(c, 0, "insensitive");
+    expect(changed.columns[0].requiresReview).toBe(true);
+    expect(plan(changed).columns[0].disposition.kind).toBe("unsupported");
+  });
 });

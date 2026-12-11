@@ -319,6 +319,11 @@ export function StructuredClinicalExceptions({
   const rowState = (index: number): "chosen" | "pending" => {
     if (configuration.columns[index].effectiveAction === "study-id") return "chosen";
     if (confirmedExact(index)) return "chosen";
+    if (
+      configuration.columns[index].effectiveAction === "keep" &&
+      configuration.columns[index].requiresReview
+    )
+      return "pending";
     return selectedTreatment(index) === null ? "pending" : "chosen";
   };
   const reconfirmationChoices = useMemo(

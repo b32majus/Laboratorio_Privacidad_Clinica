@@ -513,3 +513,31 @@ test("Astra A04/A05 · truthful text status, short mobile treatment labels, resu
   await expect(aside).toContainText(/\d+ celdas procesadas · 0 decisiones pendientes · 0 errores/);
   await expect(aside).not.toContainText(/columnas por analizar/);
 });
+
+test("Astra residual · advanced KEEP cannot settle clinical text with a labelled identity", async ({
+  page,
+}) => {
+  await upload(page, "NHC,Diagnostico\nP-001,Asma\nP-002,Paciente: Carmen Sánchez.\n");
+  const advanced = page.locator("details.sx-d026-advanced");
+  await advanced.locator(":scope > summary").click();
+  const row = advanced
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "Diagnostico", exact: true }) });
+  await expect(row).toContainText("Conservar · requiere revisión local");
+  await expect(row).toContainText("Requiere revisión");
+  await row.getByRole("button", { name: "Diagnostico", exact: true }).click();
+  await advanced
+    .getByLabel("Clasificación del revisor para Diagnostico")
+    .selectOption("insensitive");
+  await expect(row).toContainText("Conservar · requiere revisión local");
+  await expect(row).toContainText("Requiere revisión");
+  await advanced.locator(":scope > summary").click();
+  const treatment = page.getByLabel("Tratamiento Diagnostico", { exact: true });
+  if (!(await treatment.isVisible())) await openGroup(page, "Información clínica");
+  await treatment.selectOption("process-as-text");
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  await expect(queue.getByRole("button", { name: /Diagnostico, fila 2/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(0);
+});

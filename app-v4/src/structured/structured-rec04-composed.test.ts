@@ -179,7 +179,7 @@ function configured(grid: StructuredGrid): StructuredConfiguration {
   configuration = overrideColumnAction(configuration, 6, "process-as-text");
   configuration = overrideColumnClass(configuration, 7, "insensitive");
   configuration = overrideColumnClass(configuration, 8, "insensitive");
-  configuration = overrideColumnClass(configuration, 9, "insensitive");
+  configuration = overrideColumnAction(configuration, 9, "process-as-text");
   return configuration;
 }
 
@@ -375,7 +375,9 @@ describe("WU-D — custom prefix and visit numbering reach Safe CSV consistently
     expect(preparation.output.safe.rows[0][5]).toBe("Gripe A");
 
     // Reviewed free text equals canonical getFinalText; the blank stays blank.
-    const finals = state.cells.map((cell) => (cell.ok ? getFinalText(cell.session) : "<failed>"));
+    const finals = state.cells
+      .filter((cell) => cell.cell.columnIndex === 6)
+      .map((cell) => (cell.ok ? getFinalText(cell.session) : "<failed>"));
     expect(finals).toHaveLength(2);
     expect(preparation.output.safe.rows.map((row) => row[6])).toEqual([finals[0], finals[1], null]);
 
@@ -507,8 +509,10 @@ describe("WU-D — Confidential XLSX from the composed hospital output", () => {
     // Kept Safe-only clinical content is never pulled into the audit.
     expect(table).not.toContain("Gripe A");
     expect(table).not.toContain("Fractura");
-    expect(table).not.toContain("nota simple");
-    expect(table).not.toContain("=CMD(1)");
+    // Observaciones now uses the reviewed free-text route, with its own correspondence.
+    expect(table).toContain("Observaciones");
+    expect(table).toContain("nota simple");
+    expect(table).toContain("=CMD(1)");
 
     const metadata = Object.values(workbook.sheet("Metadata").cells)
       .map((cell) => String(cell?.v ?? ""))

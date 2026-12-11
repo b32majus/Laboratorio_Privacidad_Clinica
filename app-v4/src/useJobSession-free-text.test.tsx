@@ -237,7 +237,8 @@ describe("WU-C bridge — configuration change that alters the cell set invalida
       result.current.overrideStructuredColumn(1, "insensitive");
     });
     expect(result.current.structuredFreeText).toBeNull();
-    expect(result.current.job?.outputs.safeOutputReady).toBe(true);
+    expect(result.current.structured?.configuration.columns[1].requiresReview).toBe(true);
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
   });
 });
 

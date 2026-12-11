@@ -1402,7 +1402,9 @@ function ComparisonRow(props: {
         )}
       </td>
       <td className={cellClass}>
-        {ACTION_LABELS[column.effectiveAction]}
+        {column.effectiveAction === "keep" && column.requiresReview
+          ? "Conservar · requiere revisión local"
+          : ACTION_LABELS[column.effectiveAction]}
         {column.actionSource === "explicit" && (
           <p className="mt-1 text-xs font-semibold text-primary-dark">{EXPLICIT_ACTION_MARKER}</p>
         )}
@@ -1510,7 +1512,9 @@ function ColumnInspector(props: {
         <div className="flex flex-wrap gap-2">
           <dt className="font-semibold">Tratamiento efectivo:</dt>
           <dd>
-            {ACTION_LABELS[column.effectiveAction]}
+            {column.effectiveAction === "keep" && column.requiresReview
+              ? "Conservar · requiere revisión local"
+              : ACTION_LABELS[column.effectiveAction]}
             {column.actionSource === "explicit" ? ` (${EXPLICIT_ACTION_MARKER})` : ""}
             {column.actionSource === "proposed" &&
             column.effectiveAction === "pseudonymize" &&
@@ -1532,6 +1536,13 @@ function ColumnInspector(props: {
         )}
       </dl>
 
+      {column.effectiveAction === "keep" && column.requiresReview && (
+        <p className="mt-3 text-sm font-semibold text-primary-dark">
+          Conservar sin revisar no autoriza la salida. Elige «Revisar el texto de las celdas» en los
+          tratamientos disponibles o vuelve a los campos detectados para comprobar localmente el
+          contenido clínico.
+        </p>
+      )}
       <label htmlFor={selectId} className="mt-3 block text-sm font-semibold text-neutral-800">
         Clasificación del revisor para {columnName}
       </label>
@@ -1606,6 +1617,7 @@ function ColumnInspector(props: {
                   disabled={!ageBandActionAllowed(action, policyId)}
                 >
                   {ACTION_LABELS[action]}
+                  {action === "keep" && column.requiresReview ? " · requiere revisión local" : ""}
                   {!ageBandActionAllowed(action, policyId) ? " · No permitido por la política" : ""}
                 </option>
               ))}

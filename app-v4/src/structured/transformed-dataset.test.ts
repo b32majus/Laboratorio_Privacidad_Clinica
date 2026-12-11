@@ -120,7 +120,10 @@ describe("Windows-1252/structured output — Safe vs Confidential separation", (
     config = overrideColumnClass(config, 3, "insensitive"); // Diagnostico: sensitive -> insensitive
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     const diagnosis = plan.columns.find((column) => column.header === "Diagnostico");
-    expect(diagnosis?.disposition).toEqual({ kind: "keep" });
+    expect(diagnosis?.disposition).toMatchObject({
+      kind: "unsupported",
+      reason: "clinical-treatment-required",
+    });
     // And the sensitive default IS keep (D-021: no codify user-facing action).
     const sensitivePlan = buildStructuredTransformPlan(
       createStructuredConfiguration(GRID, { selectedPatientIdColumn: "Paciente" }),

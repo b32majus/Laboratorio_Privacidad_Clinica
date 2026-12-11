@@ -1,3 +1,4 @@
+import { hasDirectSignal } from "./direct-signal.d026";
 /**
  * D-026 B1 advisory exception inventory for V4 structured ingest
  * (SPEC_PRIVACIDAD_CLINICA_POR_EXCEPCIONES_D026_20261124 §4-§5).
@@ -731,4 +732,36 @@ export function deriveExceptionInventory(
     columns: Object.freeze(columns),
     coverage: Object.freeze({ scannedCells, totalCells, complete }),
   });
+}
+
+/** Early, bounded guard for the observed advanced KEEP ambiguity. Reuse
+ * the high-signal predicate from residual risk before permitting raw KEEP,
+ * irrespective of class. An explicit legacy override of a recognized
+ * clinical or narrative field also cannot substitute for local text review.
+ * Unmodified, signal-free legacy defaults are deliberately not redefined
+ * here; D026 recommendations still route clinical strings through review. */
+export function rawKeepRequiresLocalReview(
+  grid: StructuredConfiguration["grid"],
+  record: ExceptionColumnRecord | undefined,
+  manual: boolean
+): boolean {
+  if (!record || record.reasons.includes("coverage-incomplete")) return true;
+  const recognizedText =
+    record.category === "clinical-text" ||
+    record.reasons.includes("header:clinical-text") ||
+    record.reasons.includes("header:free-text");
+  if (!recognizedText && !["free-text", "uncertain", "clinical-service"].includes(record.category))
+    return false;
+  let characters = 0;
+  for (const row of grid.rows) {
+    const value = row[record.columnIndex];
+    if (isBlankCell(value)) continue;
+    const raw = String(value);
+    characters += raw.length;
+    if (raw.length > 1_000_000 || characters > 20_000_000) return true;
+    if (typeof value === "string" && hasDirectSignal(raw)) return true;
+    if (manual && recognizedText && typeof value === "string" && cellKind(value) !== "number")
+      return true;
+  }
+  return false;
 }

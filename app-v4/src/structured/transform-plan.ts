@@ -313,10 +313,9 @@ export function buildStructuredTransformPlan(
                   : dispositionFor(column.effectiveAction, column.effectiveClass, column.dateRole),
   }));
 
-  // Protect the new semantic defaults without revoking existing explicit
-  // advanced decisions. Clinical recommendations always use the local text
-  // engine; the legacy manual preservation path remains subject to residual
-  // risk, and recognized identifying signals cannot be copied as clinical text.
+  // Classification is not a review receipt. A raw KEEP of arbitrary text
+  // that requires local review cannot enter a productive output, including
+  // from the advanced class/action selector.
   for (const column of columns) {
     const record = inventory.columns[column.columnIndex];
     const state = configuration.columns[column.columnIndex];
@@ -338,6 +337,7 @@ export function buildStructuredTransformPlan(
     }
     if (kind === "study-id" || kind === "remove" || kind === "unsupported") continue;
     if (
+      (kind === "keep" && state.requiresReview) ||
       (record?.category === "clinical-text" &&
         kind === "keep" &&
         record.reasons.includes("content-signal-in-clinical-column")) ||

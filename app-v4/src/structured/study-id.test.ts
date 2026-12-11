@@ -123,8 +123,7 @@ describe("study-id plan — productive disposition", () => {
       headers: ["NHC", "Nombre", "Diagnostico"],
       rows: [["P-001", "Ana", "Gripe A"]],
     };
-    let config = createStructuredConfiguration(grid, { selectedPatientIdColumn: "NHC" });
-    config = overrideColumnClass(config, 2, "insensitive");
+    const config = createStructuredConfiguration(grid, { selectedPatientIdColumn: "NHC" });
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     const byHeader = new Map(plan.columns.map((column) => [column.header, column.disposition]));
     expect(byHeader.get("NHC")).toEqual({ kind: "study-id" });
