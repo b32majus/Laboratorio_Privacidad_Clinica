@@ -4746,3 +4746,89 @@
 }
 .sophilux-shell .sx-structured-task .sx-d026-inline-resolution summary { cursor: pointer; font-weight: 600; }
 .sophilux-shell .sx-structured-task .sx-d026-inline-field { display: grid; gap: 4px; margin: 7px 0; min-width: 0; }
+
+/* Astra A04/A05: bounded dialog, real actions in the workspace, readable labels. */
+.sophilux-shell .sx-v3-policy-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  padding: 0;
+}
+.sophilux-shell .sx-v3-policy-dialog-body {
+  padding: 20px 24px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sophilux-shell .sx-v3-policy-dialog-actions {
+  flex: 0 0 auto;
+  margin: 0;
+  border-top: 1px solid var(--sx-line);
+  padding: 12px 24px;
+  background: #faf8f5;
+}
+.sophilux-shell .sx-v3-policy-choice { min-height: 0; gap: 5px; }
+.sophilux-shell .sx-policy-full-rules {
+  font-size: 13px;
+  color: var(--sx-ink);
+  padding: 10px 0;
+  border-top: 1px solid var(--sx-line);
+}
+.sophilux-shell .sx-policy-full-rules summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-policy-full-rules > div { margin-block: 8px; }
+.sophilux-shell .sx-cells-task .sx-cells-next-actions {
+  flex-basis: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.sophilux-shell .sx-cells-next-actions [aria-label="Siguientes acciones"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sophilux-shell .sx-cells-reprocess {
+  font-size: 13px;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-cells-reprocess summary { cursor: pointer; color: var(--sx-rose-deep); }
+.sophilux-shell .sx-cells-reprocess > p { margin-block: 6px; }
+.sophilux-shell .sx-structured-task .sx-d026-treatment-description {
+  display: block;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-field { max-width: 100%; }
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-review-task .sx-v3-review-main .sx-review-document
+  [role="group"][aria-label="Texto del documento con hallazgos"] {
+    max-height: 320px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+@media (max-width: 700px) {
+  .sophilux-shell .sx-v3-policy-dialog {
+    max-height: calc(100dvh - 20px);
+  }
+  .sophilux-shell .sx-v3-policy-dialog-body { padding: 14px 14px 8px; }
+  .sophilux-shell .sx-v3-policy-dialog-actions {
+    flex-direction: row;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .sophilux-shell .sx-v3-policy-dialog-actions > button { flex: 1; padding-inline: 8px; }
+  .sophilux-shell .sx-v3-policy-options { margin-block: 12px 8px; gap: 7px; }
+  .sophilux-shell .sx-v3-policy-choice { padding: 10px; }
+  .sophilux-shell .sx-v3-policy-choice[aria-checked="true"] { padding: 9px; }
+}
+.sophilux-shell .sx-structured-task .sx-d026-text-review-status {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}

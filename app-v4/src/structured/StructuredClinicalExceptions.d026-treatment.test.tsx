@@ -102,9 +102,7 @@ describe("D026 productive treatment selector", () => {
         />
       );
       const select = () => screen.getByRole("combobox", { name: "Tratamiento Edad" });
-      expect(
-        within(select()).getByRole("option", { name: "Intervalo de edad de 5 años" })
-      ).not.toBeDisabled();
+      expect(within(select()).getByRole("option", { name: "Intervalo 5 años" })).not.toBeDisabled();
       rerender(
         <StructuredClinicalExceptions
           configuration={configuration}
@@ -119,7 +117,7 @@ describe("D026 productive treatment selector", () => {
         ).getByText(/Intervalo de edad de 5 años.*No permitido/)
       ).toBeInTheDocument();
       expect(
-        within(select()).getByRole("option", { name: /Intervalo de edad de 5 años.*No permitido/ })
+        within(select()).getByRole("option", { name: "No permitido · 5 años" })
       ).toBeDisabled();
       fireEvent.change(select(), { target: { value: "age-band-10" } });
       expect(choices).toEqual(["age-band-10"]);

@@ -324,6 +324,9 @@ function StructuredSafePreview({
         Estos son los valores preparados para CSV y Excel; no se muestran las correspondencias
         confidenciales.
       </p>
+      <p className="mt-1 text-xs text-neutral-700">
+        Desplaza la tabla horizontalmente para consultar todas las columnas de esta página.
+      </p>
       <div
         className="sx-b2-table-scroll mt-3"
         role="region"
@@ -1370,9 +1373,16 @@ function BatchResult({
 
           <p aria-label="Resumen del lote" className="mt-3 text-sm text-neutral-700">
             Documentos: {view.totalCount} · Completados: {view.completedCount} · Pendientes:{" "}
-            {view.pendingCount} · Con error: {view.failedCount} · Retirados: {view.removedCount}
+            {view.pendingCount} · Con error activo: {view.activeFailedCount} · Retirados:{" "}
+            {view.removedCount}
           </p>
 
+          {view.state === "ready" && (
+            <p className="mt-1 text-sm font-semibold">
+              Incluidos en el resultado: {view.completedCount} · Retirados por error:{" "}
+              {view.removedCount}
+            </p>
+          )}
           <KeptOriginalsWarning sessions={includedSessions} />
 
           {view.state === "ready" ? (
@@ -1499,9 +1509,10 @@ function BatchResult({
             Confidencial — artefacto interno de auditoría
           </p>
           <p className={`mt-2 ${zoneBody}`}>
-            La auditoría confidencial del lote contiene, por cada documento completado, la
-            correspondencia identificable y reversible entre los valores originales detectados y sus
-            reemplazos, con las notas de revisión y los originales conservados. Es un registro de
+            La auditoría confidencial del lote contiene, por cada documento completado, la relación
+            entre los valores originales detectados, sus reemplazos y las decisiones de revisión.
+            Contiene información identificable, incluso cuando varios originales se eliminan o se
+            sustituyen por XXX; no garantiza una reconstrucción unívoca. Es un registro de
             trazabilidad interno y nunca debe compartirse ni entregarse fuera de la pista de
             auditoría autorizada.
           </p>
@@ -1534,10 +1545,9 @@ function BatchResult({
                 Confirmación de descarga confidencial
               </h4>
               <p className="mt-1 text-sm leading-relaxed text-neutral-800">
-                Este archivo contiene correspondencia identificable y reversible entre los valores
-                originales de todo el lote y sus reemplazos, y es solo para manejo interno
-                autorizado. Confirma para descargarlo una vez ahora, o cancela para no descargar
-                nada.
+                Este archivo contiene valores originales identificables y las decisiones y
+                reemplazos de los documentos incluidos. Es solo para manejo interno autorizado.
+                Confirma para descargarlo una vez ahora, o cancela para no descargar nada.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button

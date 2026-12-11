@@ -439,3 +439,77 @@ test("Astra A03 · cancelling a change preserves receipts; applying retains comp
   expect(output).toContain("2024-03-12");
   expect(output).not.toMatch(/12345678Z|87654321X|Tension_Arterial|Grupo_Sanguineo/);
 });
+
+test("Astra A04/A05 · truthful text status, short mobile treatment labels, result action beside progress", async ({
+  page,
+}) => {
+  const source = readFileSync(path.resolve(__dirname, "fixtures/b2-clinical-32.csv"), "utf8");
+  await page.setViewportSize({ width: 320, height: 800 });
+  await upload(page, source);
+  await page.getByRole("button", { name: /Aplicar propuestas recomendadas/ }).click();
+  const aside = page.getByRole("complementary", { name: "Vista previa y comprobación" });
+  await expect(aside).toContainText(/\d+ columnas por analizar/);
+  const clinical = await openGroup(page, "Información clínica");
+  const dates = await openGroup(page, "Edad y fechas");
+  for (const width of [320, 375, 1440]) {
+    await page.setViewportSize({ width, height: 800 });
+    for (const [name, value, label, description] of [
+      [
+        "Diagnostico",
+        "process-as-text",
+        "Conservar y revisar",
+        "Conservar tras comprobación local",
+      ],
+      ["Fecha_Nacimiento", "birth-year", "Solo año", "Conservar únicamente el año"],
+    ]) {
+      const select = page.getByLabel("Tratamiento " + name, { exact: true });
+      await expect(select).toHaveValue(value);
+      await expect(select.locator("option:checked")).toHaveText(label);
+      await expect(select).toHaveAccessibleDescription(description);
+      await select.focus();
+      await expect(select).toBeFocused();
+      const geometry = await select.evaluate((element: HTMLSelectElement) => {
+        const cs = getComputedStyle(element);
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d")!;
+        ctx.font = cs.font;
+        const textWidth = ctx.measureText(element.selectedOptions[0].textContent!).width;
+        return {
+          textWidth,
+          usable:
+            element.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 24,
+        };
+      });
+      expect(geometry.textWidth).toBeLessThan(geometry.usable);
+      const parent = name === "Diagnostico" ? clinical : dates;
+      await parent.screenshot({ path: test.info().outputPath(`A05-${name}-${width}.png`) });
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  const progress = page.getByRole("status", { name: "Progreso de la revisión de texto libre" });
+  await expect(progress).toContainText("Decisiones pendientes: 0");
+  const result = page.getByRole("button", { name: "Ver resultado", exact: true });
+  await expect(result).toHaveCount(1);
+  await expect(
+    page.locator(".sx-r3-cells-tools").getByRole("button", { name: "Ver resultado", exact: true })
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Reprocesar celdas de texto libre" })).toBeHidden();
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(result).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath(`A04-cells-${width}.png`) });
+  }
+  await page.locator(".sx-cells-reprocess summary").click();
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("reinicia");
+    await d.dismiss();
+  });
+  await page.getByRole("button", { name: "Reprocesar celdas de texto libre" }).click();
+  await expect(result).toBeVisible();
+  await page.getByRole("button", { name: "Volver a preparar datos" }).click();
+  await expect(aside).toContainText(/\d+ celdas procesadas · 0 decisiones pendientes · 0 errores/);
+  await expect(aside).not.toContainText(/columnas por analizar/);
+});

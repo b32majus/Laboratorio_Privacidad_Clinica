@@ -1,3 +1,6 @@
+import { getPendingDetections, canFinalize } from "../review/review-domain";
+import { assessTextResidualRisk } from "../privacy-gate/residual-risk.d026";
+import { isFreeTextCellSetCurrent, type StructuredFreeTextState } from "./free-text";
 import { clinicalRecommendations } from "./clinical-recommendations.d026";
 import { availableExactStructuredTreatment } from "./exact-clinical.d026";
 import {
@@ -119,6 +122,7 @@ type Props = {
   readonly onOverrideAction?: (index: number, value: StructuredAction) => void;
   readonly onSetDateRole?: (index: number, value: StructuredDateRole) => void;
   readonly clinicalPreservation?: ClinicalPreservationControls;
+  readonly freeText?: StructuredFreeTextState | null;
 };
 
 export function StructuredClinicalExceptions({
@@ -133,6 +137,7 @@ export function StructuredClinicalExceptions({
   onOverrideAction,
   onSetDateRole,
   clinicalPreservation,
+  freeText,
 }: Props): ReactElement {
   const inventory = useMemo(() => deriveExceptionInventory(configuration), [configuration]);
   const treatments = useMemo(
@@ -368,6 +373,30 @@ export function StructuredClinicalExceptions({
     (column) => column.effectiveAction === "process-as-text"
   ).length;
 
+  const textReviewSummary = useMemo(() => {
+    if (freeTextReviewCount === 0) return "Ninguna columna configurada para analizar";
+    if (
+      !freeText ||
+      !isFreeTextCellSetCurrent(configuration, freeText, policyId ?? freeText.policyId)
+    )
+      return `${freeTextReviewCount} columnas por analizar`;
+    const failures = freeText.cells.filter((c) => !c.ok).length;
+    const pending = freeText.cells.reduce(
+      (n, c) => n + (c.ok ? getPendingDetections(c.session).length : 0),
+      0
+    );
+    const residual = freeText.cells.filter(
+      (c) =>
+        c.ok &&
+        canFinalize(c.session) &&
+        !assessTextResidualRisk(c.session, freeText.policyId).checksPassed
+    ).length;
+    return (
+      `${freeText.cells.length} celdas procesadas · ${pending} decisiones pendientes · ${failures} errores` +
+      (residual ? ` · ${residual} celdas requieren comprobación de privacidad` : "")
+    );
+  }, [freeTextReviewCount, freeText, configuration, policyId]);
+
   const classLabels: Record<ColumnClass, string> = {
     identifier: "Identificador directo · eliminar",
     "quasi-identifier": "Cuasi-identificador",
@@ -463,101 +492,164 @@ export function StructuredClinicalExceptions({
       </details>
     );
   };
-  const renderTreatment = (column: ExceptionColumnRecord) => (
-    <>
-      {configuration.columns[column.columnIndex].effectiveAction === "study-id" ? (
-        <span className="sx-d026-proposal">ID_ESTUDIO · identificación seleccionada</span>
-      ) : displayedOptions(column.columnIndex).length > 0 ||
-        exactOptions.has(column.columnIndex) ? (
-        <select
-          className="sx-d026-field"
-          aria-label={`Tratamiento ${header(column.columnIndex)}`}
-          value={
-            confirmedExact(column.columnIndex)?.treatment ??
-            selectedTreatment(column.columnIndex) ??
-            ""
-          }
-          onChange={(event) => {
-            const raw = event.target.value;
-            const exact = exactOptions.get(column.columnIndex);
-            if (raw === "" && confirmedExact(column.columnIndex)) {
-              setTreatmentError(
-                !clinicalPreservation?.onUndoExact?.(clinicalPreservation.scope, column.columnIndex)
-              );
-              return;
+  const compactTreatmentLabel = (
+    treatment: ExceptionTreatment | StructuredAction,
+    category: ExceptionCategory,
+    index: number
+  ) => {
+    const full = treatmentLabel(treatment, category, index);
+    if (!ageBandActionAllowed(treatment, policyId))
+      return (
+        "No permitido · " +
+        (treatment.startsWith("age-band-")
+          ? treatment.slice(9) + " años"
+          : treatment === "birth-year" || treatment === "care-year"
+            ? "Solo año"
+            : full)
+      );
+    if (
+      treatment === "process-as-text" &&
+      (category === "clinical-text" || category === "clinical-service")
+    )
+      return "Conservar y revisar";
+    if (treatment === "birth-year" || treatment === "care-year") return "Solo año";
+    if (treatment.startsWith("age-band-")) return "Intervalo " + treatment.slice(9) + " años";
+    if (treatment === "date-policy" && full.startsWith("Desplazar")) return "Desplazar fechas";
+    if (treatment === "date-policy" && full.startsWith("Convertir")) return "Intervalo de edad";
+    if (treatment === "keep" && full.includes("comprobación")) return "Conservar y revisar";
+    if (treatment === "reuse-study-id") return "Mismo ID de estudio";
+    return full;
+  };
+  const renderTreatment = (column: ExceptionColumnRecord) => {
+    const index = column.columnIndex;
+    const selected = selectedTreatment(index);
+    const exact = confirmedExact(index);
+    // Keep the full label where the compact control would lose meaning, or
+    // show the pending proposal. Avoid duplicating an already readable label.
+    const fullDescription = exact
+      ? exact.treatment === "exact-age"
+        ? "Mantiene la edad original sin agrupar, tras confirmación específica."
+        : "Mantiene día, mes y año tras confirmación específica."
+      : selected
+        ? treatmentLabel(selected, column.category, index)
+        : recommendationLabel(index, column.category);
+    const description =
+      !exact &&
+      selected &&
+      compactTreatmentLabel(selected, column.category, index) === fullDescription
+        ? null
+        : fullDescription;
+    return (
+      <>
+        {configuration.columns[column.columnIndex].effectiveAction === "study-id" ? (
+          <span className="sx-d026-proposal">ID_ESTUDIO · identificación seleccionada</span>
+        ) : displayedOptions(column.columnIndex).length > 0 ||
+          exactOptions.has(column.columnIndex) ? (
+          <select
+            className="sx-d026-field"
+            aria-label={`Tratamiento ${header(column.columnIndex)}`}
+            aria-describedby={
+              description ? `treatment-description-${column.columnIndex}` : undefined
             }
-            if (
-              (raw === "exact-age" || raw === "exact-care-date") &&
-              raw === exact &&
-              clinicalPreservation?.onConfirmExact
-            ) {
+            value={
+              confirmedExact(column.columnIndex)?.treatment ??
+              selectedTreatment(column.columnIndex) ??
+              ""
+            }
+            onChange={(event) => {
+              const raw = event.target.value;
+              const exact = exactOptions.get(column.columnIndex);
+              if (raw === "" && confirmedExact(column.columnIndex)) {
+                setTreatmentError(
+                  !clinicalPreservation?.onUndoExact?.(
+                    clinicalPreservation.scope,
+                    column.columnIndex
+                  )
+                );
+                return;
+              }
+              if (
+                (raw === "exact-age" || raw === "exact-care-date") &&
+                raw === exact &&
+                clinicalPreservation?.onConfirmExact
+              ) {
+                setAcknowledged(false);
+                setTreatmentError(
+                  !clinicalPreservation.onConfirmExact(
+                    clinicalPreservation.scope,
+                    column.columnIndex,
+                    raw
+                  )
+                );
+                return;
+              }
+              const choice = event.target.value as ExceptionTreatment | StructuredAction;
+              if (
+                !displayedOptions(column.columnIndex).includes(choice) ||
+                !ageBandActionAllowed(choice, policyId)
+              )
+                return;
               setAcknowledged(false);
-              setTreatmentError(
-                !clinicalPreservation.onConfirmExact(
-                  clinicalPreservation.scope,
-                  column.columnIndex,
-                  raw
-                )
-              );
-              return;
-            }
-            const choice = event.target.value as ExceptionTreatment | StructuredAction;
-            if (
-              !displayedOptions(column.columnIndex).includes(choice) ||
-              !ageBandActionAllowed(choice, policyId)
-            )
-              return;
-            setAcknowledged(false);
-            setTreatmentError(false);
-            try {
-              if (treatments[column.columnIndex]?.includes(choice as ExceptionTreatment))
-                onTreatment?.(column.columnIndex, choice as ExceptionTreatment);
-              else if (extraActions(column.columnIndex).includes(choice as StructuredAction))
-                onOverrideAction?.(column.columnIndex, choice as StructuredAction);
-            } catch {
-              setTreatmentError(true);
-            }
-          }}
-        >
-          <option value="" disabled={!confirmedExact(column.columnIndex)}>
-            {confirmedExact(column.columnIndex)
-              ? "Deshacer conservación exacta"
-              : recommendationLabel(column.columnIndex, column.category)}
-          </option>
-          {exactOptions.has(column.columnIndex) && !manual.has(column.columnIndex) && (
-            <option value={exactOptions.get(column.columnIndex)}>
-              {exactOptions.get(column.columnIndex) === "exact-age"
-                ? "Conservar edad exacta"
-                : "Conservar fecha exacta"}
+              setTreatmentError(false);
+              try {
+                if (treatments[column.columnIndex]?.includes(choice as ExceptionTreatment))
+                  onTreatment?.(column.columnIndex, choice as ExceptionTreatment);
+                else if (extraActions(column.columnIndex).includes(choice as StructuredAction))
+                  onOverrideAction?.(column.columnIndex, choice as StructuredAction);
+              } catch {
+                setTreatmentError(true);
+              }
+            }}
+          >
+            <option value="" disabled={!confirmedExact(column.columnIndex)}>
+              {confirmedExact(column.columnIndex) ? "Deshacer exacta" : "Elegir tratamiento"}
             </option>
-          )}
-          {displayedOptions(column.columnIndex).map((treatment) => (
-            <option
-              key={treatment}
-              value={treatment}
-              disabled={!ageBandActionAllowed(treatment, policyId)}
+            {exactOptions.has(column.columnIndex) && !manual.has(column.columnIndex) && (
+              <option value={exactOptions.get(column.columnIndex)}>
+                {exactOptions.get(column.columnIndex) === "exact-age"
+                  ? "Conservar edad exacta"
+                  : "Conservar fecha exacta"}
+              </option>
+            )}
+            {displayedOptions(column.columnIndex).map((treatment) => (
+              <option
+                key={treatment}
+                value={treatment}
+                disabled={!ageBandActionAllowed(treatment, policyId)}
+              >
+                {compactTreatmentLabel(treatment, column.category, column.columnIndex)}
+              </option>
+            ))}
+          </select>
+        ) : selectedTreatment(column.columnIndex) === "date-policy" ? (
+          <span className="sx-d026-proposal">
+            {treatmentLabel("date-policy", column.category, column.columnIndex)}
+          </span>
+        ) : (
+          <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
+        )}
+        {description &&
+          (displayedOptions(column.columnIndex).length > 0 ||
+            exactOptions.has(column.columnIndex)) &&
+          configuration.columns[column.columnIndex].effectiveAction !== "study-id" && (
+            <span
+              className="sx-d026-hint sx-d026-treatment-description"
+              id={`treatment-description-${column.columnIndex}`}
             >
-              {treatmentLabel(treatment, column.category, column.columnIndex)}
-            </option>
-          ))}
-        </select>
-      ) : selectedTreatment(column.columnIndex) === "date-policy" ? (
-        <span className="sx-d026-proposal">
-          {treatmentLabel("date-policy", column.category, column.columnIndex)}
-        </span>
-      ) : (
-        <span className="sx-d026-proposal">{PROPOSAL_LABELS[column.proposal]}</span>
-      )}
-      {selectedTreatment(column.columnIndex) === "process-as-text" && (
-        <span className="sx-d026-hint">
-          Se comprobarán las celdas al continuar. Solo se revisan los hallazgos; el contenido
-          clínico se conserva.
-        </span>
-      )}
-      {(column.category === "uncertain" || manualIndices.has(column.columnIndex)) &&
-        renderResolution(column)}
-    </>
-  );
+              {description}
+            </span>
+          )}
+        {selectedTreatment(column.columnIndex) === "process-as-text" && (
+          <span className="sx-d026-hint">
+            Se comprobarán las celdas al continuar. Solo se revisan los hallazgos; el contenido
+            clínico se conserva.
+          </span>
+        )}
+        {(column.category === "uncertain" || manualIndices.has(column.columnIndex)) &&
+          renderResolution(column)}
+      </>
+    );
+  };
 
   return (
     <div className="sx-d026-workspace mt-3">
@@ -1017,11 +1109,9 @@ export function StructuredClinicalExceptions({
               <span>Campos sin señales detectadas</span>
               <strong>{remaining.length}</strong>
             </p>
-            <p className="sx-d026-aside-count">
+            <p className="sx-d026-aside-count sx-d026-text-review-status">
               <span>Revisión de texto libre</span>
-              <strong>
-                {freeTextReviewCount > 0 ? `${freeTextReviewCount} pendiente` : "Sin señales"}
-              </strong>
+              <strong>{textReviewSummary}</strong>
             </p>
             <p className="sx-d026-flag">
               Un archivo seudonimizado sigue siendo dato personal. La revisión es orientativa y no

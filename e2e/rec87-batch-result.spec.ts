@@ -174,6 +174,12 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
   await expect(page.getByRole("heading", { name: "Listo para usar" })).toBeVisible();
+  await expect(page.getByLabel("Resumen del lote")).toContainText("Con error activo: 0");
+  await expect(page.getByLabel("Resumen del lote")).toContainText("Retirados: 2");
+  await expect(
+    page.getByText("Incluidos en el resultado: 10 · Retirados por error: 2")
+  ).toBeVisible();
+  await expect(page.getByText(/no garantiza una reconstrucción unívoca/)).toBeVisible();
   await expect(page.locator('[data-variant="primary"]')).toHaveCount(1);
 
   const [csvDownload] = await Promise.all([

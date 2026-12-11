@@ -1,3 +1,4 @@
+import type { StructuredFreeTextState } from "./free-text";
 import type { ClinicalPreservationControls } from "./ClinicalPreservationPanel.d026";
 import { ageBandActionAllowed } from "./age-band.d026";
 /**
@@ -175,6 +176,7 @@ const WORKSPACE_INTRO =
 export type StructuredConfigureWorkspaceProps = {
   /** D-026 advisory exception-first presentation; false preserves the prior surface. */
   readonly clinicalExceptions?: boolean;
+  readonly freeText?: StructuredFreeTextState | null;
   readonly clinicalPreservation?: ClinicalPreservationControls;
   readonly policyId?: PrivacyPolicyId;
   readonly onExceptionTreatment?: (index: number, treatment: ExceptionTreatment) => void;
@@ -302,6 +304,7 @@ export function StructuredConfigureWorkspace(
     exportReadiness = null,
     outputOptions = null,
     clinicalExceptions = false,
+    freeText,
     clinicalPreservation,
     policyId,
     onExceptionTreatment,
@@ -382,6 +385,7 @@ export function StructuredConfigureWorkspace(
             onOverrideAction={onOverrideAction}
             onSetDateRole={onSetDateRole}
             clinicalPreservation={clinicalPreservation}
+            freeText={freeText}
             configurationSummary={
               <ConfigurationSummary
                 configuration={configuration}

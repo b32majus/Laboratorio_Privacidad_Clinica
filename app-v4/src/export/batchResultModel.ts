@@ -104,7 +104,7 @@ function blockedMessageFor(activeFailedCount: number): string {
     activeFailedCount === 1
       ? "Hay 1 documento con error en el lote"
       : `Hay ${activeFailedCount} documentos con error en el lote`;
-  return `${subject}. Vuelve a la revisión para reintentarlo o retirarlo del lote.`;
+  return `${subject}. Vuelve a la revisión. Retira los documentos que no se puedan procesar o reintenta solo aquellos que ofrezcan esa opción.`;
 }
 
 /**

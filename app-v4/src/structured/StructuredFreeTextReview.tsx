@@ -70,6 +70,7 @@ export type StructuredFreeTextReviewProps = {
     | "onResetDecision"
   >;
   readonly safeAuthorized?: boolean;
+  readonly taskActions?: ReactElement;
 };
 
 function cellLabel(header: string, rowIndex: number): string {
@@ -116,6 +117,13 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
   const active = activeCell === null || freeText === null ? null : freeText.cells[activeCell];
 
   const run = async () => {
+    if (
+      freeText !== null &&
+      !window.confirm(
+        "Reprocesar las celdas reinicia las decisiones de texto libre de este trabajo. ¿Reprocesar?"
+      )
+    )
+      return;
     setRunning(true);
     try {
       await props.onRun();
@@ -160,6 +168,7 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
               </p>
             )}
           </div>
+          {props.taskActions}
         </>
       ) : (
         <>
@@ -191,15 +200,29 @@ export function StructuredFreeTextReview(props: StructuredFreeTextReviewProps): 
                 <dd> {ready ? "Sí" : "No"}</dd>
               </div>
             </dl>
-            <div className="flex flex-wrap gap-2">
-              <button
-                type="button"
-                onClick={run}
-                disabled={running}
-                className={`rounded border border-primary-dark px-4 py-2 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
-              >
-                {running ? "Reprocesando…" : "Reprocesar celdas de texto libre"}
-              </button>
+            <div className="sx-cells-next-actions">
+              {props.taskActions}
+              <p className="sx-d026-hint">
+                {ready
+                  ? "Revisión completada. Puedes consultar el resultado."
+                  : failedTotal > 0
+                    ? "Hay celdas con error. Revisa el motivo antes de reprocesar."
+                    : pendingTotal > 0
+                      ? "Resuelve las decisiones pendientes para continuar."
+                      : "La comprobación de privacidad todavía requiere atención."}
+              </p>
+              <details className="sx-cells-reprocess">
+                <summary>Opciones de reprocesamiento</summary>
+                <p>Reprocesar reinicia las decisiones de las celdas.</p>
+                <button
+                  type="button"
+                  onClick={run}
+                  disabled={running}
+                  className={`rounded border border-primary-dark px-4 py-2 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white disabled:cursor-wait disabled:opacity-60 ${focusRing}`}
+                >
+                  {running ? "Reprocesando…" : "Reprocesar celdas de texto libre"}
+                </button>
+              </details>
             </div>
             {runError !== null && (
               <p role="alert" className="max-w-3xl font-semibold text-primary-dark">

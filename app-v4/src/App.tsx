@@ -1119,6 +1119,25 @@ export function App() {
     void handleGoToStep("review").finally(() => setReviewStartInFlight(false));
   };
 
+  const inlineCellActions =
+    currentStep === "review" &&
+    job?.kind === "structured" &&
+    hasFreeTextColumns &&
+    structuredConfiguration !== null;
+  const taskActions = (
+    <TaskActionBar
+      job={job}
+      structuredNoFreeText={structuredNoFreeText}
+      exportResultHasOwnReturn={isBatch || activeReview !== null}
+      reviewActive={review !== null}
+      singleResultRevisitAuthorized={singleResultRevisitAuthorized}
+      reviewStartInFlight={reviewStartInFlight}
+      onStartReview={handleStartReview}
+      onProceedToPrivacyGate={handleStructuredConfigureToGate}
+      structuredConfigurationExists={structuredConfiguration !== null}
+      onGoToStep={handleGoToStep}
+    />
+  );
   return (
     <div className="sophilux-shell min-h-screen font-sans text-neutral-800" data-step={currentStep}>
       <a
@@ -1363,6 +1382,7 @@ export function App() {
             <StructuredConfigureWorkspace
               key={job.id}
               clinicalExceptions
+              freeText={structuredFreeText}
               policyId={job.policyId}
               configuration={structuredConfiguration}
               errorMessage={structuredError}
@@ -1563,6 +1583,7 @@ export function App() {
                 onSelectFreeTextCell={session.selectFreeTextCell}
                 policyId={job.policyId}
                 safeAuthorized={structuredAuthorization?.authorized === true}
+                taskActions={taskActions}
                 clinicalTreatments={{
                   onConfirmAgeBand: session.confirmNarrativeAgeBand,
                   onConfirmExactClinical: session.confirmNarrativeExactClinical,
@@ -1628,18 +1649,7 @@ export function App() {
          * so the visible navigation can never widen or narrow the supported
          * states (PRODUCT_FIDELITY_GATES_V1 Gate 2).
          */}
-        <TaskActionBar
-          job={job}
-          structuredNoFreeText={structuredNoFreeText}
-          exportResultHasOwnReturn={isBatch || activeReview !== null}
-          reviewActive={review !== null}
-          singleResultRevisitAuthorized={singleResultRevisitAuthorized}
-          reviewStartInFlight={reviewStartInFlight}
-          onStartReview={handleStartReview}
-          onProceedToPrivacyGate={handleStructuredConfigureToGate}
-          structuredConfigurationExists={structuredConfiguration !== null}
-          onGoToStep={handleGoToStep}
-        />
+        {!inlineCellActions && taskActions}
       </main>
 
       {/*
@@ -2262,23 +2272,19 @@ function selectedFileFamilyLabel(fileName: string): string {
 const POLICY_PURPOSE_ES: Readonly<Record<PrivacyPolicyId, { name: string; purpose: string }>> = {
   standard: {
     name: "Estándar",
-    purpose:
-      "Uso general: prepara la información para compartirla protegiendo nombres, identificadores directos, fechas, lugares y edades.",
+    purpose: "Uso general. Protege identificadores, lugares y fechas.",
   },
   "external-ai": {
     name: "IA externa",
-    purpose:
-      "Preparación local para usar el resultado con una IA externa: reduce la precisión de las fechas. Nada sale de este dispositivo.",
+    purpose: "Reduce la precisión de las fechas. Nada sale de este dispositivo.",
   },
   "longitudinal-research": {
     name: "Investigación longitudinal",
-    purpose:
-      "Preparación local para el seguimiento en el tiempo: desplaza las fechas de forma coherente. No concede aprobación de investigación.",
+    purpose: "Desplaza fechas vinculadas. No concede aprobación de investigación.",
   },
   strict: {
     name: "Estricta",
-    purpose:
-      "Protección reforzada: como el uso general, con generalización más estricta de lugares y cuasi-identificadores.",
+    purpose: "Mayor protección de lugares y datos indirectos.",
   },
 };
 
@@ -2326,6 +2332,7 @@ function InputStep(props: {
    * is claimed here.
    */
   const policyEntries = buildPolicyGuidance("text");
+  const structuredPolicyEntries = buildPolicyGuidance("structured");
 
   const openPolicyDialog = () => {
     setPolicyDraft(props.draftPolicy);
@@ -2364,7 +2371,7 @@ function InputStep(props: {
     if (dialog === null) return;
     const focusable = Array.from(
       dialog.querySelectorAll<HTMLElement>(
-        'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])'
+        'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary'
       )
     );
     if (focusable.length === 0) return;
@@ -2552,71 +2559,98 @@ function InputStep(props: {
                   onKeyDown={handlePolicyDialogKeyDown}
                   className="sx-v3-policy-dialog"
                 >
-                  <div className="sx-v3-policy-dialog-heading">
-                    <div>
-                      <p className="sx-v3-policy-eyebrow">Antes de procesar</p>
-                      <h2 id="policy-dialog-title" className="sx-v3-policy-dialog-title">
-                        ¿Cómo utilizarás el resultado?
-                      </h2>
-                      <p id="policy-dialog-description" className="sx-v3-policy-dialog-desc">
-                        Selecciona la política del trabajo que vas a crear. La elección se aplica al
-                        crear el trabajo y no cambia la del trabajo actual. La disponibilidad y los
-                        tratamientos concretos dependen del tipo de información.
-                      </p>
+                  <div className="sx-v3-policy-dialog-body">
+                    <div className="sx-v3-policy-dialog-heading">
+                      <div>
+                        <p className="sx-v3-policy-eyebrow">Antes de procesar</p>
+                        <h2 id="policy-dialog-title" className="sx-v3-policy-dialog-title">
+                          ¿Cómo utilizarás el resultado?
+                        </h2>
+                        <p id="policy-dialog-description" className="sx-v3-policy-dialog-desc">
+                          Selecciona la política del trabajo que vas a crear. La elección se aplica
+                          al crear el trabajo y no cambia la del trabajo actual. La disponibilidad y
+                          los tratamientos concretos dependen del tipo de información.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={closePolicyDialog}
+                        aria-label="Cerrar"
+                        className={`sx-v3-policy-close ${focusRing}`}
+                      >
+                        ×
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={closePolicyDialog}
-                      aria-label="Cerrar"
-                      className={`sx-v3-policy-close ${focusRing}`}
+                    <div
+                      role="radiogroup"
+                      aria-labelledby="policy-dialog-title"
+                      className="sx-v3-policy-options"
+                      onKeyDown={handlePolicyOptionsKeyDown}
                     >
-                      ×
-                    </button>
-                  </div>
-                  <div
-                    role="radiogroup"
-                    aria-labelledby="policy-dialog-title"
-                    className="sx-v3-policy-options"
-                    onKeyDown={handlePolicyOptionsKeyDown}
-                  >
-                    {policyEntries.map((entry, index) => {
-                      const checked = entry.policyId === policyDraft;
-                      return (
-                        <button
-                          key={entry.policyId}
-                          ref={(node) => {
-                            policyRadioRefs.current[index] = node;
-                          }}
-                          type="button"
-                          role="radio"
-                          aria-checked={checked}
-                          aria-labelledby={`policy-option-name-${entry.policyId}`}
-                          aria-describedby={`policy-option-desc-${entry.policyId}`}
-                          tabIndex={checked ? 0 : -1}
-                          onClick={() => setPolicyDraft(entry.policyId)}
-                          className={`sx-v3-policy-choice ${focusRing}`}
-                        >
-                          <span
-                            className="sx-v3-policy-choice-name"
-                            id={`policy-option-name-${entry.policyId}`}
+                      {policyEntries.map((entry, index) => {
+                        const checked = entry.policyId === policyDraft;
+                        return (
+                          <button
+                            key={entry.policyId}
+                            ref={(node) => {
+                              policyRadioRefs.current[index] = node;
+                            }}
+                            type="button"
+                            role="radio"
+                            aria-checked={checked}
+                            aria-labelledby={`policy-option-name-${entry.policyId}`}
+                            aria-describedby={`policy-option-desc-${entry.policyId}`}
+                            tabIndex={checked ? 0 : -1}
+                            onClick={() => setPolicyDraft(entry.policyId)}
+                            className={`sx-v3-policy-choice ${focusRing}`}
                           >
-                            <span className="sx-v3-policy-radio" aria-hidden="true" />
-                            {POLICY_LABELS[entry.policyId]}
-                          </span>
-                          <span
-                            className="sx-v3-policy-choice-desc"
-                            id={`policy-option-desc-${entry.policyId}`}
-                          >
-                            {POLICY_PURPOSE_ES[entry.policyId].purpose} {entry.guidance}
-                          </span>
-                        </button>
-                      );
-                    })}
+                            <span
+                              className="sx-v3-policy-choice-name"
+                              id={`policy-option-name-${entry.policyId}`}
+                            >
+                              <span className="sx-v3-policy-radio" aria-hidden="true" />
+                              {POLICY_LABELS[entry.policyId]}
+                            </span>
+                            <span
+                              className="sx-v3-policy-choice-desc"
+                              id={`policy-option-desc-${entry.policyId}`}
+                            >
+                              {POLICY_PURPOSE_ES[entry.policyId].purpose}{" "}
+                              {entryPolicySummary(entry.policyId)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <details className="sx-policy-full-rules">
+                      <summary>Ver las reglas completas de cada finalidad</summary>
+                      {policyEntries.map((entry) => (
+                        <div key={entry.policyId}>
+                          <strong>{POLICY_LABELS[entry.policyId]}</strong>
+                          <p>
+                            <b>Texto y documentos:</b> {entry.guidance}
+                          </p>
+                          <p>
+                            <b>Tablas y Excel:</b>{" "}
+                            {
+                              structuredPolicyEntries.find((e) => e.policyId === entry.policyId)
+                                ?.guidance
+                            }
+                          </p>
+                          {structuredPolicyEntries.find((e) => e.policyId === entry.policyId)
+                            ?.requiresPatientIdColumn && (
+                            <p>
+                              En tablas requiere una columna explícita de identificador de paciente.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </details>
+                    <p className="sx-v3-policy-dialog-foot">
+                      Esta selección solo fija la política del trabajo que vas a crear. El
+                      procesamiento se ejecuta localmente en tu navegador.
+                    </p>
                   </div>
-                  <p className="sx-v3-policy-dialog-foot">
-                    Esta selección solo fija la política del trabajo que vas a crear. El
-                    procesamiento se ejecuta localmente en tu navegador.
-                  </p>
                   <div className="sx-v3-policy-dialog-actions">
                     <button
                       type="button"

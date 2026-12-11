@@ -622,3 +622,32 @@ test("CORA-91-F1 session help follows policy in keyboard focus order", async ({ 
     expect(await banner.innerText()).toBe(sessionFactBefore);
   }
 });
+
+test("Astra A04 · policy footer stays visible at 320, 375 and 1440 with keyboard and expanded rules", async ({
+  page,
+}) => {
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    const trigger = page.getByRole("button", { name: "Elegir política" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog", { name: "¿Cómo utilizarás el resultado?" });
+    const apply = dialog.getByRole("button", { name: "Usar esta política" });
+    await expect(dialog.getByRole("radio", { name: "Estándar", exact: true })).toBeFocused();
+    await expect(apply).toBeInViewport();
+    await page.screenshot({ path: test.info().outputPath(`A04-policy-${width}.png`) });
+    await page.keyboard.press("ArrowRight");
+    await expect(dialog.getByRole("radio", { name: "IA externa", exact: true })).toBeFocused();
+    const rules = dialog.locator(".sx-policy-full-rules summary");
+    await rules.focus();
+    await page.keyboard.press("Enter");
+    await expect(dialog.locator(".sx-policy-full-rules")).toHaveAttribute("open", "");
+    await expect(
+      dialog.getByText(/La conservación exacta de fechas asistenciales no está autorizada/).first()
+    ).toBeVisible();
+    await expect(apply).toBeInViewport();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(trigger).toBeFocused();
+  }
+});
