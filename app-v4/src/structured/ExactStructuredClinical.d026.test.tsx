@@ -12,6 +12,7 @@ import "@testing-library/jest-dom/vitest";
 import { useJobSession } from "../useJobSession";
 import { StructuredClinicalExceptions } from "./StructuredClinicalExceptions.d026";
 import { computeStructuredOutput } from "./transformed-dataset";
+import { currentClinicalPreservationDecision } from "./clinical-preservation-decision.d026";
 import { validateExactStructuredTreatment } from "./exact-clinical.d026";
 import { derivePrivacyGateView } from "../privacy-gate/privacyGateModel";
 import { deriveOutputAuthorization } from "../privacy-gate/output-authorization.d026";
@@ -241,4 +242,54 @@ it("Astra A03 · a configuration change retains only compatible drafts, never ol
   act(() => result.current.updatePolicy("strict"));
   expect(result.current.clinicalReconfirmationChoices).toEqual([]);
   expect(result.current.exactStructuredDecisions).toEqual([]);
+});
+
+it("Astra residual · failed combined confirmation preserves all original choices and receipts", () => {
+  const { result } = renderHook(() => useJobSession());
+  act(() =>
+    result.current.create({ type: "files", files: [{ name: "synthetic.csv", extension: "csv" }] })
+  );
+  act(() => result.current.navigate("configure"));
+  act(() =>
+    result.current.installStructuredGrid({
+      headers: ["NHC", "Edad", "Peso_Kg", "DNI", "Diagnostico"],
+      rows: [["SINT-P01", 45, 70, "12345678Z", "Asma"]],
+    })
+  );
+  act(() => result.current.selectStructuredPatientId("NHC"));
+  act(() =>
+    expect(result.current.confirmClinicalPreservation(result.current.structured!, [2], [])).toBe(
+      true
+    )
+  );
+  act(() =>
+    expect(
+      result.current.confirmExactStructuredClinical(result.current.structured!, 1, "exact-age")
+    ).toBe(true)
+  );
+  const before = result.current.structured!,
+    job = result.current.job!,
+    clinical = result.current.clinicalPreservation!,
+    exact = result.current.exactStructuredDecisions;
+  // The pending ordinary recommendations change DNI and Diagnostico. An
+  // excluded member of the previous clinical receipt makes the combined
+  // receipt invalid: nothing may be published, including the ordinary edits.
+  act(() => expect(result.current.applyRecommendedClinicalTreatments(before, [2], [])).toBe(false));
+  expect(result.current.structured).toBe(before);
+  expect(result.current.job).toBe(job);
+  expect(result.current.clinicalPreservation).toBe(clinical);
+  expect(result.current.exactStructuredDecisions).toBe(exact);
+  expect(currentClinicalPreservationDecision(before, clinical)).toBe(clinical);
+  expect(validateExactStructuredTreatment(before, exact[0])).toBe(true);
+  expect(result.current.clinicalReconfirmationChoices).toEqual([]);
+  act(() => expect(result.current.applyRecommendedClinicalTreatments(before, [], [])).toBe(true));
+  const next = result.current.structured!;
+  expect(next.configuration.columns[3].effectiveAction).toBe("remove");
+  expect(next.configuration.columns[4].effectiveAction).toBe("process-as-text");
+  expect(currentClinicalPreservationDecision(before, clinical)).toBeNull();
+  expect(validateExactStructuredTreatment(before, exact[0])).toBe(false);
+  expect(validateExactStructuredTreatment(next, result.current.exactStructuredDecisions[0])).toBe(
+    true
+  );
+  expect(next.preparation.status).toBe("blocked");
 });

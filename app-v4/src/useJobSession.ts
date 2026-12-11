@@ -1076,8 +1076,9 @@ export function useJobSession() {
   );
 
   /** One deliberate confirmation of the visible current proposals. Stage all
-   * configuration changes first; issue clinical/exact receipts only against
-   * the newly installed scope. Failed receipts leave the gate blocked. */
+   * configuration, receipts, output and derived job privately. Commit the
+   * whole candidate once, or revoke only the staged receipts on refusal.
+   * In particular, never install an intermediate configuration. */
   const applyRecommendedClinicalTreatments = useCallback(
     (
       expected: ClinicalPreservationScope,
@@ -1129,6 +1130,9 @@ export function useJobSession() {
         !exactIndices.every((index) => acknowledgedExactIndices.includes(index))
       )
         return false;
+      let decision: ClinicalPreservationDecision | null = null;
+      const exact: ExactStructuredDecision[] = [];
+      let committed = false;
       try {
         const configuration = stageClinicalRecommendations(expected, choices);
         const clinicalIndices = [
@@ -1143,44 +1147,111 @@ export function useJobSession() {
               : []
           ),
         ];
-        if (configuration !== expected.configuration) applyStructuredConfiguration(configuration);
-        const current = clinicalScopeRef.current;
-        if (
-          !current ||
-          current.configuration !== configuration ||
-          current.jobId !== job.id ||
-          current.plan.policyId !== job.policyId
-        )
-          return false;
-        const decision = clinicalIndices.length
-          ? confirmClinicalPreservationDecision(current, current, clinicalIndices, excluded)
+        const held = freeTextRef.current;
+        const kept =
+          held?.jobId === job.id &&
+          isFreeTextCellSetCurrent(configuration, held.state, job.policyId)
+            ? held
+            : null;
+        const outputOptions = optionsForJob(job.id);
+        const options = {
+          freeText: kept?.state ?? null,
+          ...(outputOptions === undefined ? {} : { outputOptions }),
+        };
+        const basePlan = buildStructuredTransformPlan(configuration, {
+          policyId: job.policyId,
+          jobSeed: job.id,
+        });
+        const base = Object.freeze({
+          jobId: job.id,
+          configuration,
+          plan: basePlan,
+          preparation: prepareStructuredOutput(configuration, basePlan, options),
+        });
+        decision = clinicalIndices.length
+          ? confirmClinicalPreservationDecision(base, base, clinicalIndices, excluded)
           : null;
         if (clinicalIndices.length && !decision) return false;
-        const exact: ExactStructuredDecision[] = [];
         for (const item of exactChoices) {
-          const receipt = confirmExactStructuredTreatment(
-            current,
-            current,
-            item.index,
-            item.treatment
-          );
-          if (!receipt) {
-            revokeClinicalPreservationDecision(decision);
-            for (const r of exact) revokeExactStructuredTreatment(r);
-            return false;
-          }
+          const receipt = confirmExactStructuredTreatment(base, base, item.index, item.treatment);
+          if (!receipt) return false;
           exact.push(receipt);
         }
-        if (!decision && !exact.length) return true;
-        if (installPendingClinicalPlan(current, decision, exact)) return true;
-        revokeClinicalPreservationDecision(decision);
-        for (const r of exact) revokeExactStructuredTreatment(r);
-        return false;
+        let next: ClinicalPreservationScope = base;
+        if (decision || exact.length) {
+          const plan = buildStructuredTransformPlan(configuration, {
+            policyId: job.policyId,
+            jobSeed: job.id,
+            ...(decision ? { clinicalPreservation: { scope: base, decision } } : {}),
+            ...(exact.length ? { exactClinical: { scope: base, decisions: exact } } : {}),
+          });
+          const pending = Object.freeze({
+            jobId: job.id,
+            configuration,
+            plan,
+            preparation: prepareStructuredOutput(configuration, plan, options),
+          });
+          if (
+            (decision && !transferClinicalPreservationDecision(base, pending, decision, false)) ||
+            (exact.length && !transferExactStructuredTreatments(base, pending, exact, false))
+          )
+            return false;
+          if (decision && !transferClinicalPreservationDecision(base, pending, decision))
+            return false;
+          if (exact.length && !transferExactStructuredTreatments(base, pending, exact))
+            return false;
+          next = activateClinicalCandidate(pending, decision, exact, options);
+        }
+        // Every fallible derivation, including gate binding, precedes the
+        // live commit. A blocked candidate can be a valid confirmation (text
+        // is not yet reviewed); it does not authorize an export.
+        const derivedJob = withDerivedStructuredState(
+          job,
+          configuration,
+          next.plan,
+          next.preparation
+        );
+        const frozenExact = Object.freeze([...exact]);
+        const accepted = new Set([
+          ...(decision?.columns.map((c) => c.columnIndex) ?? []),
+          ...exact.map((c) => c.columnIndex),
+        ]);
+        const remainingDrafts = Object.freeze(
+          retainClinicalReconfirmationChoices(expected, next, reconfirmationRef.current).filter(
+            (c) => !accepted.has(c.index)
+          )
+        );
+        if (clinicalScopeRef.current !== expected || stateRef.current.job !== job) return false;
+
+        // Single synchronous publication. Prior receipts are untouched until
+        // here; no intermediate render or gate can see a half-applied batch.
+        revokeClinicalPreservationDecision(previousClinical);
+        for (const receipt of previousExact) revokeExactStructuredTreatment(receipt);
+        clinicalBaseRef.current = decision || exact.length ? base : null;
+        clinicalScopeRef.current = next;
+        structuredRef.current = next;
+        clinicalDecisionRef.current = decision;
+        exactStructuredRef.current = frozenExact;
+        reconfirmationRef.current = remainingDrafts;
+        freeTextRef.current = kept;
+        setStructured(next);
+        setClinicalPreservation(decision);
+        setExactStructuredDecisions(frozenExact);
+        setClinicalReconfirmationChoices(remainingDrafts);
+        if (held !== kept) setFreeText(kept);
+        setState((current) => (current.job === job ? { ...current, job: derivedJob } : current));
+        committed = true;
+        return true;
       } catch {
         return false;
+      } finally {
+        if (!committed) {
+          revokeClinicalPreservationDecision(decision);
+          for (const receipt of exact) revokeExactStructuredTreatment(receipt);
+        }
       }
     },
-    [applyStructuredConfiguration, installPendingClinicalPlan]
+    [optionsForJob]
   );
 
   const updatePolicy = useCallback(
