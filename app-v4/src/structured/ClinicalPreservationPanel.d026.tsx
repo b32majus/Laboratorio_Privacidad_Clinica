@@ -1,3 +1,4 @@
+import type { ClinicalReconfirmationChoice } from "./clinical-recommendations.d026";
 import type { ExactStructuredDecision } from "./exact-clinical.d026";
 import type { ExactClinicalTreatment } from "../review/text-exact-clinical.d026";
 import { useMemo, useState, type ReactElement } from "react";
@@ -15,8 +16,11 @@ export type ClinicalPreservationControls = {
   readonly onConfirm: ClinicalPreservationConfirm;
   readonly onApplyRecommendations?: (
     scope: ClinicalPreservationScope,
-    excluded: readonly number[]
+    excluded: readonly number[],
+    acknowledgedExactIndices: readonly number[],
+    mode?: "recommended" | "reconfirm"
   ) => boolean;
+  readonly reconfirmationChoices?: readonly ClinicalReconfirmationChoice[];
   readonly onInvalidate: ClinicalPreservationInvalidate;
   readonly onUndoClinical?: ClinicalPreservationInvalidate;
   readonly exactDecisions?: readonly ExactStructuredDecision[];

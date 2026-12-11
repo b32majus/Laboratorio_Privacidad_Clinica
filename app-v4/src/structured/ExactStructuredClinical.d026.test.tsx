@@ -116,3 +116,129 @@ describe("D026 E3b structured exact clinical selections", () => {
     });
   });
 });
+
+describe("Astra A02 · explicit bulk precision scope", () => {
+  it.each([
+    ["standard", [1, 2, 3]],
+    ["external-ai", [1]],
+    ["strict", []],
+    ["longitudinal-research", []],
+  ] as const)("shows and verifies the exact scope under %s", (policyId, indices) => {
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create(
+        { type: "files", files: [{ name: "synthetic.csv", extension: "csv" }] },
+        policyId
+      )
+    );
+    act(() => result.current.navigate("configure"));
+    act(() =>
+      result.current.installStructuredGrid({
+        headers: ["NHC", "Edad", "Fecha_Visita", "Fecha_Alta", "Peso_Kg"],
+        rows: [["SINT-P01", 45, "2024-01-01", "2024-01-03", 70]],
+      })
+    );
+    act(() => result.current.selectStructuredPatientId("NHC"));
+    const scope = result.current.structured!;
+    // A mismatched scope must not change anything, even when some exacts
+    // are eligible (or when a restricted policy permits none).
+    act(() =>
+      expect(result.current.applyRecommendedClinicalTreatments(scope, [], [99])).toBe(false)
+    );
+    expect(result.current.structured).toBe(scope);
+    expect(result.current.exactStructuredDecisions).toEqual([]);
+    const draw = () => (
+      <StructuredClinicalExceptions
+        configuration={result.current.structured!.configuration}
+        policyId={policyId}
+        onTreatment={result.current.chooseStructuredExceptionTreatment}
+        clinicalPreservation={{
+          scope: result.current.structured!,
+          decision: result.current.clinicalPreservation,
+          onConfirm: result.current.confirmClinicalPreservation,
+          onApplyRecommendations: result.current.applyRecommendedClinicalTreatments,
+          onInvalidate: result.current.invalidateClinicalPreservation,
+          exactDecisions: result.current.exactStructuredDecisions,
+          onConfirmExact: result.current.confirmExactStructuredClinical,
+        }}
+      />
+    );
+    const v = render(draw());
+    const disclosure = screen.queryByLabelText("Datos que se conservarán exactos");
+    if (indices.length) {
+      expect(disclosure).toBeInTheDocument();
+      for (const i of indices)
+        expect(within(disclosure!).getByText(scope.configuration.grid.headers[i])).toBeVisible();
+      expect(within(disclosure!).queryByText("Fecha_Nacimiento")).toBeNull();
+    } else expect(disclosure).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: indices.length
+          ? "Aplicar propuestas recomendadas y confirmar datos exactos indicados"
+          : "Aplicar propuestas recomendadas",
+      })
+    );
+    v.rerender(draw());
+    expect(result.current.exactStructuredDecisions.map((r) => r.columnIndex)).toEqual([...indices]);
+    expect(screen.queryByText("No se pudo completar la confirmación.")).toBeNull();
+  });
+});
+
+it("Astra A03 · a configuration change retains only compatible drafts, never old authorization", () => {
+  const { result } = renderHook(() => useJobSession());
+  act(() =>
+    result.current.create({ type: "files", files: [{ name: "synthetic.csv", extension: "csv" }] })
+  );
+  act(() => result.current.navigate("configure"));
+  act(() =>
+    result.current.installStructuredGrid({
+      headers: ["NHC", "Edad", "Fecha_Visita", "Peso_Kg", "Tension_Arterial"],
+      rows: [
+        ["SINT-P01", 45, "2024-01-01", 70, "120/80"],
+        ["SINT-P02", 46, "2024-01-02", 72, "12345678Z"],
+      ],
+    })
+  );
+  act(() => result.current.selectStructuredPatientId("NHC"));
+  act(() =>
+    expect(
+      result.current.applyRecommendedClinicalTreatments(result.current.structured!, [], [1, 2])
+    ).toBe(true)
+  );
+  const before = result.current.structured!;
+  const old = result.current.exactStructuredDecisions[0];
+  const priorClinical = result.current.clinicalPreservation!;
+  expect(priorClinical.columns.map((c) => c.columnIndex)).toEqual([3]);
+  act(() => result.current.chooseStructuredExceptionTreatment(4, "remove"));
+  const changed = result.current.structured!;
+  expect(result.current.exactStructuredDecisions).toEqual([]);
+  expect(result.current.clinicalPreservation).toBeNull();
+  expect(result.current.clinicalReconfirmationChoices.map((c) => c.index).sort()).toEqual([
+    1, 2, 3,
+  ]);
+  expect(validateExactStructuredTreatment(before, old)).toBe(false);
+  expect(validateExactStructuredTreatment(changed, old)).toBe(false);
+  expect(
+    deriveOutputAuthorization(result.current.job!, { kind: "structured", ...changed }).authorized
+  ).toBe(false);
+  act(() =>
+    expect(result.current.applyRecommendedClinicalTreatments(changed, [], [1], "reconfirm")).toBe(
+      false
+    )
+  );
+  expect(result.current.structured).toBe(changed);
+  act(() =>
+    expect(
+      result.current.applyRecommendedClinicalTreatments(changed, [], [1, 2], "reconfirm")
+    ).toBe(true)
+  );
+  expect(result.current.clinicalReconfirmationChoices).toEqual([]);
+  expect(result.current.exactStructuredDecisions.map((c) => c.columnIndex)).toEqual([1, 2]);
+  expect(result.current.exactStructuredDecisions[0]).not.toBe(old);
+  expect(result.current.structured!.configuration.columns[4].effectiveAction).toBe("remove");
+  act(() => result.current.chooseStructuredExceptionTreatment(1, "age-band-10"));
+  expect(result.current.clinicalReconfirmationChoices.map((c) => c.index).sort()).toEqual([2, 3]);
+  act(() => result.current.updatePolicy("strict"));
+  expect(result.current.clinicalReconfirmationChoices).toEqual([]);
+  expect(result.current.exactStructuredDecisions).toEqual([]);
+});

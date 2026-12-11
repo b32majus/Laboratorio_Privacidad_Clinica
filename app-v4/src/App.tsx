@@ -851,6 +851,13 @@ export function App() {
    * authority; the summary is derived from the canonical configuration.
    * Memory-only; nothing here persists.
    */
+  const hasClinicalConfirmations =
+    session.clinicalPreservation !== null || session.exactStructuredDecisions.length > 0;
+  const confirmStructuredChange = () =>
+    !hasClinicalConfirmations ||
+    window.confirm(
+      "Este cambio invalida las confirmaciones clínicas y de fechas exactas. Si la fuente, identidad y finalidad siguen iguales, las elecciones compatibles se guardarán como borrador para reconfirmarlas juntas. ¿Aplicar el cambio?"
+    );
   const structuredOutputOptions =
     structuredConfiguration === null || session.structuredOptions === null
       ? null
@@ -864,8 +871,12 @@ export function App() {
           addVisitNumber: session.structuredOptions.addVisitNumber,
           visitAvailable: structuredConfiguration.patientId.status === "resolved",
           summary: deriveStructuredSummary(structuredConfiguration),
-          onPrefixChange: session.setStructuredStudyIdPrefix,
-          onToggleVisitNumber: session.setStructuredAddVisitNumber,
+          onPrefixChange: (raw: string) => {
+            if (confirmStructuredChange()) session.setStructuredStudyIdPrefix(raw);
+          },
+          onToggleVisitNumber: (enabled: boolean) => {
+            if (confirmStructuredChange()) session.setStructuredAddVisitNumber(enabled);
+          },
         };
   const structuredGateInput =
     session.structured !== null && job !== null && session.structured.jobId === job.id
@@ -1198,7 +1209,30 @@ export function App() {
                   // an unavailable policy is a no-op and the controlled select
                   // keeps showing the job's policy.
                   const next = event.target.value as PrivacyPolicyId;
-                  if (job === null || !isPolicySelectableForJobKind(next, job.kind)) return;
+                  if (
+                    job === null ||
+                    next === job.policyId ||
+                    !isPolicySelectableForJobKind(next, job.kind)
+                  )
+                    return;
+                  const hasReviewed = (r: NonNullable<typeof review>) =>
+                    Object.values(r.decisions).some((d) => d.status !== "pending") ||
+                    r.detections.some((d) => d.source === "manual") ||
+                    !!r.identityGroups?.length;
+                  const previousWork =
+                    hasClinicalConfirmations ||
+                    session.clinicalReconfirmationChoices.length > 0 ||
+                    (review !== null && hasReviewed(review)) ||
+                    (batchSessions !== null &&
+                      Object.values(batchSessions).some((r) => r && hasReviewed(r))) ||
+                    structuredFreeText !== null;
+                  if (
+                    previousWork &&
+                    !window.confirm(
+                      "Cambiar la finalidad invalida la revisión y las confirmaciones realizadas bajo la política actual. Tendrás que revisar de nuevo con la nueva finalidad. ¿Cambiar la política?"
+                    )
+                  )
+                    return;
                   session.updatePolicy(next);
                 }}
                 className={`sx-select ${focusRing}`}
@@ -1334,12 +1368,26 @@ export function App() {
               errorMessage={structuredError}
               sheetNames={structuredSheet?.jobId === job.id ? structuredSheet.sheetNames : null}
               headerRow={structuredHeader?.jobId === job.id ? structuredHeader : null}
-              onSelectSheet={handleSelectStructuredSheet}
-              onSelectHeaderRow={handleSelectStructuredHeaderRow}
-              onOverrideClass={session.overrideStructuredColumn}
-              onOverrideAction={session.overrideStructuredColumnAction}
-              onExceptionTreatment={session.chooseStructuredExceptionTreatment}
-              onBulkExceptionTreatment={session.chooseBulkStructuredExceptionTreatment}
+              onSelectSheet={(name) => {
+                if (confirmStructuredChange()) handleSelectStructuredSheet(name);
+              }}
+              onSelectHeaderRow={(row) => {
+                if (confirmStructuredChange()) handleSelectStructuredHeaderRow(row);
+              }}
+              onOverrideClass={(index, value) => {
+                if (confirmStructuredChange()) session.overrideStructuredColumn(index, value);
+              }}
+              onOverrideAction={(index, value) => {
+                if (confirmStructuredChange()) session.overrideStructuredColumnAction(index, value);
+              }}
+              onExceptionTreatment={(index, value) => {
+                if (confirmStructuredChange())
+                  session.chooseStructuredExceptionTreatment(index, value);
+              }}
+              onBulkExceptionTreatment={(expected, indices, value) => {
+                if (confirmStructuredChange())
+                  session.chooseBulkStructuredExceptionTreatment(expected, indices, value);
+              }}
               clinicalPreservation={
                 session.structured && session.structured.jobId === job.id
                   ? {
@@ -1347,6 +1395,7 @@ export function App() {
                       decision: session.clinicalPreservation,
                       onConfirm: session.confirmClinicalPreservation,
                       onApplyRecommendations: session.applyRecommendedClinicalTreatments,
+                      reconfirmationChoices: session.clinicalReconfirmationChoices,
                       onInvalidate: session.invalidateClinicalPreservation,
                       onUndoClinical: session.undoClinicalPreservation,
                       exactDecisions: session.exactStructuredDecisions,
@@ -1355,11 +1404,21 @@ export function App() {
                     }
                   : undefined
               }
-              onApplyBulkActions={session.applyStructuredBulkActions}
-              onApplyBulkClasses={session.applyStructuredGroupClasses}
-              onUndoBulkClasses={session.undoStructuredGroupClasses}
-              onSelectPatientId={session.selectStructuredPatientId}
-              onSetDateRole={session.setStructuredColumnDateRole}
+              onApplyBulkActions={(indices, value) => {
+                if (confirmStructuredChange()) session.applyStructuredBulkActions(indices, value);
+              }}
+              onApplyBulkClasses={(indices, value) => {
+                if (confirmStructuredChange()) session.applyStructuredGroupClasses(indices, value);
+              }}
+              onUndoBulkClasses={(entries) => {
+                if (confirmStructuredChange()) session.undoStructuredGroupClasses(entries);
+              }}
+              onSelectPatientId={(header) => {
+                if (confirmStructuredChange()) session.selectStructuredPatientId(header);
+              }}
+              onSetDateRole={(index, role) => {
+                if (confirmStructuredChange()) session.setStructuredColumnDateRole(index, role);
+              }}
               exportReadiness={
                 structuredPreparation === null
                   ? null

@@ -278,6 +278,7 @@ test("switching policy drops the free-text review and closes the gate (no stale 
 
   // A real policy change invalidates the sessions processed under the
   // previous policy: Review returns to the unprocessed state.
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByLabel("Política de privacidad:").selectOption("external-ai");
   await expect(page.getByRole("status")).toContainText(/no se han procesado/);
   await expect(page.getByRole("button", { name: "Procesar celdas de texto libre" })).toBeVisible();

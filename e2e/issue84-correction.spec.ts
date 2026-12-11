@@ -38,6 +38,14 @@ for (const [width, height] of [
 
     // REAL policy change from the Result: the session-dependent authorization
     // is invalidated; the stale Result and every download affordance vanish.
+    page.once("dialog", async (dialog) => {
+      expect(dialog.message()).toContain("invalida la revisión");
+      await dialog.dismiss();
+    });
+    await page.getByLabel("Política de privacidad:").selectOption("strict");
+    await expect(page.getByLabel("Política de privacidad:")).toHaveValue("standard");
+    await expect(page.locator("[data-result-state]")).toBeVisible();
+    page.once("dialog", (dialog) => dialog.accept());
     await page.getByLabel("Política de privacidad:").selectOption("strict");
     // I84-C1: `Export` is now the Spanish `Resultado`, which collides with the
     // real Result step heading by name; the fail-closed intent is asserted on

@@ -316,21 +316,36 @@ export function StructuredClinicalExceptions({
     if (confirmedExact(index)) return "chosen";
     return selectedTreatment(index) === null ? "pending" : "chosen";
   };
+  const reconfirmationChoices = useMemo(
+    () =>
+      (clinicalPreservation?.reconfirmationChoices ?? []).filter(
+        (c) => !manualIndices.has(c.index)
+      ),
+    [clinicalPreservation?.reconfirmationChoices, manualIndices]
+  );
   const recommendations = useMemo(
     () =>
       clinicalPreservation?.onApplyRecommendations
         ? clinicalRecommendations(
             clinicalPreservation.scope,
-            manualIndices,
+            new Set([...manualIndices, ...reconfirmationChoices.map((c) => c.index)]),
             new Set([
               ...(clinicalPreservation.decision?.columns.map((c) => c.columnIndex) ?? []),
               ...(clinicalPreservation.exactDecisions?.map((c) => c.columnIndex) ?? []),
             ])
           )
         : [],
-    [clinicalPreservation, manualIndices]
+    [clinicalPreservation, manualIndices, reconfirmationChoices]
   );
-  const recommendedByIndex = new Map(recommendations.map((c) => [c.index, c.action]));
+  const exactRecommendations = recommendations.filter(
+    (c) => c.action === "exact-age" || c.action === "exact-care-date"
+  );
+  const compatibleClinicalRecommendations = recommendations.filter(
+    (c) => c.action === "preserve-clinical"
+  );
+  const recommendedByIndex = new Map(
+    [...recommendations, ...reconfirmationChoices].map((c) => [c.index, c.action])
+  );
   const recommendationLabel = (index: number, category: ExceptionCategory): string => {
     const recommended = recommendedByIndex.get(index);
     return recommended === undefined
@@ -586,8 +601,60 @@ export function StructuredClinicalExceptions({
             )}
             {treatmentError && (
               <p role="alert">
-                No se pudo aplicar el tratamiento. Revisa la configuración de la columna.
+                No se pudo completar la confirmación. Revisa los tratamientos elegidos y las
+                confirmaciones pendientes antes de continuar.
               </p>
+            )}
+            {reconfirmationChoices.length > 0 && clinicalPreservation?.onApplyRecommendations && (
+              <div
+                className="sx-d026-reason"
+                aria-label="Elecciones anteriores pendientes de reconfirmar"
+              >
+                <strong>Elecciones anteriores guardadas como borrador</strong>
+                <p>
+                  La configuración cambió. Estas elecciones compatibles no se han perdido, pero no
+                  autorizan la salida hasta volver a confirmarlas.
+                </p>
+                <ul className="sx-d026-proposal-list">
+                  {reconfirmationChoices.map((c) => (
+                    <li key={c.index}>
+                      <span>{header(c.index)}</span>
+                      <strong>
+                        {c.action === "exact-age"
+                          ? "Edad exacta"
+                          : c.action === "exact-care-date"
+                            ? "Fecha exacta"
+                            : "Conservar dato clínico"}
+                      </strong>
+                    </li>
+                  ))}
+                </ul>
+                <p>
+                  Los datos exactos pueden aumentar el riesgo de reidentificación. Puedes cambiar su
+                  precisión antes de confirmar.
+                </p>
+                <button
+                  className="sx-d026-button"
+                  type="button"
+                  onClick={() => {
+                    setAcknowledged(false);
+                    setTreatmentError(false);
+                    if (
+                      !clinicalPreservation.onApplyRecommendations?.(
+                        clinicalPreservation.scope,
+                        [...manualIndices],
+                        reconfirmationChoices
+                          .filter((c) => c.action !== "preserve-clinical")
+                          .map((c) => c.index),
+                        "reconfirm"
+                      )
+                    )
+                      setTreatmentError(true);
+                  }}
+                >
+                  Reconfirmar las elecciones indicadas
+                </button>
+              </div>
             )}
             {recommendations.length > 0 && clinicalPreservation?.onApplyRecommendations && (
               <div className="sx-d026-reason">
@@ -595,8 +662,37 @@ export function StructuredClinicalExceptions({
                 <p>
                   Conservar información clínica, tratar identificadores y eliminar datos
                   prescindibles según las propuestas. Las elecciones que ya has realizado no
-                  cambian. Las cadenas clínicas se comprueban localmente.
+                  cambian. Las cadenas clínicas se comprueban localmente al continuar.
                 </p>
+                {compatibleClinicalRecommendations.length > 0 && (
+                  <p>
+                    <strong>Conservar valores clínicos compatibles:</strong>{" "}
+                    {compatibleClinicalRecommendations.map((c) => header(c.index)).join(", ")}.
+                    Confirma solo si reconoces su significado clínico.
+                  </p>
+                )}
+                {exactRecommendations.length > 0 && (
+                  <div aria-label="Datos que se conservarán exactos">
+                    <p>
+                      <strong>Se conservarán sin reducir la precisión:</strong>
+                    </p>
+                    <ul className="sx-d026-proposal-list">
+                      {exactRecommendations.map((c) => (
+                        <li key={c.index}>
+                          <span>{header(c.index)}</span>
+                          <strong>
+                            {c.action === "exact-age" ? "Edad exacta" : "Fecha exacta"}
+                          </strong>
+                        </li>
+                      ))}
+                    </ul>
+                    <p>
+                      Estos valores pueden aumentar el riesgo de reidentificación. Si prefieres
+                      reducir la precisión, elige un intervalo de edad o una precisión menor de
+                      fecha en «Edad y fechas» antes de aplicar.
+                    </p>
+                  </div>
+                )}
                 <button
                   type="button"
                   className="sx-d026-button"
@@ -604,14 +700,18 @@ export function StructuredClinicalExceptions({
                     setTreatmentError(false);
                     setAcknowledged(false);
                     if (
-                      !clinicalPreservation.onApplyRecommendations?.(clinicalPreservation.scope, [
-                        ...manualIndices,
-                      ])
+                      !clinicalPreservation.onApplyRecommendations?.(
+                        clinicalPreservation.scope,
+                        [...manualIndices],
+                        exactRecommendations.map((c) => c.index)
+                      )
                     )
                       setTreatmentError(true);
                   }}
                 >
-                  Aplicar propuestas recomendadas
+                  {exactRecommendations.length > 0
+                    ? "Aplicar propuestas recomendadas y confirmar datos exactos indicados"
+                    : "Aplicar propuestas recomendadas"}
                 </button>
               </div>
             )}

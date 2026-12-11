@@ -244,6 +244,16 @@ test("B2 · realistic 32-column clinical table with one combined recommendation 
   await expect(
     fields.getByRole("button", { name: "Aplicar propuestas recomendadas" })
   ).toBeVisible();
+  const exactScope = fields.getByLabel("Datos que se conservarán exactos");
+  for (const name of ["Edad", "Fecha_Visita", "Fecha_Alta"])
+    await expect(exactScope.getByText(name, { exact: true })).toBeVisible();
+  await expect(exactScope.getByText("Fecha_Nacimiento", { exact: true })).toHaveCount(0);
+  await expect(
+    fields.getByRole("button", {
+      name: "Aplicar propuestas recomendadas y confirmar datos exactos indicados",
+      exact: true,
+    })
+  ).toBeVisible();
   await page.screenshot({
     path: test.info().outputPath("clinical-config-1440.png"),
     fullPage: true,
@@ -375,4 +385,57 @@ test("Astra A01 · unresolved doubtful TA cannot authorize structured output", a
       })
       .first()
   ).toBeVisible();
+});
+
+test("Astra A03 · cancelling a change preserves receipts; applying retains compatible drafts only", async ({
+  page,
+}) => {
+  const source = readFileSync(
+    path.resolve(__dirname, "fixtures/b2-clinical-32-adversarial.csv"),
+    "utf8"
+  );
+  await upload(page, source);
+  await page.getByRole("button", { name: /Aplicar propuestas recomendadas/ }).click();
+  const uncertain = await openGroup(page, "Detecciones dudosas");
+  const blood = uncertain.getByLabel("Tratamiento Grupo_Sanguineo", { exact: true });
+  const age = page.getByLabel("Tratamiento Edad", { exact: true });
+  await expect(age).toHaveValue("exact-age");
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("borrador");
+    await d.dismiss();
+  });
+  await blood.selectOption("remove");
+  await expect(blood).toHaveValue("");
+  await expect(age).toHaveValue("exact-age");
+  page.once("dialog", (d) => d.accept());
+  await blood.selectOption("remove");
+  await expect(blood).toHaveValue("remove");
+  await expect(age).toHaveValue("");
+  const draft = page.getByLabel("Elecciones anteriores pendientes de reconfirmar");
+  for (const name of ["Edad", "Fecha_Visita", "Fecha_Alta", "Peso_Kg"])
+    await expect(draft.getByText(name, { exact: true })).toBeVisible();
+  await uncertain
+    .getByLabel("Tratamiento Tension_Arterial", { exact: true })
+    .selectOption("remove");
+  await draft.getByRole("button", { name: "Reconfirmar las elecciones indicadas" }).click();
+  await expect(draft).toHaveCount(0);
+  await expect(age).toHaveValue("exact-age");
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  await page
+    .getByRole("navigation", { name: "Celdas de texto libre" })
+    .getByRole("button", { name: /Diagnostico, fila 3/ })
+    .click();
+  await page
+    .getByRole("complementary", { name: "Inspector del hallazgo" })
+    .getByRole("button", { name: "Aceptar propuesta", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Ver resultado", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const output = readFileSync((await file.path())!, "utf8");
+  expect(output).toContain("2024-03-12");
+  expect(output).not.toMatch(/12345678Z|87654321X|Tension_Arterial|Grupo_Sanguineo/);
 });

@@ -1,6 +1,8 @@
 import {
   clinicalRecommendations,
   stageClinicalRecommendations,
+  retainClinicalReconfirmationChoices,
+  type ClinicalReconfirmationChoice,
 } from "./structured/clinical-recommendations.d026";
 import { assessTextResidualRisk } from "./privacy-gate/residual-risk.d026";
 import {
@@ -617,8 +619,23 @@ export function useJobSession() {
     readonly ExactStructuredDecision[]
   >([]);
   const exactStructuredRef = useRef<readonly ExactStructuredDecision[]>([]);
+  const [clinicalReconfirmationChoices, setClinicalReconfirmationChoices] = useState<
+    readonly ClinicalReconfirmationChoice[]
+  >([]);
+  const reconfirmationRef = useRef<readonly ClinicalReconfirmationChoice[]>([]);
 
   const replaceStructured = useCallback((next: ClinicalPreservationScope | null) => {
+    const prior = clinicalScopeRef.current;
+    const choices = retainClinicalReconfirmationChoices(prior, next, [
+      ...reconfirmationRef.current,
+      ...(clinicalDecisionRef.current?.columns.map((c) => ({
+        index: c.columnIndex,
+        action: "preserve-clinical" as const,
+      })) ?? []),
+      ...exactStructuredRef.current.map((c) => ({ index: c.columnIndex, action: c.treatment })),
+    ]);
+    reconfirmationRef.current = choices;
+    setClinicalReconfirmationChoices(choices);
     revokeClinicalPreservationDecision(clinicalDecisionRef.current);
     for (const receipt of exactStructuredRef.current) revokeExactStructuredTreatment(receipt);
     exactStructuredRef.current = [];
@@ -893,6 +910,16 @@ export function useJobSession() {
         setStructured(next);
         setClinicalPreservation(decision);
         setExactStructuredDecisions(frozen);
+        // A fresh receipt consumes a preference; an undo cannot resurrect it.
+        const accepted = new Set([
+          ...(decision?.columns.map((c) => c.columnIndex) ?? []),
+          ...frozen.map((c) => c.columnIndex),
+        ]);
+        const remainingDrafts = Object.freeze(
+          reconfirmationRef.current.filter((c) => !accepted.has(c.index))
+        );
+        reconfirmationRef.current = remainingDrafts;
+        setClinicalReconfirmationChoices(remainingDrafts);
         setState((current) =>
           current.job?.id === job.id &&
           current.job.source === job.source &&
@@ -1052,7 +1079,12 @@ export function useJobSession() {
    * configuration changes first; issue clinical/exact receipts only against
    * the newly installed scope. Failed receipts leave the gate blocked. */
   const applyRecommendedClinicalTreatments = useCallback(
-    (expected: ClinicalPreservationScope, excluded: readonly number[]): boolean => {
+    (
+      expected: ClinicalPreservationScope,
+      excluded: readonly number[],
+      acknowledgedExactIndices: readonly number[],
+      mode: "recommended" | "reconfirm" = "recommended"
+    ): boolean => {
       const job = stateRef.current.job;
       if (
         !job ||
@@ -1069,8 +1101,34 @@ export function useJobSession() {
         ...(previousClinical?.columns.map((c) => c.columnIndex) ?? []),
         ...previousExact.map((c) => c.columnIndex),
       ]);
-      const choices = clinicalRecommendations(expected, new Set(excluded), confirmed);
+      const excludedIndices = new Set(excluded);
+      const drafts = retainClinicalReconfirmationChoices(
+        expected,
+        expected,
+        reconfirmationRef.current
+      ).filter((c) => !excludedIndices.has(c.index) && !confirmed.has(c.index));
+      const choices =
+        mode === "reconfirm"
+          ? drafts
+          : clinicalRecommendations(
+              expected,
+              new Set([...excluded, ...drafts.map((c) => c.index)]),
+              confirmed
+            );
       if (!choices.length) return false;
+      // A bulk action must disclose the exact columns it authorizes. Recompute
+      // the proposal under the current authority; reject stale or partial scope
+      // before making any change. Already-confirmed receipts are separate.
+      const exactIndices = choices
+        .filter((c) => c.action === "exact-age" || c.action === "exact-care-date")
+        .map((c) => c.index);
+      if (
+        !Array.isArray(acknowledgedExactIndices) ||
+        acknowledgedExactIndices.length !== exactIndices.length ||
+        new Set(acknowledgedExactIndices).size !== exactIndices.length ||
+        !exactIndices.every((index) => acknowledgedExactIndices.includes(index))
+      )
+        return false;
       try {
         const configuration = stageClinicalRecommendations(expected, choices);
         const clinicalIndices = [
@@ -2504,6 +2562,7 @@ export function useJobSession() {
     undoClinicalPreservation,
 
     confirmClinicalPreservation,
+    clinicalReconfirmationChoices,
     applyRecommendedClinicalTreatments,
     invalidateClinicalPreservation,
     /**

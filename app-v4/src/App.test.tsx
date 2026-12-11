@@ -78,6 +78,16 @@ function createTextJob() {
  * The Result action is fail-closed: neither direct (D-024) nor via the gate
  * affordance may exist while the export gate is not satisfied.
  */
+function confirmPolicyChange(element: HTMLElement, value: string, accepted = true) {
+  const confirmation = vi.spyOn(window, "confirm").mockReturnValue(accepted);
+  try {
+    fireEvent.change(element, { target: { value } });
+    return confirmation.mock.calls.length;
+  } finally {
+    confirmation.mockRestore();
+  }
+}
+
 function expectNoResultAction() {
   expect(screen.queryByRole("button", { name: "Ver resultado" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Ir al resultado" })).not.toBeInTheDocument();
@@ -802,7 +812,10 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     // not achieved by disabling the control (requirement 6).
     const policySelect = screen.getByLabelText("Política de privacidad:");
     expect(policySelect).toBeEnabled();
-    fireEvent.change(policySelect, { target: { value: "strict" } });
+    expect(confirmPolicyChange(policySelect, "strict", false)).toBe(1);
+    expect(policySelect).toHaveValue("standard");
+    expect(taskButton("Ir al resultado")).toBeEnabled();
+    expect(confirmPolicyChange(policySelect, "strict")).toBe(1);
 
     // State behavior, not the control: export is blocked again because the
     // derived review-dependent state was reset in the same transition.
@@ -846,9 +859,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     // REAL policy change from the Result: the session-dependent authorization
     // is invalidated (setPolicy keeps the flow position, the hook drops the
     // session), so ExportStep unmounts into the unavailable state.
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
 
     // No stale Safe download surface remains. ExportStep's own workspace
     // carries `data-result-state`; the shell's generic unavailable step does
@@ -890,9 +901,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     fireEvent.click(taskButton("Comprobación de privacidad"));
     expect(taskButton("Ir al resultado")).toBeEnabled();
 
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "standard" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "standard");
 
     expect(taskButton("Ir al resultado")).toBeEnabled();
     const facts = screen.getByRole("status", { name: /datos de la disponibilidad de la salida/i });
@@ -912,7 +921,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     }
 
     const policySelect = screen.getByLabelText("Política de privacidad:") as HTMLSelectElement;
-    fireEvent.change(policySelect, { target: { value: "external-ai" } });
+    confirmPolicyChange(policySelect, "external-ai");
     expect(policySelect.value).toBe("external-ai");
     expect((screen.getByRole("option", { name: "IA externa" }) as HTMLOptionElement).selected).toBe(
       true
@@ -931,9 +940,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     render(<App />);
     createTextJob();
     await waitForReviewWorkspace();
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "longitudinal-research" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "longitudinal-research");
 
     // Selecting the policy does not start review or open the export gate: the
     // previous session was invalidated, the review restart stays explicit and
@@ -1364,9 +1371,7 @@ describe("App export step (T08 U4)", () => {
       // flow oracle — so it must not be used here).
       fireEvent.click(taskButton("Comprobación de privacidad"));
       fireEvent.click(taskButton("Ir al resultado"));
-      fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-        target: { value: "standard" },
-      });
+      confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "standard");
 
       fireEvent.click(screen.getByRole("button", { name: SAFE_BUTTON }));
       const after = await textOf(captured.downloads[1]);
@@ -1638,9 +1643,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     // Remedy loop: a REAL supported policy change (standard → strict) resets the
     // processing-derived item state. The read text is policy-INDEPENDENT, so the
     // items return to queued WITH their held text.
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
 
     // Re-processing runs from the SAME held read text instead of dead-ending
     // on a missing source.
@@ -1689,9 +1692,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     expect(resultWarning).toHaveTextContent("Originales conservados:");
     expect(resultWarning).not.toHaveTextContent("Carmen Sánchez");
     expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();
@@ -1786,9 +1787,7 @@ describe("App structured Configure workspace (T20 #24)", () => {
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();

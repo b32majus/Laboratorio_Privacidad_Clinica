@@ -116,3 +116,49 @@ export function stageClinicalRecommendations(
   }
   return configuration;
 }
+
+/** An in-memory preference only. No draft can authorize a transform or
+ * survive a source, patient authority or purpose change. */
+export type ClinicalReconfirmationChoice = {
+  readonly index: number;
+  readonly action: ExactClinicalTreatment | "preserve-clinical";
+};
+export function retainClinicalReconfirmationChoices(
+  previous: ClinicalPreservationScope | null,
+  next: ClinicalPreservationScope | null,
+  choices: readonly ClinicalReconfirmationChoice[]
+): readonly ClinicalReconfirmationChoice[] {
+  if (
+    !previous ||
+    !next ||
+    choices.length === 0 ||
+    previous.jobId !== next.jobId ||
+    previous.plan.policyId !== next.plan.policyId ||
+    previous.configuration.grid !== next.configuration.grid ||
+    previous.configuration.selectedPatientIdColumn !== next.configuration.selectedPatientIdColumn
+  )
+    return [];
+  const prior = previous.configuration,
+    current = next.configuration;
+  const scalars = deriveClinicalPreservationCandidates(current);
+  return Object.freeze(
+    [...new Map(choices.map((c) => [c.index, c])).values()].filter((c) => {
+      const a = prior.columns[c.index],
+        b = current.columns[c.index];
+      if (
+        !a ||
+        !b ||
+        a.effectiveClass !== b.effectiveClass ||
+        a.effectiveAction !== b.effectiveAction ||
+        a.dateRole !== b.dateRole ||
+        a.actionSource !== b.actionSource ||
+        a.overridden !== b.overridden ||
+        current.groupClassifiedIndices.includes(c.index)
+      )
+        return false;
+      return c.action === "preserve-clinical"
+        ? scalars.columns[c.index]?.eligible === true
+        : availableExactStructuredTreatment(next, c.index) === c.action;
+    })
+  );
+}
