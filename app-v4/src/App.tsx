@@ -1365,13 +1365,19 @@ export function App() {
                   ? null
                   : {
                       ready: structuredAuthorization?.authorized === true,
-                      pendingColumns:
-                        session.structured?.configuration.columnsRequiringReview.filter(
-                          (i) =>
-                            !["preserve-clinical-pending", "preserve-exact-pending"].includes(
-                              session.structured?.plan.columns[i]?.disposition.kind ?? ""
+                      pendingColumns: !session.structured
+                        ? undefined
+                        : new Set(
+                            [
+                              ...session.structured.configuration.columnsRequiringReview,
+                              ...session.structured.plan.blockingColumns,
+                            ].filter(
+                              (i) =>
+                                !["preserve-clinical-pending", "preserve-exact-pending"].includes(
+                                  session.structured?.plan.columns[i]?.disposition.kind ?? ""
+                                )
                             )
-                        ).length,
+                          ).size,
 
                       reasons: structuredPreparation.reasons.length
                         ? structuredPreparation.reasons

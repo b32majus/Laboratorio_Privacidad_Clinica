@@ -326,3 +326,32 @@ it("B2 · preserves episode grouping and transforms multiple care dates without 
     ).status
   ).toBe("blocked");
 });
+
+it("Astra A01 · a doubtful clinical measurement cannot disappear on an implicit removal", () => {
+  const c = createStructuredConfiguration(
+    {
+      headers: ["NHC", "Tension_Arterial"],
+      rows: [
+        ["SINT-P001", "120/80"],
+        ["SINT-P001", "125/80"],
+        ["SINT-P002", "12345678Z"],
+      ],
+    },
+    { selectedPatientIdColumn: "NHC" }
+  );
+  expect(c.columns[1].effectiveAction).toBe("remove");
+  expect(c.columns[1].actionSource).toBe("proposed");
+  expect(plan(c).blockingColumns).toContain(1);
+  expect(prepareStructuredOutput(c, plan(c)).status).toBe("blocked");
+  const confirmed = applyExceptionTreatment(c, 1, "remove");
+  expect(plan(confirmed).columns[1].disposition.kind).toBe("remove");
+  const result = prepareStructuredOutput(confirmed, plan(confirmed));
+  expect(result.status).toBe("ready");
+  if (result.status !== "ready") throw new Error("not ready");
+  expect(result.output.safe.headers).not.toContain("Tension_Arterial");
+  expect(result.output.confidential.columns.find((col) => col.columnIndex === 1)?.entries).toEqual([
+    { original: "120/80", transformed: null },
+    { original: "125/80", transformed: null },
+    { original: "12345678Z", transformed: null },
+  ]);
+});

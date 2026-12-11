@@ -321,6 +321,21 @@ export function buildStructuredTransformPlan(
     const record = inventory.columns[column.columnIndex];
     const state = configuration.columns[column.columnIndex];
     const kind = column.disposition.kind;
+    // A proposed removal of a doubtful column is not an explicit decision.
+    // In particular a mixed measurement/identifier column must not silently
+    // lose its valid clinical values through the legacy identifier default.
+    if (
+      record?.category === "uncertain" &&
+      kind === "remove" &&
+      state.actionSource === "proposed" &&
+      !state.overridden
+    ) {
+      columns[column.columnIndex] = {
+        ...column,
+        disposition: { kind: "unsupported", reason: "clinical-treatment-required" },
+      };
+      continue;
+    }
     if (kind === "study-id" || kind === "remove" || kind === "unsupported") continue;
     if (
       (record?.category === "clinical-text" &&

@@ -24,7 +24,8 @@ async function openGroup(page: Page, name: string) {
   const group = page
     .locator("details.sx-d026-group")
     .filter({ has: page.getByText(name, { exact: true }) });
-  if ((await group.getAttribute("open")) === null) await group.locator("summary.sx-d026-group-summary").click();
+  if ((await group.getAttribute("open")) === null)
+    await group.locator("summary.sx-d026-group-summary").click();
   await expect(group).toHaveAttribute("open", "");
   return group;
 }
@@ -340,4 +341,38 @@ test("B2 · clinical recommendations do not silently preserve injected identifie
   expect(output).toContain("Diabetes tipo 2");
   expect(output).not.toMatch(/87654321X|12345678Z|=A1|SINT-P001|EP-SINT-001/);
   expect(output.split(/\r?\n/)[0]).not.toMatch(/Tension_Arterial|Grupo_Sanguineo/);
+});
+
+test("Astra A01 · unresolved doubtful TA cannot authorize structured output", async ({ page }) => {
+  const source = readFileSync(
+    path.resolve(__dirname, "fixtures/b2-clinical-32-adversarial.csv"),
+    "utf8"
+  );
+  await upload(page, source);
+  const uncertain = await openGroup(page, "Detecciones dudosas");
+  await uncertain.getByLabel("Tratamiento Grupo_Sanguineo", { exact: true }).selectOption("remove");
+  await expect(uncertain.getByLabel("Tratamiento Tension_Arterial", { exact: true })).toHaveValue(
+    ""
+  );
+  await page.getByRole("button", { name: /Aplicar propuestas recomendadas/ }).click();
+  await expect(uncertain.locator("summary.sx-d026-group-summary")).toContainText("1 por confirmar");
+  await expect(
+    page.getByRole("status", { name: "Datos de la configuración estructurada" })
+  ).toContainText("Columnas que requieren revisión: 1");
+  await page.getByRole("button", { name: "Continuar a la revisión", exact: true }).click();
+  await page.getByRole("button", { name: "Procesar celdas de texto libre" }).click();
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  await queue.getByRole("button", { name: /Diagnostico, fila 3/ }).click();
+  await page
+    .getByRole("complementary", { name: "Inspector del hallazgo" })
+    .getByRole("button", { name: "Aceptar propuesta", exact: true })
+    .click();
+  await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(0);
+  await expect(
+    page
+      .getByText('Confirma un tratamiento compatible para la columna "Tension_Arterial".', {
+        exact: true,
+      })
+      .first()
+  ).toBeVisible();
 });
