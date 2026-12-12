@@ -155,6 +155,7 @@ export type StructuredExceptionWorkspaceProps = {
   readonly exportReadiness: {
     readonly ready: boolean;
     readonly reasons: readonly string[];
+    readonly pendingManualKeepIndices?: readonly number[];
   } | null;
   readonly onOverrideClass: (columnIndex: number, columnClass: ColumnClass) => void;
   readonly onOverrideAction?: (columnIndex: number, action: StructuredAction) => void;
@@ -192,6 +193,7 @@ export function StructuredExceptionWorkspace(
   } = props;
 
   const columns = configuration.columns;
+  const manualPending = new Set(exportReadiness?.pendingManualKeepIndices ?? []);
   const patientIdIndex =
     configuration.patientId.status === "resolved" ? configuration.patientId.columnIndex : null;
 
@@ -216,7 +218,9 @@ export function StructuredExceptionWorkspace(
   }, [configuration.grid]);
 
   const identifierCount = columns.filter((column) => column.effectiveClass === "identifier").length;
-  const riskCount = columns.filter((column) => column.requiresReview).length;
+  const riskCount = columns.filter(
+    (column) => column.requiresReview || manualPending.has(column.columnIndex)
+  ).length;
   const priorityCount = columns.filter(isPriority).length;
   const changedCount = columns.filter((column) =>
     isChanged(column, column.columnIndex === patientIdIndex)
@@ -229,7 +233,7 @@ export function StructuredExceptionWorkspace(
         column.effectiveAction === "process-as-text")
   ).length;
   const explicitCount = columns.filter((column) => column.actionSource === "explicit").length;
-  const gatePending = configuration.columnsRequiringReview.length;
+  const gatePending = new Set([...configuration.columnsRequiringReview, ...manualPending]).size;
   const attentionCount = columns.filter(
     (column) => column.requiresReview || hasDateSignal(column) || hasCommentSignal(column)
   ).length;
@@ -240,11 +244,11 @@ export function StructuredExceptionWorkspace(
     if (!matchesSearch) return false;
     switch (filter) {
       case "priority":
-        return isPriority(column);
+        return isPriority(column) || manualPending.has(column.columnIndex);
       case "identifiers":
         return column.effectiveClass === "identifier";
       case "risk":
-        return column.requiresReview;
+        return column.requiresReview || manualPending.has(column.columnIndex);
       case "changed":
         return isChanged(column, column.columnIndex === patientIdIndex);
       case "all":
@@ -561,6 +565,7 @@ export function StructuredExceptionWorkspace(
                     <ExceptionRow
                       key={column.columnIndex}
                       column={column}
+                      manualKeepPending={manualPending.has(column.columnIndex)}
                       isPatientId={column.columnIndex === patientIdIndex}
                       isSelected={selected.has(column.columnIndex)}
                       isInspected={selectedColumn?.columnIndex === column.columnIndex}
@@ -713,6 +718,7 @@ function FilterButton(props: {
 
 function ExceptionRow(props: {
   readonly column: StructuredColumnState;
+  readonly manualKeepPending?: boolean;
   readonly isPatientId: boolean;
   readonly isSelected: boolean;
   readonly isInspected: boolean;
@@ -776,7 +782,9 @@ function ExceptionRow(props: {
         )}
       </td>
       <td className={`${cell} font-semibold`}>
-        {column.requiresReview ? (
+        {props.manualKeepPending ? (
+          <span className="text-primary-dark">Por confirmar conservación</span>
+        ) : column.requiresReview ? (
           <span className="text-primary-dark">Requiere revisión</span>
         ) : (
           <span className="text-neutral-800">Sin pendientes</span>

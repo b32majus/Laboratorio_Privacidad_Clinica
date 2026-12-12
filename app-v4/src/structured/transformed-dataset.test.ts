@@ -1,3 +1,4 @@
+import { confirmManualKeeps, manualKeepKind } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -43,6 +44,8 @@ function planFor(
   config: ReturnType<typeof readyConfig>,
   policyId: "standard" | "external-ai" | "strict" | "longitudinal-research"
 ) {
+  if (manualKeepKind(config, 4) !== null)
+    expect(confirmManualKeeps(config, [4], { jobId: JOB_SEED, policyId })).toBe(true);
   return buildStructuredTransformPlan(config, { policyId, jobSeed: JOB_SEED });
 }
 

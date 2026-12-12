@@ -1841,9 +1841,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
       screen.getByRole("status", { name: /datos de la configuración estructurada/i })
     ).toHaveTextContent("Exportación estructurada preparada: No");
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "insensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "insensitive"
+      )
+    ).toBe(1);
     // Resolving unknown alone is NOT enough: the date column still has no
     // accepted disposition until a human assigns it an explicit date role.
     expect(
@@ -1862,9 +1865,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
     createStructuredJob(CSV);
     await screen.findByRole("table", { name: /lista de clasificación de columnas/i });
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "insensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "insensitive"
+      )
+    ).toBe(1);
     fireEvent.click(rowSelectButton("Fecha_Nac"));
     fireEvent.change(screen.getByLabelText("Rol de fecha para Fecha_Nac"), {
       target: { value: "birth" },
@@ -1891,9 +1897,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
     // Reach the ready structured Result once: explicit Unknown resolution and
     // an explicit date role make the preparation ready.
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "insensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "insensitive"
+      )
+    ).toBe(1);
     fireEvent.click(rowSelectButton("Fecha_Nac"));
     fireEvent.change(screen.getByLabelText("Rol de fecha para Fecha_Nac"), {
       target: { value: "birth" },
@@ -1950,9 +1959,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
     createStructuredJob(CSV);
     await screen.findByRole("table", { name: /lista de clasificación de columnas/i });
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "sensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "sensitive"
+      )
+    ).toBe(1);
     fireEvent.click(rowSelectButton("Fecha_Nac"));
     fireEvent.change(screen.getByLabelText("Rol de fecha para Fecha_Nac"), {
       target: { value: "visit" },

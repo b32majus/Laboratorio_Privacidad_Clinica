@@ -307,6 +307,8 @@ function blockReasonsInternal(
       reasons.push(
         `Structured export is blocked: column "${columnLabel(column)}" has no accepted structured transformation.`
       );
+    } else if (column.disposition.reason === "manual-keep-confirmation-required") {
+      reasons.push(`Confirma expresamente la conservación de la columna "${columnLabel(column)}".`);
     } else if (column.disposition.reason === "clinical-treatment-required") {
       reasons.push(`Confirma un tratamiento compatible para la columna "${columnLabel(column)}".`);
     } else if (column.disposition.reason === "unsupported-action") {

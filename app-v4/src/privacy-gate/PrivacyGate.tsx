@@ -242,6 +242,7 @@ const RISK_LABELS: Readonly<Record<RiskCode, string>> = {
   "formula-like-cell": "Contenido con apariencia de fórmula",
   "clinical-values-retained": "Variables clínicas conservadas",
   "quasi-values-retained": "Cuasiidentificadores conservados",
+  "manual-keep-confirmed": "Conservaciones originales confirmadas por el profesional",
   "adjudicated-false-positive": "Falso positivo adjudicado expresamente por el revisor",
   "unresolved-false-positive": "Detección de baja confianza sin adjudicación específica",
   "population-context-unassessed": "Contexto de población y destinatario no evaluado",

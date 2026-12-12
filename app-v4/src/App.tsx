@@ -1,3 +1,7 @@
+import {
+  manualKeepConfirmed,
+  type ManualKeepKind,
+} from "./structured/manual-keep-confirmation.d026";
 import { deriveOutputAuthorization } from "./privacy-gate/output-authorization.d026";
 /**
  * V4 application shell (SPEC_V4_APP_AND_REVIEW.md §2/§8, D-001).
@@ -851,6 +855,43 @@ export function App() {
    * authority; the summary is derived from the canonical configuration.
    * Memory-only; nothing here persists.
    */
+  const manualKeepScope =
+    job?.kind === "structured" ? { jobId: job.id, policyId: job.policyId } : null;
+  const pendingKeeps =
+    structuredConfiguration && session.structured
+      ? session.structured.plan.columns
+          .filter(
+            (c) =>
+              c.disposition.kind === "unsupported" &&
+              c.disposition.reason === "manual-keep-confirmation-required"
+          )
+          .map((c) => c.columnIndex)
+      : [];
+  const hasManualKeeps =
+    !!structuredConfiguration &&
+    !!manualKeepScope &&
+    structuredConfiguration.columns.some((c) =>
+      manualKeepConfirmed(structuredConfiguration, c.columnIndex, manualKeepScope)
+    );
+  const confirmManualKeep = (
+    columns: readonly { index: number; header: string; kind: ManualKeepKind }[]
+  ) =>
+    window.confirm(
+      "Confirmar conservación de valores originales\n\n" +
+        columns
+          .map(
+            (c) =>
+              c.header +
+              ": " +
+              (c.kind === "episode"
+                ? "Confirma que es un código clínico que no permite localizar al paciente en el sistema de origen."
+                : c.kind === "generic-signal"
+                  ? "El sistema ha encontrado señales potencialmente identificativas; revisa que los valores puedan conservarse."
+                  : "El sistema no ha podido determinar con certeza la naturaleza de estos datos.")
+          )
+          .join("\n") +
+        "\n\nLos valores originales se conservarán si la comprobación de privacidad lo permite. ¿Confirmas que no contienen identificadores que deban protegerse?"
+    );
   const hasClinicalConfirmations =
     session.clinicalPreservation !== null || session.exactStructuredDecisions.length > 0;
   const confirmStructuredChange = () =>
@@ -1240,6 +1281,7 @@ export function App() {
                     !!r.identityGroups?.length;
                   const previousWork =
                     hasClinicalConfirmations ||
+                    hasManualKeeps ||
                     session.clinicalReconfirmationChoices.length > 0 ||
                     (review !== null && hasReviewed(review)) ||
                     (batchSessions !== null &&
@@ -1379,6 +1421,34 @@ export function App() {
           />
         ) : currentStep === "configure" && job && job.kind === "structured" ? (
           <div className="sx-structured-task">
+            {pendingKeeps.length > 0 && structuredConfiguration && (
+              <section
+                className="sx-d026-card"
+                aria-label="Conservaciones pendientes de confirmación"
+              >
+                <h3>Confirma las conservaciones manuales</h3>
+                <p>
+                  Estas elecciones todavía no autorizan la salida. Confirma su conservación bajo la
+                  finalidad actual.
+                </p>
+                <ul>
+                  {pendingKeeps.map((index) => (
+                    <li key={index}>
+                      {structuredConfiguration.grid.headers[index] || "(columna sin nombre)"}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="sx-d026-button"
+                  onClick={() => {
+                    if (confirmStructuredChange()) session.reconfirmManualKeeps(confirmManualKeep);
+                  }}
+                >
+                  Confirmar conservaciones indicadas
+                </button>
+              </section>
+            )}
             <StructuredConfigureWorkspace
               key={job.id}
               clinicalExceptions
@@ -1395,10 +1465,12 @@ export function App() {
                 if (confirmStructuredChange()) handleSelectStructuredHeaderRow(row);
               }}
               onOverrideClass={(index, value) => {
-                if (confirmStructuredChange()) session.overrideStructuredColumn(index, value);
+                if (confirmStructuredChange())
+                  session.overrideStructuredColumn(index, value, confirmManualKeep);
               }}
               onOverrideAction={(index, value) => {
-                if (confirmStructuredChange()) session.overrideStructuredColumnAction(index, value);
+                if (confirmStructuredChange())
+                  session.overrideStructuredColumnAction(index, value, confirmManualKeep);
               }}
               onExceptionTreatment={(index, value) => {
                 if (confirmStructuredChange())
@@ -1425,7 +1497,8 @@ export function App() {
                   : undefined
               }
               onApplyBulkActions={(indices, value) => {
-                if (confirmStructuredChange()) session.applyStructuredBulkActions(indices, value);
+                if (confirmStructuredChange())
+                  session.applyStructuredBulkActions(indices, value, confirmManualKeep);
               }}
               onApplyBulkClasses={(indices, value) => {
                 if (confirmStructuredChange()) session.applyStructuredGroupClasses(indices, value);
@@ -1444,6 +1517,7 @@ export function App() {
                   ? null
                   : {
                       ready: structuredAuthorization?.authorized === true,
+                      pendingManualKeepIndices: pendingKeeps,
                       pendingColumns: !session.structured
                         ? undefined
                         : new Set(

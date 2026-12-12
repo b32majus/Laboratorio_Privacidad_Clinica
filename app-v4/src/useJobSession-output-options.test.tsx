@@ -59,7 +59,7 @@ describe("WU-B bridge — job-scoped output options authority", () => {
       result.current.selectStructuredPatientId("NHC");
     });
     act(() => {
-      result.current.overrideStructuredColumn(1, "insensitive");
+      result.current.overrideStructuredColumn(1, "insensitive", () => true);
     });
     expect(result.current.structuredOptions?.addVisitNumber).toBe(true);
     const preparation = result.current.structured?.preparation;
@@ -78,7 +78,7 @@ describe("WU-B bridge — job-scoped output options authority", () => {
       result.current.selectStructuredPatientId("NHC");
     });
     act(() => {
-      result.current.overrideStructuredColumn(1, "insensitive");
+      result.current.overrideStructuredColumn(1, "insensitive", () => true);
     });
     const before = studyIds(result);
     act(() => {
@@ -97,7 +97,7 @@ describe("WU-B bridge — job-scoped output options authority", () => {
       result.current.selectStructuredPatientId("NHC");
     });
     act(() => {
-      result.current.overrideStructuredColumn(1, "insensitive");
+      result.current.overrideStructuredColumn(1, "insensitive", () => true);
     });
     act(() => {
       result.current.setStructuredStudyIdPrefix("=CMD");
@@ -136,7 +136,7 @@ describe("WU-B bridge — job-scoped output options authority", () => {
       result.current.selectStructuredPatientId("NHC");
     });
     act(() => {
-      result.current.overrideStructuredColumn(1, "insensitive");
+      result.current.overrideStructuredColumn(1, "insensitive", () => true);
     });
     act(() => {
       result.current.setStructuredAddVisitNumber(false);
@@ -171,12 +171,14 @@ describe("WU-B bridge — job-scoped output options authority", () => {
       result.current.selectStructuredPatientId("NHC");
     });
     act(() => {
-      result.current.overrideStructuredColumn(1, "insensitive");
+      result.current.overrideStructuredColumn(1, "insensitive", () => true);
     });
     expect(result.current.structuredOptions?.addVisitNumber).toBe(true);
     act(() => {
       result.current.selectStructuredPatientId(null);
     });
+    expect(result.current.structured?.preparation.status).toBe("blocked");
+    act(() => result.current.reconfirmManualKeeps(() => true));
     expect(result.current.structuredOptions?.addVisitNumber).toBe(false);
     const preparation = result.current.structured?.preparation;
     expect(preparation?.status).toBe("ready");

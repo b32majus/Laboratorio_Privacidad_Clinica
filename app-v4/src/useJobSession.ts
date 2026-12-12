@@ -1,3 +1,11 @@
+import { deriveExceptionInventory } from "./structured/exception-inventory.d026";
+import {
+  manualKeepKind,
+  pendingManualKeeps,
+  confirmManualKeeps,
+  transferManualKeeps,
+  type ManualKeepKind,
+} from "./structured/manual-keep-confirmation.d026";
 import {
   clinicalRecommendations,
   stageClinicalRecommendations,
@@ -1056,6 +1064,12 @@ export function useJobSession() {
   const applyStructuredConfiguration = useCallback(
     (configuration: StructuredConfiguration, outputOptions?: StructuredOutputOptions): void => {
       const job = stateRef.current.job;
+      const prior = structuredRef.current;
+      if (job?.kind === "structured" && prior?.jobId === job.id)
+        transferManualKeeps(prior.configuration, configuration, {
+          jobId: job.id,
+          policyId: job.policyId,
+        });
       const held = freeTextRef.current;
       const kept =
         job !== null &&
@@ -1135,6 +1149,10 @@ export function useJobSession() {
       let committed = false;
       try {
         const configuration = stageClinicalRecommendations(expected, choices);
+        transferManualKeeps(expected.configuration, configuration, {
+          jobId: job.id,
+          policyId: job.policyId,
+        });
         const clinicalIndices = [
           ...(previousClinical?.columns.map((c) => c.columnIndex) ?? []),
           ...choices.filter((c) => c.action === "preserve-clinical").map((c) => c.index),
@@ -1279,23 +1297,24 @@ export function useJobSession() {
         // they were processed under the previous policy and must be
         // reprocessed explicitly under the new one, never reused.
         setFreeText(null);
-        const plan = buildStructuredTransformPlan(structuredState.configuration, {
+        const configuration = Object.freeze({ ...structuredState.configuration });
+        const plan = buildStructuredTransformPlan(configuration, {
           policyId: next.policyId,
           jobSeed: next.id,
         });
         const heldOptions = optionsForJob(next.id);
-        const preparation = prepareStructuredOutput(structuredState.configuration, plan, {
+        const preparation = prepareStructuredOutput(configuration, plan, {
           ...(heldOptions === undefined ? {} : { outputOptions: heldOptions }),
         });
         replaceStructured(
           Object.freeze({
             jobId: next.id,
-            configuration: structuredState.configuration,
+            configuration,
             plan,
             preparation,
           })
         );
-        job = withDerivedStructuredState(next, structuredState.configuration, plan, preparation);
+        job = withDerivedStructuredState(next, configuration, plan, preparation);
       }
       setState({ job, review: null, batch: null });
     },
@@ -2369,16 +2388,74 @@ export function useJobSession() {
     [applyStructuredConfiguration]
   );
 
-  /** Explicit reviewer override of one structured column's class (domain transition). */
-  const overrideStructuredColumn = useCallback(
-    (columnIndex: number, columnClass: ColumnClass) => {
-      const current = structuredRef.current;
-      if (current === null) return;
-      applyStructuredConfiguration(
-        overrideColumnClass(current.configuration, columnIndex, columnClass)
+  type ManualKeepPrompt = (
+    columns: readonly { index: number; header: string; kind: ManualKeepKind }[]
+  ) => boolean;
+  const applyManualKeepChange = useCallback(
+    (
+      configuration: StructuredConfiguration,
+      prompt?: ManualKeepPrompt,
+      reconfirmAll = false
+    ): boolean => {
+      const current = structuredRef.current,
+        job = stateRef.current.job;
+      if (!current || job?.kind !== "structured" || current.jobId !== job.id) return false;
+      const scope = { jobId: job.id, policyId: job.policyId };
+      transferManualKeeps(current.configuration, configuration, scope);
+      const priorPending = new Set(pendingManualKeeps(current.configuration, scope));
+      const indices = pendingManualKeeps(configuration, scope).filter(
+        (i) =>
+          reconfirmAll ||
+          !priorPending.has(i) ||
+          current.configuration.columns[i]?.effectiveClass !==
+            configuration.columns[i]?.effectiveClass ||
+          current.configuration.columns[i]?.effectiveAction !==
+            configuration.columns[i]?.effectiveAction
       );
+      if (prompt && indices.length) {
+        const inventory = deriveExceptionInventory(configuration);
+        if (
+          !prompt(
+            indices.map((index) => ({
+              index,
+              header: configuration.grid.headers[index] || "(columna sin nombre)",
+              kind: manualKeepKind(configuration, index, inventory.columns[index])!,
+            }))
+          )
+        )
+          return false;
+        if (
+          structuredRef.current !== current ||
+          stateRef.current.job !== job ||
+          !confirmManualKeeps(configuration, indices, scope)
+        )
+          return false;
+      }
+      applyStructuredConfiguration(configuration);
+      return true;
     },
     [applyStructuredConfiguration]
+  );
+  const reconfirmManualKeeps = useCallback(
+    (prompt: ManualKeepPrompt): boolean => {
+      const current = structuredRef.current;
+      if (!current) return false;
+      return applyManualKeepChange(Object.freeze({ ...current.configuration }), prompt, true);
+    },
+    [applyManualKeepChange]
+  );
+
+  /** Explicit reviewer override of one structured column's class (domain transition). */
+  const overrideStructuredColumn = useCallback(
+    (columnIndex: number, columnClass: ColumnClass, prompt?: ManualKeepPrompt) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyManualKeepChange(
+        overrideColumnClass(current.configuration, columnIndex, columnClass),
+        prompt
+      );
+    },
+    [applyManualKeepChange]
   );
 
   /**
@@ -2388,7 +2465,7 @@ export function useJobSession() {
    * gate state re-derived together, never a label-only edit.
    */
   const overrideStructuredColumnAction = useCallback(
-    (columnIndex: number, action: StructuredAction) => {
+    (columnIndex: number, action: StructuredAction, prompt?: ManualKeepPrompt) => {
       const current = structuredRef.current;
       if (current === null) return;
       const job = stateRef.current.job;
@@ -2399,11 +2476,12 @@ export function useJobSession() {
         !ageBandActionAllowed(action, job.policyId)
       )
         return;
-      applyStructuredConfiguration(
-        overrideColumnActionConfig(current.configuration, columnIndex, action)
+      applyManualKeepChange(
+        overrideColumnActionConfig(current.configuration, columnIndex, action),
+        prompt
       );
     },
-    [applyStructuredConfiguration]
+    [applyManualKeepChange]
   );
 
   const chooseStructuredExceptionTreatment = useCallback(
@@ -2526,14 +2604,15 @@ export function useJobSession() {
    * the existing bridge rule when the cell set changes.
    */
   const applyStructuredBulkActions = useCallback(
-    (columnIndices: readonly number[], action: StructuredBulkAction) => {
+    (columnIndices: readonly number[], action: StructuredBulkAction, prompt?: ManualKeepPrompt) => {
       const current = structuredRef.current;
       if (current === null) return;
-      applyStructuredConfiguration(
-        applyStructuredBulkActionsConfig(current.configuration, columnIndices, action)
+      applyManualKeepChange(
+        applyStructuredBulkActionsConfig(current.configuration, columnIndices, action),
+        prompt
       );
     },
-    [applyStructuredConfiguration]
+    [applyManualKeepChange]
   );
 
   /**
@@ -2710,6 +2789,7 @@ export function useJobSession() {
     installStructuredGrid,
     overrideStructuredColumn,
     overrideStructuredColumnAction,
+    reconfirmManualKeeps,
     chooseStructuredExceptionTreatment,
     chooseBulkStructuredExceptionTreatment,
     applyStructuredBulkActions,

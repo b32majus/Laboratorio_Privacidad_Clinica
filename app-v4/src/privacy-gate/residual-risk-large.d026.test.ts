@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "../structured/manual-keep-confirmation.d026";
 import { describe, it, expect } from "vitest";
 import { createStructuredConfiguration } from "../structured/configuration";
 import { buildStructuredTransformPlan } from "../structured/transform-plan";
@@ -18,6 +19,13 @@ describe("D026 E4c full coverage for a wide synthetic table", () => {
       { headers, rows },
       { selectedPatientIdColumn: "NHC", overrides }
     );
+    expect(
+      confirmManualKeeps(
+        configuration,
+        headers.slice(1).map((_, i) => i + 1),
+        { jobId: "large-synthetic", policyId: "standard" }
+      )
+    ).toBe(true);
     const plan = buildStructuredTransformPlan(configuration, {
       policyId: "standard",
       jobSeed: "large-synthetic",

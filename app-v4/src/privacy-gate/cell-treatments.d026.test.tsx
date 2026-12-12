@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "../structured/manual-keep-confirmation.d026";
 import {
   createStructuredConfiguration,
   overrideColumnAction,
@@ -136,6 +137,9 @@ describe("F3 clinical cell authority", () => {
       1,
       "process-as-text"
     );
+    expect(
+      confirmManualKeeps(configuration, [2], { jobId: "synthetic", policyId: "standard" })
+    ).toBe(true);
     const plan = buildStructuredTransformPlan(configuration, {
       policyId: "standard",
       jobSeed: "synthetic",

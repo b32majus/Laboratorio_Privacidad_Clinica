@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -182,6 +183,7 @@ describe("WU-B — deterministic QID pseudonymization (column-local, Confidentia
     let config = createStructuredConfiguration(GRID, { selectedPatientIdColumn: "NHC" });
     config = overrideColumnAction(config, 2, "pseudonymize");
     config = overrideColumnClass(config, 4, "insensitive");
+    expect(confirmManualKeeps(config, [4], { jobId: "wub-qid", policyId: "standard" })).toBe(true);
     return config;
   }
 

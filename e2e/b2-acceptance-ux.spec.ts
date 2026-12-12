@@ -541,3 +541,68 @@ test("Astra residual · advanced KEEP cannot settle clinical text with a labelle
   await expect(queue.getByRole("button", { name: /Diagnostico, fila 2/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "Ver resultado", exact: true })).toHaveCount(0);
 });
+
+test("human semantic correction · generic column and clinical episode require deliberate confirmation", async ({
+  page,
+}) => {
+  await upload(
+    page,
+    "NHC,CampoLibre1,Codigo_Episodio,Diagnostico\nP-001,Carmen Sánchez,EP-A,Asma\nP-002,Luis Pérez,EP-B,Asma\n"
+  );
+  const advanced = page.locator("details.sx-d026-advanced");
+  await advanced.locator(":scope > summary").click();
+  async function classify(h: string, accept: boolean, warning: string) {
+    await advanced.getByRole("button", { name: h, exact: true }).click();
+    const select = advanced.getByLabel("Clasificación del revisor para " + h);
+    const previous = await select.inputValue();
+    page.once("dialog", async (d) => {
+      expect(d.message()).toContain(h);
+      expect(d.message()).toContain(warning);
+      if (accept) await d.accept();
+      else await d.dismiss();
+    });
+    await select.selectOption("insensitive");
+    await expect(select).toHaveValue(accept ? "insensitive" : previous);
+  }
+  await classify("CampoLibre1", false, "no ha podido determinar");
+  await classify("CampoLibre1", true, "no ha podido determinar");
+  await classify("Codigo_Episodio", true, "no permite localizar al paciente");
+  await expect(
+    page.getByRole("status", { name: "Datos de la configuración estructurada" })
+  ).toContainText("Exportación estructurada preparada: Sí");
+  // A purpose change invalidates both confirmations. The advanced row and the
+  // main confirmation panel show the pending scope, not a false settled state.
+  page.once("dialog", (d) => d.accept());
+  await page.getByLabel("Política de privacidad:").selectOption("strict");
+  const pending = page.getByRole("region", { name: "Conservaciones pendientes de confirmación" });
+  await expect(pending).toContainText("CampoLibre1");
+  await expect(pending).toContainText("Codigo_Episodio");
+  const row = advanced
+    .getByRole("row")
+    .filter({ has: page.getByRole("button", { name: "CampoLibre1", exact: true }) });
+  await expect(row).toContainText("Por confirmar conservación");
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("Codigo_Episodio");
+    await d.dismiss();
+  });
+  await pending.getByRole("button", { name: "Confirmar conservaciones indicadas" }).click();
+  await expect(pending).toBeVisible();
+  page.once("dialog", (d) => d.accept());
+  await pending.getByRole("button", { name: "Confirmar conservaciones indicadas" }).click();
+  await expect(pending).toHaveCount(0);
+  const gate = page.locator("details.sx-privacy-diagnostic:not([open]) > summary");
+  if (await gate.isVisible()) await gate.click();
+  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await expect(
+    page.getByText(/Conservaciones originales confirmadas por el profesional/)
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Ir al resultado", exact: true }).click();
+  const [file] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" }).click(),
+  ]);
+  const output = readFileSync((await file.path())!, "utf8");
+  expect(output).toContain("Carmen Sánchez");
+  expect(output).toContain("EP-A");
+  expect(output).not.toContain("P-001");
+});

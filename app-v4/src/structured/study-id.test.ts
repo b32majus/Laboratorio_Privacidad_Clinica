@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import * as StudyId from "./study-id";
@@ -34,6 +35,7 @@ function readyConfig() {
   config = setStructuredDateRole(config, 1, "visit");
   config = setStructuredDateRole(config, 2, "birth");
   config = overrideColumnClass(config, 4, "insensitive");
+  expect(confirmManualKeeps(config, [4], { jobId: JOB_SEED, policyId: "standard" })).toBe(true);
   return config;
 }
 
@@ -154,6 +156,9 @@ describe("study-id plan — productive disposition", () => {
     let config = createStructuredConfiguration(grid);
     config = overrideColumnClass(config, 0, "insensitive");
     config = overrideColumnClass(config, 1, "insensitive");
+    expect(confirmManualKeeps(config, [0, 1], { jobId: JOB_SEED, policyId: "standard" })).toBe(
+      true
+    );
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     expect(plan.patientIdColumn).toBeNull();
     expect(plan.missingPatientId).toBe(false);
@@ -216,6 +221,7 @@ describe("study-id preparation — Safe linkage and Confidential correspondence"
     };
     let config = createStructuredConfiguration(grid, { selectedPatientIdColumn: "NHC" });
     config = overrideColumnClass(config, 1, "insensitive");
+    expect(confirmManualKeeps(config, [1], { jobId: JOB_SEED, policyId: "standard" })).toBe(true);
     const preparation = prepareStructuredOutput(
       config,
       buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED })

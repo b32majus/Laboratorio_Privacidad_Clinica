@@ -20,6 +20,7 @@ import type { StructuredConfiguration } from "../structured/configuration";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
 import type { StructuredSafeDataset } from "../structured/transformed-dataset";
 import { deriveExceptionInventory } from "../structured/exception-inventory.d026";
+import { manualKeepKind, manualKeepConfirmed } from "../structured/manual-keep-confirmation.d026";
 import { hasDirectSignal } from "../structured/direct-signal.d026";
 
 export type RiskCode =
@@ -34,6 +35,7 @@ export type RiskCode =
   | "formula-like-cell"
   | "clinical-values-retained"
   | "quasi-values-retained"
+  | "manual-keep-confirmed"
   | "adjudicated-false-positive"
   | "unresolved-false-positive"
   | "population-context-unassessed"
@@ -435,9 +437,18 @@ export function assessStructuredResidualRisk(
   const protectedIndices = inventory.columns
     .filter(
       (c) =>
-        ["patient-id", "patient-name", "direct-contact", "professional", "episode-id"].includes(
+        (["patient-id", "patient-name", "direct-contact", "professional", "episode-id"].includes(
           c.category
-        ) || configuration.columns[c.columnIndex]?.effectiveClass === "identifier"
+        ) &&
+          !(
+            c.category === "episode-id" &&
+            manualKeepKind(configuration, c.columnIndex, c) === "episode" &&
+            manualKeepConfirmed(configuration, c.columnIndex, {
+              jobId: plan.jobSeed,
+              policyId: plan.policyId,
+            })
+          )) ||
+        configuration.columns[c.columnIndex]?.effectiveClass === "identifier"
     )
     .map((c) => c.columnIndex);
   // The selected patient authority is protected even if the header was arbitrary.
@@ -542,6 +553,19 @@ export function assessStructuredResidualRisk(
       else add("review-pending", "blocker");
     } else if (kind === "unsupported") add("review-pending", "blocker");
     if (kind === "keep") {
+      if (
+        manualKeepKind(configuration, column.columnIndex, inventory.columns[column.columnIndex]) !==
+        null
+      ) {
+        if (
+          !manualKeepConfirmed(configuration, column.columnIndex, {
+            jobId: plan.jobSeed,
+            policyId: plan.policyId,
+          })
+        )
+          add("review-pending", "blocker");
+        else add("manual-keep-confirmed", "warning");
+      }
       if (protectedIndices.includes(column.columnIndex)) add("direct-original-retained", "blocker");
       if (column.effectiveClass === "sensitive") add("clinical-values-retained", "warning");
       if (column.effectiveClass === "quasi-identifier") add("quasi-values-retained", "warning");

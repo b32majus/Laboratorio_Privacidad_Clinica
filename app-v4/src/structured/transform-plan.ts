@@ -55,6 +55,7 @@ import { resolveStructuredDateAgePolicy, type StructuredDateColumnRole } from ".
 import type { PrivacyPolicyId } from "../domain/job";
 import { ageBandActionAllowed, type AgeBandWidth } from "./age-band.d026";
 import { deriveExceptionInventory } from "./exception-inventory.d026";
+import { manualKeepKind, manualKeepConfirmed } from "./manual-keep-confirmation.d026";
 import { serviceKeepEligible } from "./exception-treatment.d026";
 
 /** Why a column cannot be exported safely. */
@@ -62,7 +63,8 @@ export type StructuredUnsupportedReason =
   | "unknown-review-required"
   | "generalize-without-operator"
   | "unsupported-action"
-  | "clinical-treatment-required";
+  | "clinical-treatment-required"
+  | "manual-keep-confirmation-required";
 
 /** The exact disposition of one column in the productive pipeline. */
 export type StructuredColumnDisposition =
@@ -336,6 +338,20 @@ export function buildStructuredTransformPlan(
       continue;
     }
     if (kind === "study-id" || kind === "remove" || kind === "unsupported") continue;
+    if (
+      kind === "keep" &&
+      manualKeepKind(configuration, column.columnIndex, record) !== null &&
+      !manualKeepConfirmed(configuration, column.columnIndex, {
+        jobId: options.jobSeed,
+        policyId: options.policyId,
+      })
+    ) {
+      columns[column.columnIndex] = {
+        ...column,
+        disposition: { kind: "unsupported", reason: "manual-keep-confirmation-required" },
+      };
+      continue;
+    }
     if (
       (kind === "keep" && state.requiresReview) ||
       (record?.category === "clinical-text" &&

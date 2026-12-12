@@ -1,3 +1,4 @@
+import { manualKeepKind, manualKeepConfirmed } from "./manual-keep-confirmation.d026";
 import { getPendingDetections, canFinalize } from "../review/review-domain";
 import { assessTextResidualRisk } from "../privacy-gate/residual-risk.d026";
 import { isFreeTextCellSetCurrent, type StructuredFreeTextState } from "./free-text";
@@ -54,7 +55,7 @@ const CATEGORY_LABELS: Readonly<Record<ExceptionCategory, string>> = {
   "clinical-service": "Servicio clínico",
   "clinical-text": "Información clínica",
   "disposable-location": "Dato prescindible",
-  "episode-id": "Identificador de episodio",
+  "episode-id": "Código de episodio",
   locality: "Localidad",
   age: "Edad · exacta o intervalo",
   "birth-date": "Fecha de nacimiento · revisar",
@@ -244,9 +245,23 @@ export function StructuredClinicalExceptions({
         !treatments[index]?.includes(action as ExceptionTreatment)
     );
   };
+  const manualKeepStatus = (index: number) => {
+    const scope = clinicalPreservation?.scope;
+    if (!scope || manualKeepKind(configuration, index, inventory.columns[index]) === null)
+      return null;
+    return manualKeepConfirmed(configuration, index, {
+      jobId: scope.jobId,
+      policyId: scope.plan.policyId,
+    })
+      ? "confirmed"
+      : "pending";
+  };
   const displayedOptions = (index: number): readonly (ExceptionTreatment | StructuredAction)[] => [
-    ...(treatments[index] ?? []),
-    ...extraActions(index),
+    ...new Set([
+      ...(treatments[index] ?? []),
+      ...extraActions(index),
+      ...(manualKeepStatus(index) !== null ? ["keep" as const] : []),
+    ]),
   ];
   const selectedTreatment = (index: number): ExceptionTreatment | StructuredAction | null => {
     const current = configuration.columns[index];
@@ -277,11 +292,13 @@ export function StructuredClinicalExceptions({
       treatment === "process-as-text" &&
       (category === "clinical-text" || category === "clinical-service")
         ? "Conservar tras comprobación local"
-        : treatment === "keep" && !treatments[index]?.includes("keep")
-          ? "Conservar, sujeto a comprobación"
-          : treatment === "pseudonymize-entity"
-            ? "Seudonimizar por categoría"
-            : (TREATMENT_LABELS[treatment as ExceptionTreatment] ?? treatment);
+        : treatment === "keep" && manualKeepStatus(index) === "confirmed"
+          ? "Conservar · confirmado por el profesional"
+          : treatment === "keep" && !treatments[index]?.includes("keep")
+            ? "Conservar, sujeto a comprobación"
+            : treatment === "pseudonymize-entity"
+              ? "Seudonimizar por categoría"
+              : (TREATMENT_LABELS[treatment as ExceptionTreatment] ?? treatment);
     if (!ageBandActionAllowed(treatment, policyId))
       return `${label} · No permitido por la política`;
     if (treatment !== "date-policy" || policyId === undefined) return label;
@@ -319,6 +336,7 @@ export function StructuredClinicalExceptions({
   const rowState = (index: number): "chosen" | "pending" => {
     if (configuration.columns[index].effectiveAction === "study-id") return "chosen";
     if (confirmedExact(index)) return "chosen";
+    if (manualKeepStatus(index) === "pending") return "pending";
     if (
       configuration.columns[index].effectiveAction === "keep" &&
       configuration.columns[index].requiresReview
@@ -521,6 +539,8 @@ export function StructuredClinicalExceptions({
     if (treatment.startsWith("age-band-")) return "Intervalo " + treatment.slice(9) + " años";
     if (treatment === "date-policy" && full.startsWith("Desplazar")) return "Desplazar fechas";
     if (treatment === "date-policy" && full.startsWith("Convertir")) return "Intervalo de edad";
+    if (treatment === "keep" && manualKeepStatus(index) === "confirmed") return "Conservar";
+    if (treatment === "keep" && manualKeepStatus(index) === "pending") return "Por confirmar";
     if (treatment === "keep" && full.includes("comprobación")) return "Conservar y revisar";
     if (treatment === "reuse-study-id") return "Mismo ID de estudio";
     return full;

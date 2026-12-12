@@ -253,6 +253,7 @@ export type StructuredConfigureWorkspaceProps = {
     readonly ready: boolean;
     readonly reasons: readonly string[];
     readonly pendingColumns?: number;
+    readonly pendingManualKeepIndices?: readonly number[];
   } | null;
   /**
    * Job-scoped structured output options (REC-04 WU-B, D-022): the bounded
@@ -616,6 +617,7 @@ function ConfigurationView(props: {
     readonly ready: boolean;
     readonly reasons: readonly string[];
     readonly pendingColumns?: number;
+    readonly pendingManualKeepIndices?: readonly number[];
   } | null;
   outputOptions: StructuredConfigureWorkspaceProps["outputOptions"];
   hideSummaryAndIdentity?: boolean;
@@ -642,7 +644,10 @@ function ConfigurationView(props: {
    * after the canonical rebuild.
    */
   const [selectedColumnIndex, setSelectedColumnIndex] = useState<number | null>(null);
-  const pendingIndices = new Set(configuration.columnsRequiringReview);
+  const pendingIndices = new Set([
+    ...configuration.columnsRequiringReview,
+    ...(exportReadiness?.pendingManualKeepIndices ?? []),
+  ]);
   const fallbackColumn =
     configuration.columns.find((column) => pendingIndices.has(column.columnIndex)) ??
     configuration.columns[0] ??
@@ -710,7 +715,7 @@ function ConfigurationView(props: {
               configuration.patientId.columnIndex === selectedColumn.columnIndex
             }
             isPending={pendingIndices.has(selectedColumn.columnIndex)}
-            otherPendingIndices={configuration.columnsRequiringReview.filter(
+            otherPendingIndices={[...pendingIndices].filter(
               (index) => index !== selectedColumn.columnIndex
             )}
             headingRef={inspectorHeadingRef}
@@ -722,6 +727,7 @@ function ConfigurationView(props: {
         )}
         <ColumnComparisonTable
           configuration={configuration}
+          pendingManualKeepIndices={exportReadiness?.pendingManualKeepIndices}
           patientIdIndex={
             configuration.patientId.status === "resolved"
               ? configuration.patientId.columnIndex
@@ -747,6 +753,7 @@ function ConfigurationSummary(props: {
     readonly ready: boolean;
     readonly reasons: readonly string[];
     readonly pendingColumns?: number;
+    readonly pendingManualKeepIndices?: readonly number[];
   } | null;
 }): ReactElement {
   const { configuration, exportReadiness } = props;
@@ -1259,6 +1266,7 @@ function OutputOptionsSection(props: {
  */
 function ColumnComparisonTable(props: {
   configuration: StructuredConfiguration;
+  pendingManualKeepIndices?: readonly number[];
   patientIdIndex: number | null;
   selectedColumnIndex: number | null;
   onSelectColumn: (columnIndex: number) => void;
@@ -1271,7 +1279,10 @@ function ColumnComparisonTable(props: {
    * full list is always one button away.
    */
   const [filter, setFilter] = useState<"all" | "pending">("all");
-  const pendingIndices = new Set(configuration.columnsRequiringReview);
+  const pendingIndices = new Set([
+    ...configuration.columnsRequiringReview,
+    ...(props.pendingManualKeepIndices ?? []),
+  ]);
   const visibleColumns =
     filter === "pending"
       ? configuration.columns.filter((column) => pendingIndices.has(column.columnIndex))
@@ -1300,7 +1311,7 @@ function ColumnComparisonTable(props: {
           onClick={() => setFilter("pending")}
           className={focusRing}
         >
-          Pendientes ({configuration.columnsRequiringReview.length})
+          Pendientes ({pendingIndices.size})
         </button>
       </div>
       {/*
@@ -1351,6 +1362,9 @@ function ColumnComparisonTable(props: {
               <ComparisonRow
                 key={column.columnIndex}
                 column={column}
+                manualKeepPending={
+                  props.pendingManualKeepIndices?.includes(column.columnIndex) ?? false
+                }
                 isPatientId={patientIdIndex === column.columnIndex}
                 isSelected={selectedColumnIndex === column.columnIndex}
                 onSelect={onSelectColumn}
@@ -1366,6 +1380,7 @@ function ColumnComparisonTable(props: {
 /** One comparative row: the four approved factual fields, no editing controls. */
 function ComparisonRow(props: {
   column: StructuredColumnState;
+  manualKeepPending?: boolean;
   isPatientId: boolean;
   isSelected: boolean;
   onSelect: (columnIndex: number) => void;
@@ -1432,7 +1447,9 @@ function ComparisonRow(props: {
         output-ready claim (readiness stays with the global gate facts).
       */}
       <td className={`${cellClass} font-semibold`}>
-        {column.requiresReview ? (
+        {props.manualKeepPending ? (
+          <span className="text-primary-dark">Por confirmar conservación</span>
+        ) : column.requiresReview ? (
           <span className="text-primary-dark">Requiere revisión</span>
         ) : (
           <span className="text-neutral-800">{ROW_SETTLED_LABEL}</span>

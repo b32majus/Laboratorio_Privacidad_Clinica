@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { useJobSession } from "../useJobSession";
 import { deriveOutputAuthorization } from "../privacy-gate/output-authorization.d026";
 import { createJob } from "../domain/job";
@@ -84,6 +85,7 @@ function readyInput(seed = "job-1") {
   configuration = setStructuredDateRole(configuration, 1, "visit");
   configuration = setStructuredDateRole(configuration, 2, "birth");
   configuration = overrideColumnClass(configuration, 4, "insensitive");
+  expect(confirmManualKeeps(configuration, [4], { jobId: seed, policyId: "standard" })).toBe(true);
   const plan = buildStructuredTransformPlan(configuration, {
     policyId: "standard",
     jobSeed: seed,
@@ -768,6 +770,9 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     configuration = setStructuredDateRole(configuration, 1, "visit");
     configuration = setStructuredDateRole(configuration, 2, "birth");
     configuration = overrideColumnClass(configuration, 4, "insensitive");
+    expect(
+      confirmManualKeeps(configuration, [4], { jobId: "job-gap06-case-a", policyId: "external-ai" })
+    ).toBe(true);
     const plan = buildStructuredTransformPlan(configuration, {
       policyId: "external-ai",
       jobSeed: "job-gap06-case-a",

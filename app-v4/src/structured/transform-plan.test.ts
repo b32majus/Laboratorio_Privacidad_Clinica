@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -163,6 +164,7 @@ describe("setStructuredDateRole — orthogonal, explicit, fail-closed", () => {
     config = setStructuredDateRole(config, 2, "birth");
     config = overrideColumnClass(config, 4, "insensitive");
     expect(config.columns[1].dateRole).toBe("visit");
+    expect(confirmManualKeeps(config, [4], { jobId: JOB_SEED, policyId: "standard" })).toBe(true);
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     expect(plan.blockingColumns).toEqual([]);
     expect(plan.dispositionsReady).toBe(true);

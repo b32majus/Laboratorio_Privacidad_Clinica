@@ -32,8 +32,12 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // header fact is the job's own file identity, never a "Structured job"
   // label. The Unknown classification facts below remain the structured
   // surface's authority (handoff §B.3; reconcile ONLY this selector).
-  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Trabajo: structured-unknown.csv");
-  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).not.toContainText("Structured job");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Trabajo: structured-unknown.csv"
+  );
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).not.toContainText(
+    "Structured job"
+  );
   // The structured comparative Configure workspace IS the structured review
   // surface (issue #85): the four-field comparison table carries the facts.
   const summary = page.getByRole("status", { name: "Datos de la configuración estructurada" });
@@ -60,6 +64,10 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   ).toContainText("La salida estructurada está bloqueada mientras 1 columna requiere revisión.");
 
   // Explicit reviewer classification through the domain override control.
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("Confirmar conservación");
+    await d.accept();
+  });
   await page.getByLabel("Clasificación del revisor para CampoLibre1").selectOption("insensitive");
   await expect(summary).toContainText("Columnas que requieren revisión: 0");
   await expect(summary).toContainText("Exportación estructurada preparada: Sí");
