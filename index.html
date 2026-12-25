@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html class="light" lang="es">
+
+<head>
+    <meta charset="utf-8" />
+    <meta content="width=device-width, initial-scale=1.0" name="viewport" />
+    <meta name="referrer" content="no-referrer">
+    <meta name="description" content="Prepara información sanitaria antes de usar IA: revisa textos clínicos, documentos y CSV/Excel con procesamiento local y revisión humana obligatoria." />
+    <title>Laboratorio de Privacidad Clínica - Inicio</title>
+  <link rel="stylesheet" href="./css/local-fonts.css" />
+  <link rel="stylesheet" href="./css/tailwind.generated.css" />
+  <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            color: #4a4543;
+        }
+
+        h1,
+        h2,
+        h3,
+        h4,
+        h5,
+        h6,
+        .font-serif {
+            font-family: 'Cormorant Garamond', serif;
+        }
+
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 300, 'GRAD' 0, 'opsz' 24;
+        }
+
+        /* MailerLite embed integration: keep only functional form controls in landing card */
+        .mailerlite-inline-clean .ml-form-embedWrapper,
+        .mailerlite-inline-clean .ml-form-embedWrapper.embedForm,
+        .mailerlite-inline-clean .ml-form-embedBody,
+        .mailerlite-inline-clean .ml-form-embedBodyDefault {
+            background: transparent !important;
+            border: 0 !important;
+            box-shadow: none !important;
+            margin: 0 !important;
+            padding: 0 !important;
+            max-width: 100% !important;
+        }
+
+        .mailerlite-inline-clean .ml-form-embedContent {
+            display: none !important;
+        }
+
+        .mailerlite-inline-clean .ml-form-formContent {
+            display: flex !important;
+            align-items: stretch !important;
+            gap: 0.75rem !important;
+            margin: 0 !important;
+        }
+
+        .mailerlite-inline-clean .ml-form-fieldRow {
+            flex: 1 1 auto !important;
+            margin: 0 !important;
+        }
+
+        .mailerlite-inline-clean .ml-form-embedSubmit {
+            flex: 0 0 auto !important;
+            margin: 0 !important;
+        }
+
+        .mailerlite-inline-clean input[type="email"] {
+            min-height: 3rem !important;
+            border-radius: 9999px !important;
+            border: 1px solid #d7d2cc !important;
+            background: #fff !important;
+            color: #4a4543 !important;
+            padding: 0.75rem 1rem !important;
+        }
+
+        .mailerlite-inline-clean button[type="submit"] {
+            min-height: 3rem !important;
+            border-radius: 9999px !important;
+            padding: 0.75rem 1.5rem !important;
+        }
+
+        @media (max-width: 640px) {
+            .mailerlite-inline-clean .ml-form-formContent {
+                flex-direction: column !important;
+            }
+
+            .mailerlite-inline-clean .ml-form-embedSubmit,
+            .mailerlite-inline-clean button[type="submit"] {
+                width: 100% !important;
+            }
+        }
+    </style>
+    <!-- MailerLite Universal -->
+    <script>
+      (function(w,d,e,u,f,l,n){w[f]=w[f]||function(){(w[f].q=w[f].q||[])
+      .push(arguments);},l=d.createElement(e),l.async=1,l.src=u,
+      n=d.getElementsByTagName(e)[0],n.parentNode.insertBefore(l,n);})
+      (window,document,'script','https://assets.mailerlite.com/js/universal.js','ml');
+      ml('account', '2280961');
+    </script>
+    <!-- End MailerLite Universal -->
+</head>
+
+<body
+    class="bg-background-light dark:bg-background-dark text-text-stone dark:text-gray-200 antialiased overflow-x-hidden">
+    <header
+        class="fixed top-0 w-full z-50 bg-background-light/90 dark:bg-background-dark/90 backdrop-blur-sm border-b border-[#e6e2de] dark:border-gray-800 transition-all duration-300">
+        <div class="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16">
+            <div class="flex items-center justify-between h-20">
+                <div class="flex items-center gap-2">
+                    <span class="material-symbols-outlined text-primary" style="font-size: 28px;">security</span>
+                    <h2 class="text-stone-900 dark:text-white text-xl font-bold leading-tight tracking-tight">
+                        Laboratorio de Privacidad
+                    </h2>
+                </div>
+                <nav class="hidden md:flex items-center gap-10">
+                    <a class="text-sm font-medium hover:text-primary transition-colors" href="index.html">Inicio</a>
+                    <a class="text-sm font-medium hover:text-primary transition-colors" href="https://laboratorio-privacidad-clinica.onrender.com/">Herramienta</a>
+                    <a class="text-sm font-medium hover:text-primary transition-colors" href="guia.html">Guía</a>
+                    <a class="text-sm font-medium hover:text-primary transition-colors" href="terminos.html">Términos</a>
+                </nav>
+                <div class="hidden md:block">
+                    <a href="https://laboratorio-privacidad-clinica.onrender.com/"
+                        class="flex items-center justify-center rounded-full h-10 px-6 border border-primary text-primary hover:bg-primary hover:text-white transition-all duration-300 text-sm font-bold tracking-wide">
+                        Abrir herramienta
+                    </a>
+                </div>
+                <button id="mobile-menu-btn" aria-label="Menú de navegación" class="md:hidden text-gray-900 dark:text-white" aria-expanded="false" aria-controls="mobile-nav">
+                    <span class="material-symbols-outlined">menu</span>
+                </button>
+            </div>
+            <div id="mobile-nav" class="md:hidden hidden border-t border-[#e6e2de] dark:border-gray-800 py-4">
+                <div class="flex flex-col gap-3 text-sm font-medium">
+                    <a class="hover:text-primary transition-colors" href="index.html">Inicio</a>
+                    <a class="hover:text-primary transition-colors" href="https://laboratorio-privacidad-clinica.onrender.com/">Herramienta</a>
+                    <a class="hover:text-primary transition-colors" href="guia.html">Guía</a>
+                    <a class="hover:text-primary transition-colors" href="terminos.html">Términos</a>
+                    <a href="https://laboratorio-privacidad-clinica.onrender.com/"
+                        class="mt-2 inline-flex items-center justify-center rounded-full h-10 px-6 border border-primary text-primary hover:bg-primary hover:text-white transition-all duration-300 text-sm font-bold tracking-wide w-fit">
+                        Abrir herramienta
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+    <main class="relative pt-20">
+        <section
+            class="relative min-h-[90vh] flex items-center justify-center overflow-hidden bg-background-light dark:bg-background-dark">
+            <div
+                class="absolute top-0 right-0 w-[40%] h-full bg-background-stone dark:bg-gray-800/30 z-0 hidden lg:block rounded-bl-[100px]">
+            </div>
+            <div class="w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-16 relative z-10 py-20">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
+                    <div class="lg:col-span-7 flex flex-col gap-8 pr-0 lg:pr-10">
+                        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 w-fit">
+                            <span class="material-symbols-outlined text-primary text-sm">verified_user</span>
+                            <span class="text-xs font-bold text-primary uppercase tracking-widest">Preparación local
+                                para IA</span>
+                        </div>
+                        <h1
+                            class="text-5xl md:text-6xl lg:text-7xl font-serif font-medium leading-[1.1] text-gray-900 dark:text-white">
+                            Prepara información sanitaria <br />
+                            <span class="italic text-primary">antes de usar IA</span>
+                        </h1>
+                        <p
+                            class="text-lg md:text-xl text-gray-600 dark:text-gray-300 max-w-xl font-light leading-relaxed">
+                            Revisa textos clínicos, documentos y tablas antes de trabajar con ChatGPT, Claude o Gemini.
+                            Una herramienta local-first de <span class="font-medium text-gray-900 dark:text-white">Sophilux</span>
+                            para detectar identificadores y apoyar la revisión humana.
+                        </p>
+                        <div class="flex flex-col sm:flex-row gap-4 mt-4">
+                            <a href="https://laboratorio-privacidad-clinica.onrender.com/"
+                                class="flex items-center justify-center h-14 px-8 rounded-lg bg-primary text-white text-base font-bold shadow-lg shadow-primary/20 hover:shadow-xl hover:shadow-primary/30 hover:-translate-y-0.5 transition-all duration-300">
+                                <span class="material-symbols-outlined mr-2">fact_check</span>
+                                Revisar información
+                            </a>
+                            <a href="funcionamiento.html"
+                                class="flex items-center justify-center h-14 px-8 rounded-lg border border-gray-300 dark:border-gray-600 text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-800 transition-all duration-300 font-medium">
+                                Ver cómo usarlo
+                            </a>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-4 mt-4">
+                            <div
+                                class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 dark:bg-emerald-900/10 border border-emerald-100 dark:border-emerald-900 text-emerald-800 dark:text-emerald-300 text-xs font-bold uppercase tracking-wide">
+                                <span class="material-symbols-outlined text-base">fact_check</span>
+                                Apoyo a la revisión
+                            </div>
+                            <div
+                                class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-amber-50 dark:bg-amber-900/10 border border-amber-100 dark:border-amber-900 text-amber-800 dark:text-amber-300 text-xs font-bold uppercase tracking-wide">
+                                <span class="material-symbols-outlined text-base">bolt</span>
+                                Funciona Offline
+                            </div>
+                            <div
+                                class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 text-xs font-bold uppercase tracking-wide">
+                                <span class="material-symbols-outlined text-base">lock</span>
+                                Procesamiento Local
+                            </div>
+                        </div>
+                    </div>
+                    <div class="lg:col-span-5 relative lg:mt-24">
+                        <div
+                            class="relative aspect-[4/5] w-full max-w-md mx-auto lg:max-w-none rounded-2xl overflow-hidden shadow-2xl"
+                            style="aspect-ratio: 4 / 5;">
+                            <div class="absolute inset-0 bg-gradient-to-t from-black/40 to-transparent z-10"></div>
+                            <img src="portada.png"
+                                alt="Rostro de una escultura clásica tras un velo digital"
+                                class="w-full h-full object-cover"
+                                style="width: 100%; height: 100%; object-fit: cover; object-position: center;" />
+                            <div class="absolute bottom-6 left-6 z-20 text-white">
+                                <p class="font-serif italic text-2xl">Renaissance of Privacy</p>
+                                <p class="text-sm opacity-90 font-light">Tecnología invisible, protección tangible.</p>
+                            </div>
+                        </div>
+                        <div
+                            class="absolute -top-10 -right-6 md:-right-12 bg-white dark:bg-gray-800 p-6 rounded-xl shadow-xl max-w-[240px] hidden md:block z-20 animate-pulse-slow">
+                            <div class="flex items-center gap-3 mb-3">
+                                <div
+                                    class="w-8 h-8 rounded-full bg-green-100 flex items-center justify-center text-green-600">
+                                    <span class="material-symbols-outlined text-lg">check_circle</span>
+                                </div>
+                                <span class="text-sm font-bold text-gray-800 dark:text-white">Revisión local</span>
+                            </div>
+                            <div class="space-y-2">
+                                <div class="h-2 w-full bg-gray-100 dark:bg-gray-700 rounded-full"></div>
+                                <div class="h-2 w-3/4 bg-gray-100 dark:bg-gray-700 rounded-full"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="py-24 bg-white dark:bg-background-dark">
+            <div class="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16">
+                <div class="text-center max-w-3xl mx-auto mb-20">
+                        <h2 class="text-4xl md:text-5xl font-serif font-medium mb-6 text-gray-900 dark:text-white">
+                        Un paso previo antes de abrir el chat</h2>
+                    <p class="text-lg text-gray-500 dark:text-gray-400 font-light">
+                        Prepara la información, revisa identificadores y trabaja después con IA manteniendo criterio y
+                        revisión humana.
+                    </p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-12 relative">
+                    <div
+                        class="hidden md:block absolute top-12 left-[16%] right-[16%] h-px bg-gradient-to-r from-transparent via-primary/30 to-transparent z-0">
+                    </div>
+                    <div class="relative flex flex-col items-center text-center group z-10">
+                        <div
+                            class="w-24 h-24 rounded-full bg-background-light dark:bg-gray-800 border-2 border-primary/20 flex items-center justify-center mb-8 shadow-sm group-hover:border-primary transition-colors duration-300">
+                            <span class="material-symbols-outlined text-4xl text-primary font-light">description</span>
+                        </div>
+                        <h3 class="text-2xl font-serif font-bold text-gray-900 dark:text-white mb-3">1. Carga información
+                        </h3>
+                        <p class="text-gray-500 dark:text-gray-400 leading-relaxed px-4">
+                            Pega un texto clínico o trabaja con documentos, CSV/Excel y formularios tabulares.
+                        </p>
+                    </div>
+                    <div class="relative flex flex-col items-center text-center group z-10">
+                        <div
+                            class="w-24 h-24 rounded-full bg-background-light dark:bg-gray-800 border-2 border-primary/20 flex items-center justify-center mb-8 shadow-sm group-hover:border-primary transition-colors duration-300">
+                            <span class="material-symbols-outlined text-4xl text-primary font-light">memory</span>
+                        </div>
+                        <h3 class="text-2xl font-serif font-bold text-gray-900 dark:text-white mb-3">2. Revisión local
+                            Local</h3>
+                        <p class="text-gray-500 dark:text-gray-400 leading-relaxed px-4">
+                            El motor detecta identificadores y propone transformaciones dentro del navegador.
+                        </p>
+                    </div>
+                    <div class="relative flex flex-col items-center text-center group z-10">
+                        <div
+                            class="w-24 h-24 rounded-full bg-background-light dark:bg-gray-800 border-2 border-primary/20 flex items-center justify-center mb-8 shadow-sm group-hover:border-primary transition-colors duration-300">
+                            <span class="material-symbols-outlined text-4xl text-primary font-light">content_copy</span>
+                        </div>
+                        <h3 class="text-2xl font-serif font-bold text-gray-900 dark:text-white mb-3">3. Usa IA con criterio
+                        </h3>
+                        <p class="text-gray-500 dark:text-gray-400 leading-relaxed px-4">
+                            Revisa el resultado antes de llevarlo a ChatGPT, Claude o Gemini.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="py-24 bg-background-stone dark:bg-[#161312]">
+            <div class="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16">
+                <div class="flex flex-col md:flex-row justify-between items-end mb-16 gap-6">
+                    <div class="max-w-2xl">
+                        <h2 class="text-4xl md:text-5xl font-serif font-medium mb-4 text-gray-900 dark:text-white">Qué
+                            ayuda a preparar</h2>
+                        <p class="text-lg text-gray-500 dark:text-gray-400">Textos, documentos y datos estructurados
+                            antes de usar IA generativa en tareas sanitarias.</p>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+                    <div
+                        class="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 group cursor-default">
+                        <div
+                            class="size-12 rounded-lg bg-primary/10 flex items-center justify-center mb-6 group-hover:bg-primary transition-colors duration-300">
+                            <span
+                                class="material-symbols-outlined text-primary group-hover:text-white transition-colors">person</span>
+                        </div>
+                        <h3 class="text-xl font-serif font-bold text-gray-900 dark:text-white mb-2">Texto o documento clínico
+                        </h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+                            Notas, informes, abstracts, comunicaciones y pósters con texto sensible.
+                        </p>
+                    </div>
+                    <div
+                        class="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 group cursor-default">
+                        <div
+                            class="size-12 rounded-lg bg-primary/10 flex items-center justify-center mb-6 group-hover:bg-primary transition-colors duration-300">
+                            <span
+                                class="material-symbols-outlined text-primary group-hover:text-white transition-colors">calendar_month</span>
+                        </div>
+                        <h3 class="text-xl font-serif font-bold text-gray-900 dark:text-white mb-2">Datos estructurados</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+                            CSV/Excel, formularios y bases de seguimiento con registros por paciente o visita.
+                        </p>
+                    </div>
+                    <div
+                        class="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 group cursor-default">
+                        <div
+                            class="size-12 rounded-lg bg-primary/10 flex items-center justify-center mb-6 group-hover:bg-primary transition-colors duration-300">
+                            <span
+                                class="material-symbols-outlined text-primary group-hover:text-white transition-colors">location_on</span>
+                        </div>
+                        <h3 class="text-xl font-serif font-bold text-gray-900 dark:text-white mb-2">Casos de congreso</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+                            Comunicaciones científicas, abstracts, pósters y proyectos de calidad.
+                        </p>
+                    </div>
+                    <div
+                        class="bg-white dark:bg-gray-800 p-8 rounded-xl shadow-sm hover:shadow-lg transition-all duration-300 group cursor-default">
+                        <div
+                            class="size-12 rounded-lg bg-primary/10 flex items-center justify-center mb-6 group-hover:bg-primary transition-colors duration-300">
+                            <span
+                                class="material-symbols-outlined text-primary group-hover:text-white transition-colors">id_card</span>
+                        </div>
+                        <h3 class="text-xl font-serif font-bold text-gray-900 dark:text-white mb-2">Revisión de identificadores</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
+                            Nombres, fechas, ubicaciones, historias clínicas, teléfonos, emails y centros.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </section>
+        <section class="py-24 bg-white dark:bg-background-dark">
+            <div class="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16">
+                <div class="text-center max-w-3xl mx-auto mb-16">
+                    <span
+                        class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-widest">
+                        Acceso rápido
+                    </span>
+                    <h2 class="text-4xl md:text-5xl font-serif font-medium mt-5 mb-4 text-gray-900 dark:text-white">
+                        Navega sin fricción
+                    </h2>
+                    <p class="text-lg text-gray-500 dark:text-gray-400 font-light">
+                        Elige la ruta adecuada según el tipo de información que quieras preparar antes de usar IA.
+                    </p>
+                </div>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <a href="https://laboratorio-privacidad-clinica.onrender.com/"
+                        class="group rounded-2xl border border-gray-200 dark:border-gray-800 bg-stone-50 dark:bg-gray-900 p-6 hover:border-primary hover:shadow-lg transition-all">
+                        <div class="size-12 rounded-xl bg-primary/10 flex items-center justify-center mb-5 group-hover:bg-primary transition-colors">
+                            <span class="material-symbols-outlined text-primary group-hover:text-white">medical_services</span>
+                        </div>
+                        <h3 class="text-2xl font-serif font-bold text-gray-900 dark:text-white mb-2">Texto y documentos</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Prepara notas, informes, abstracts o documentos clínicos antes de usar IA.</p>
+                    </a>
+                    <a href="https://laboratorio-privacidad-clinica.onrender.com/"
+                        class="group rounded-2xl border border-gray-200 dark:border-gray-800 bg-stone-50 dark:bg-gray-900 p-6 hover:border-primary hover:shadow-lg transition-all">
+                        <div class="size-12 rounded-xl bg-primary/10 flex items-center justify-center mb-5 group-hover:bg-primary transition-colors">
+                            <span class="material-symbols-outlined text-primary group-hover:text-white">table_chart</span>
+                        </div>
+                        <h3 class="text-2xl font-serif font-bold text-gray-900 dark:text-white mb-2">Datos estructurados</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Trabaja con CSV/Excel, formularios y bases de seguimiento.</p>
+                    </a>
+                    <a href="guia.html"
+                        class="group rounded-2xl border border-gray-200 dark:border-gray-800 bg-stone-50 dark:bg-gray-900 p-6 hover:border-primary hover:shadow-lg transition-all">
+                        <div class="size-12 rounded-xl bg-primary/10 flex items-center justify-center mb-5 group-hover:bg-primary transition-colors">
+                            <span class="material-symbols-outlined text-primary group-hover:text-white">menu_book</span>
+                        </div>
+                        <h3 class="text-2xl font-serif font-bold text-gray-900 dark:text-white mb-2">Guía y límites</h3>
+                        <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">Consulta buenas prácticas, límites y responsabilidad de revisión humana.</p>
+                    </a>
+                </div>
+            </div>
+        </section>
+        <section class="py-24 bg-stone-50/70 dark:bg-background-dark">
+            <div class="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16">
+                <div class="max-w-3xl mx-auto text-center">
+                    <span
+                        class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 text-primary text-xs font-bold uppercase tracking-widest">
+                        Actualizaciones
+                    </span>
+                    <h2 class="text-4xl md:text-5xl font-serif font-medium mt-5 mb-5 text-gray-900 dark:text-white">
+                        IA útil para sanitarios con criterio
+                    </h2>
+                    <p class="text-lg text-gray-500 dark:text-gray-400 font-light leading-relaxed">
+                        Recibe checklists, prompts y flujos prácticos para usar IA con criterio en investigación,
+                        productividad y trabajo sanitario.
+                    </p>
+                </div>
+                <div class="mailerlite-inline-clean max-w-3xl mx-auto mt-12 rounded-2xl border border-[#e6e2de] dark:border-gray-800 bg-white dark:bg-gray-900 p-6 sm:p-8 shadow-sm">
+                    <div class="ml-embedded" data-form="mmfHIR"></div>
+                </div>
+                <p class="max-w-3xl mx-auto mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
+                    Sin spam. Solo herramientas, recursos y aprendizajes que merezca la pena compartir.
+                </p>
+            </div>
+        </section>
+        <footer class="bg-[#161413] text-white pt-14 pb-10 border-t border-gray-800">
+            <div class="max-w-7xl mx-auto px-6 sm:px-10 lg:px-16">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-8 items-start">
+                    <div>
+                        <div class="flex items-center gap-3 mb-4">
+                            <span class="material-symbols-outlined text-3xl text-primary">security</span>
+                            <h3 class="font-serif text-2xl font-bold">Laboratorio de Privacidad</h3>
+                        </div>
+                        <p class="text-gray-400 text-sm leading-relaxed">
+                            Herramienta local-first para seudonimización clínica con revisión humana obligatoria.
+                        </p>
+                    </div>
+                    <div>
+                        <h4 class="font-serif text-lg font-medium mb-4 text-primary">Navegación</h4>
+                        <ul class="space-y-3 text-sm text-gray-400">
+                            <li><a class="hover:text-white transition-colors" href="index.html">Inicio</a></li>
+                            <li><a class="hover:text-white transition-colors" href="https://laboratorio-privacidad-clinica.onrender.com/">Herramienta</a></li>
+                            <li><a class="hover:text-white transition-colors" href="guia.html">Guía</a></li>
+                            <li><a class="hover:text-white transition-colors" href="terminos.html">Términos</a></li>
+                        </ul>
+                    </div>
+                    <div class="bg-gray-900/50 p-6 rounded-lg border border-gray-800">
+                        <h4 class="font-serif text-lg font-medium mb-2 text-white">Estado del Sistema</h4>
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="relative flex h-3 w-3">
+                                <span
+                                    class="animate-ping absolute inline-flex h-full w-full rounded-full bg-green-400 opacity-75"></span>
+                                <span class="relative inline-flex rounded-full h-3 w-3 bg-green-500"></span>
+                            </span>
+                            <span class="text-sm text-green-400 font-medium">Operativo - Client-Side</span>
+                        </div>
+                        <p class="text-xs text-gray-500 leading-relaxed">
+                            Todas las operaciones de seudonimización se ejecutan dentro de este navegador. Ningún dato
+                            clínico se transmite a nuestros servidores.
+                        </p>
+                    </div>
+                </div>
+                <div class="border-t border-gray-800 pt-8 mt-8 flex flex-col md:flex-row justify-between items-center gap-4">
+                    <p class="text-sm text-gray-500">© 2026 Sophilux. Todos los derechos reservados.</p>
+                    <div class="flex gap-6 text-sm text-gray-500">
+                        <a class="hover:text-white transition-colors" href="guia.html">Guía</a>
+                        <a class="hover:text-white transition-colors" href="terminos.html">Términos</a>
+                    </div>
+                </div>
+                <p class="mt-4 text-xs text-gray-500 leading-relaxed max-w-4xl">
+                    Disclaimer: la herramienta es un apoyo para seudonimización. La responsabilidad del tratamiento de
+                    datos y de la anonimización final recae exclusivamente en la persona usuaria que procesa la
+                    información. La revisión humana final es obligatoria.
+                </p>
+            </div>
+        </footer>
+    </main>
+
+    <script>
+        const mobileMenuBtn = document.getElementById('mobile-menu-btn');
+        const mobileNav = document.getElementById('mobile-nav');
+
+        mobileMenuBtn?.addEventListener('click', () => {
+            const isOpen = !mobileNav.classList.contains('hidden');
+            mobileNav.classList.toggle('hidden');
+            mobileMenuBtn.setAttribute('aria-expanded', String(!isOpen));
+        });
+
+        const syncMailerLiteButtonLabel = () => {
+            const submitBtn = document.querySelector('.mailerlite-inline-clean button[type="submit"]');
+            if (submitBtn && submitBtn.textContent.trim() !== 'Quiero recibirlo') {
+                submitBtn.textContent = 'Quiero recibirlo';
+            }
+        };
+
+        syncMailerLiteButtonLabel();
+
+        const mailerLiteEmbedRoot = document.querySelector('.mailerlite-inline-clean .ml-embedded');
+        if (mailerLiteEmbedRoot) {
+            const mailerLiteObserver = new MutationObserver(() => {
+                syncMailerLiteButtonLabel();
+            });
+
+            mailerLiteObserver.observe(mailerLiteEmbedRoot, { childList: true, subtree: true });
+        }
+    </script>
+</body>
+
+</html>
