@@ -188,33 +188,36 @@ export async function gotoReviewWithDetections(page: Page): Promise<void> {
 export async function keepOriginalThroughUi(page: Page): Promise<void> {
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
   const decision = inspector.locator('dt:text-is("Decisión actual") + dd');
-  const original = await inspector.locator('dt:text-is("Original") + dd').innerText();
+  const current = inspector.locator('dt:text-is("Original") + dd');
+  const original = await current.innerText();
+  const document = page.locator('[aria-label="Texto del documento con hallazgos"]');
+  const start = await document.locator('button[aria-current="true"]').getAttribute("data-source-start");
+  expect(start).toMatch(/^\d+$/);
+  const occurrence = document.locator(`button[data-source-start="${start}"]`);
+  const clinical = await page.getByRole("status", { name: "Resumen de hallazgos" }).isVisible();
   const confirmation = inspector.getByRole("group", { name: "Confirmar conservar original" });
   await inspector.getByRole("button", { name: "Conservar original", exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        (await confirmation.isVisible()) || (await decision.innerText()) === "Original conservado"
-    )
-    .toBe(true);
-  if ((await confirmation.count()) > 0) {
-    await expect(confirmation).toBeVisible();
+  await expect.poll(async () =>
+    (await confirmation.isVisible()) || (await occurrence.getAttribute("aria-label"))?.includes("Original conservado")
+  ).toBe(true);
+  if (await confirmation.isVisible()) {
     await confirmation.getByRole("button", { name: "Sí, conservar original", exact: true }).click();
   }
-  // D026 advances on a confirmed decision. Re-select the actual original to verify it.
-  const previous = page
-    .getByRole("list", { name: "Hallazgos", exact: true })
-    .getByRole("button", { name: new RegExp(original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) });
-  if ((await decision.innerText()) !== "Original conservado") {
-    if ((await previous.count()) === 1 && (await previous.isVisible())) await previous.click();
-    else {
-      const source = page.getByRole("group", { name: "Texto del documento con hallazgos" });
-      const span = source.getByRole("button", {
-        name: new RegExp(original.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
-      });
-      if ((await span.count()) === 1) await span.click();
+  // The committed decision and the effect advancing the inspector are separate renders.
+  await expect(occurrence).toHaveAttribute("aria-label", /estado de la decisión: Original conservado/);
+  if (clinical) {
+    await expect(occurrence).not.toHaveAttribute("aria-current", "true");
+    if (await occurrence.isVisible()) {
+      await occurrence.click();
+    } else {
+      const entry = page.getByRole("list", { name: "Hallazgos", exact: true })
+        .getByRole("button").filter({ hasText: original }).filter({ hasText: "Original conservado" });
+      await expect(entry).toHaveCount(1);
+      await entry.click();
     }
   }
+  await expect(occurrence).toHaveAttribute("aria-current", "true");
+  await expect(current).toHaveText(original);
   await expect(decision).toHaveText("Original conservado");
   await expect(confirmation).toHaveCount(0);
 }

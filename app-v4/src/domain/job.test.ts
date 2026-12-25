@@ -142,6 +142,14 @@ describe("createJob", () => {
     expect(job.outputs.confidentialAuditReady).toBe(false);
   });
 
+  it("assigns fresh UUIDs to jobs with identical input", () => {
+    const id = createJob(TEXT_INPUT).id;
+    expect(id).toMatch(
+      /^job-[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i
+    );
+    expect(createJob(TEXT_INPUT).id).not.toBe(id);
+  });
+
   it("names file jobs from their source metadata only", () => {
     const single = createJob({ type: "files", files: [file("labs.csv", "csv")] });
     expect(single.name).toBe("labs.csv");

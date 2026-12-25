@@ -72,7 +72,11 @@ function pseudo(a: ConfidentialAudit, e: ConfidentialAuditEntry) {
     ) ?? false
   );
 }
-function treatment(a: ConfidentialAudit, e: ConfidentialAuditEntry) {
+function treatment(
+  a: ConfidentialAudit,
+  e: ConfidentialAuditEntry,
+  literal: (value: string) => string
+) {
   if (deleted(e)) return e.deletionMarked ? "Eliminado - XXX" : "Eliminado (sin marcador)";
   if (pseudo(a, e)) return "Seudonimizado - " + e.replacement;
   if (e.status === "pending" || e.status === "not-required" || e.status === "restored")
@@ -84,6 +88,14 @@ function treatment(a: ConfidentialAudit, e: ConfidentialAuditEntry) {
 export function buildConfidentialReport(
   audit: ConfidentialAudit,
   policy?: PrivacyPolicyId
+): Report {
+  return reportBlocks(audit, policy, literal);
+}
+
+function reportBlocks(
+  audit: ConfidentialAudit,
+  policy: PrivacyPolicyId | undefined,
+  literal: (value: string) => string
 ): Report {
   if (!isConfidentialAudit(audit)) throw Error("Auditoría confidencial no válida");
   const t = audit.trace;
@@ -151,7 +163,7 @@ export function buildConfidentialReport(
       rows: audit.mapping.map((e, i) => [
         String(i + 1) + ". " + dataLabel(e),
         literal(e.original),
-        treatment(audit, e),
+        treatment(audit, e, literal),
       ]),
     },
     { kind: "heading", text: "Anexo técnico de trazabilidad" },
@@ -192,6 +204,16 @@ export function buildConfidentialReport(
   );
   return blocks;
 }
+// Escape raw cells once, including backslashes before literal delimiters.
+function textCell(value: string): string {
+  return value.replace(/[\\|\r\n\t]/g, (char) => {
+    if (char === "\r") return "\\r";
+    if (char === "\n") return "\\n";
+    if (char === "\t") return "\\t";
+    return "\\" + char;
+  });
+}
+
 export function serializeHumanConfidentialAudit(
   audit: ConfidentialAudit,
   policy?: PrivacyPolicyId
@@ -199,14 +221,10 @@ export function serializeHumanConfidentialAudit(
   return (
     CONFIDENTIAL_AUDIT_WARNING_LINE +
     "\n" +
-    buildConfidentialReport(audit, policy)
+    reportBlocks(audit, policy, (value) => value)
       .flatMap((b) =>
         b.kind === "table"
-          ? [
-              b.headers.join(" | "),
-              ...b.rows.map((r) => r.map((cell) => cell.replace(/\|/g, "\\|")).join(" | ")),
-              "",
-            ]
+          ? [b.headers.join(" | "), ...b.rows.map((r) => r.map(textCell).join(" | ")), ""]
           : [b.text, ""]
       )
       .join("\n") +

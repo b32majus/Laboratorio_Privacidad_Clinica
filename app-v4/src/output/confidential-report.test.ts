@@ -59,9 +59,9 @@ it("escapes literal table delimiters in original values and notes in TXT", () =>
   });
   const decided = applyDecision(session, session.detections[0].id, "modified", {
     replacement: "SUSTITUTO",
-    note: "nota | columna falsa",
+    note: "nota | columna falsa\\|dato\nsegunda línea",
   });
   const txt = serializeHumanConfidentialAudit(buildConfidentialAudit(decided));
   expect(txt).toContain("Pérez \\| Eliminado - XXX");
-  expect(txt).toContain("nota \\| columna falsa");
+  expect(txt).toContain("nota \\| columna falsa\\\\\\|dato\\nsegunda línea");
 });

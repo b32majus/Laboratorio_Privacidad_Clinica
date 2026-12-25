@@ -252,7 +252,7 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
   await openDetailedReview(page);
   await page
     .getByRole("list", { name: "Hallazgos", exact: true })
-    .getByRole("button", { name: new RegExp(REVIEW_EMAIL.replace(".", "\.")) })
+    .getByRole("button").filter({ hasText: REVIEW_EMAIL })
     .click();
   await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
   await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();

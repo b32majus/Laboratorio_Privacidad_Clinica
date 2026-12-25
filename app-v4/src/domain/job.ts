@@ -362,7 +362,7 @@ function describeFiles(files: readonly JobSourceFile[]): string {
 }
 
 function nextJobId(): string {
-  return `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `job-${globalThis.crypto.randomUUID()}`;
 }
 
 /**
