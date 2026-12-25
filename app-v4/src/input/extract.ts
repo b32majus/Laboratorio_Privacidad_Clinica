@@ -1,3 +1,4 @@
+import { PdfSymbolFonts } from "./pdf-symbol-fonts";
 /**
  * Unified text/document input adapters (T06 #10, SPEC_V4_BATCH_AND_STRUCTURED
  * §4): pasted text, TXT, DOCX and text-bearing PDF, all returning the common
@@ -96,7 +97,7 @@ function partialCoverageMessage(pages: readonly number[]): string {
   return (
     `The PDF has extractable text, but ${list} ` +
     `${pages.length === 1 ? "contains" : "contain"} visual content that cannot be verified ` +
-    `(images, drawings or annotations). Part of the document may hold clinical content ` +
+    `(images, drawings, ambiguous symbols or annotations). Part of the document may hold clinical content ` +
     `outside the text layer. Use the original document with a complete text layer, ` +
     `or convert it to text locally before creating a job.`
   );
@@ -302,7 +303,14 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
     pdfjsLib.GlobalWorkerOptions.workerSrc = PDFJS_WORKER_SRC;
     // pdf.js requires typed-array bytes; copy-free view over the file buffer.
     const data = new Uint8Array(arrayBuffer);
-    task = pdfjsLib.getDocument({ data, isEvalSupported: false, stopAtErrors: true });
+    task = pdfjsLib.getDocument({
+      data,
+      isEvalSupported: false,
+      stopAtErrors: true,
+      useSystemFonts: true,
+      useWorkerFetch: false,
+      StandardFontDataFactory: PdfSymbolFonts,
+    });
     const pdf = await bounded(task.promise);
     const pageBudget = pdfPageBudgetFailure(pdf.numPages);
     if (pageBudget) return failure("pdf", file.name, pageBudget.code, pageBudget.message);
@@ -318,7 +326,7 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
       const budget = oversizeInputForLength(extractedLength);
       if (budget) return failure("pdf", file.name, budget.code, budget.message);
       pageTexts.push(pageText);
-      if (await bounded(pagePaintsUnverifiableContent(page, pdfjsLib.OPS))) {
+      if (await bounded(pagePaintsUnverifiableContent(page, pdfjsLib.OPS, textContent.items))) {
         unverifiablePages.push(pageNumber);
       }
     }
@@ -378,7 +386,8 @@ export async function extractPdf(file: SourceFileLike): Promise<ExtractedSource>
  */
 async function pagePaintsUnverifiableContent(
   page: PdfJsPage,
-  ops: Readonly<Record<string, number>> | undefined
+  ops: Readonly<Record<string, number>> | undefined,
+  items: readonly { fontName?: string; str?: unknown }[]
 ): Promise<boolean> {
   if (typeof page.getOperatorList !== "function") return true;
   try {
@@ -386,6 +395,14 @@ async function pagePaintsUnverifiableContent(
     const fnArray = operatorList?.fnArray;
     if (!Array.isArray(fnArray)) return true;
     if (hasNonTextPaintOperator(fnArray, ops)) return true;
+    // A standard Dingbats check mark can decode to ASCII "3" even
+    // with its font installed. Never guess its meaning or edit digits.
+    // PDF.js resolves these font objects when building the operator list.
+    for (const item of items) {
+      if (!item.fontName || typeof item.str !== "string" || !/[!-~]/.test(item.str)) continue;
+      const name = page.commonObjs?.get(item.fontName)?.name;
+      if (name && /^(?:[A-Z]{6}\+)?ZapfDingbats$/i.test(name)) return true;
+    }
     // An invisible/OCR text layer or transparent graphics state is not
     // evidence of the visible content. Refuse the whole document for now;
     // never turn hidden text into visible Safe output by default.

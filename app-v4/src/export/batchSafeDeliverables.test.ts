@@ -1,3 +1,4 @@
+import { standardFontDataUrl } from "../testing/pdf-standard-fonts";
 import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Focused writer-phase oracle for the REC-07 #88 batch Safe deliverables
@@ -58,7 +59,11 @@ interface PdfDocument {
   getPage(index: number): Promise<PdfPage>;
 }
 interface PdfJsApi {
-  getDocument(params: { data: Uint8Array; isEvalSupported: boolean }): {
+  getDocument(params: {
+    data: Uint8Array;
+    isEvalSupported: boolean;
+    standardFontDataUrl: string;
+  }): {
     promise: Promise<PdfDocument>;
   };
 }
@@ -81,7 +86,11 @@ afterAll(() => {
 async function extractPdfText(bytes: Uint8Array): Promise<string> {
   // pdf.js 4.x takes ownership of `data.buffer` (transfers it to the worker,
   // detaching it); hand the oracle its own copy so fixture bytes stay reusable.
-  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({
+    standardFontDataUrl,
+    data: bytes.slice(),
+    isEvalSupported: false,
+  }).promise;
   const pages: string[] = [];
   for (let index = 1; index <= doc.numPages; index++) {
     const page = await doc.getPage(index);
@@ -92,7 +101,11 @@ async function extractPdfText(bytes: Uint8Array): Promise<string> {
 }
 
 async function extractPdfPages(bytes: Uint8Array): Promise<number> {
-  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({
+    standardFontDataUrl,
+    data: bytes.slice(),
+    isEvalSupported: false,
+  }).promise;
   return doc.numPages;
 }
 

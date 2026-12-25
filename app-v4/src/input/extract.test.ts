@@ -864,3 +864,18 @@ it("F-040 refuses a PDF with invisible rendering-mode text instead of turning it
   if (result.status === "failed") expect(result.error.code).toBe("pdf-partial-text-coverage");
   expect(JSON.stringify(result)).not.toContain("SYNTH-HIDDEN-MARKER");
 });
+
+it("reports only the page with an ambiguous Dingbats glyph, never silently changing a tick to 3", async () => {
+  await seedRealPdfJs();
+  const { PDFDocument, StandardFonts } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  pdf.addPage().drawText("Control 3");
+  const page = pdf.addPage();
+  page.drawText("Control", { x: 40, y: 400 });
+  page.drawText("✓", { x: 150, y: 400, font: await pdf.embedFont(StandardFonts.ZapfDingbats) });
+  const result = await extractPdf(new File([new Uint8Array(await pdf.save())], "symbols.pdf"));
+  expect(result).toMatchObject({
+    status: "failed",
+    error: { code: "pdf-partial-text-coverage", pages: [2] },
+  });
+});

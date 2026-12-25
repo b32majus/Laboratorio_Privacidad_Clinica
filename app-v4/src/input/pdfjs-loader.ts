@@ -15,7 +15,7 @@
  */
 
 /** Minimal typed surface of the pdf.js API used by the V4 PDF adapter. */
-export type PdfJsTextItem = { readonly str?: unknown };
+export type PdfJsTextItem = { readonly fontName?: string; readonly str?: unknown };
 
 export type PdfJsTextContent = { readonly items: readonly PdfJsTextItem[] };
 
@@ -29,6 +29,7 @@ export type PdfJsOperatorList = {
 };
 
 export type PdfJsPage = {
+  readonly commonObjs?: { get(id: string): { name?: string } };
   getTextContent(): Promise<PdfJsTextContent>;
   /**
    * Present on every real pdf.js page. Declared optional so a partial double
@@ -59,6 +60,9 @@ export type PdfJsLib = {
     data: ArrayBuffer | Uint8Array;
     isEvalSupported: false;
     stopAtErrors?: boolean;
+    useSystemFonts: true;
+    useWorkerFetch: false;
+    StandardFontDataFactory: typeof import("./pdf-symbol-fonts").PdfSymbolFonts;
   }): PdfJsLoadingTask;
 };
 

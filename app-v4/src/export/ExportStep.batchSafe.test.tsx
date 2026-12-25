@@ -1,3 +1,4 @@
+import { standardFontDataUrl } from "../testing/pdf-standard-fonts";
 import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Writer-phase UI witness for the REC-07 #88 batch Safe deliverables.
@@ -83,7 +84,11 @@ interface PdfDocument {
   getPage(index: number): Promise<PdfPage>;
 }
 interface PdfJsApi {
-  getDocument(params: { data: Uint8Array; isEvalSupported: boolean }): {
+  getDocument(params: {
+    data: Uint8Array;
+    isEvalSupported: boolean;
+    standardFontDataUrl: string;
+  }): {
     promise: Promise<PdfDocument>;
   };
 }
@@ -104,7 +109,8 @@ afterAll(() => {
 });
 
 async function extractPdfText(bytes: Uint8Array): Promise<string> {
-  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({ standardFontDataUrl, data: bytes, isEvalSupported: false })
+    .promise;
   const pages: string[] = [];
   for (let index = 1; index <= doc.numPages; index++) {
     const page = await doc.getPage(index);

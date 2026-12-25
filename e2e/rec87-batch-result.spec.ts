@@ -103,6 +103,8 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Trabajo: 12 archivos");
   const docList = page.getByRole("list", { name: "Estado de los documentos del lote" });
   const filters = page.getByRole("group", { name: "Filtrar documentos del lote" });
+  // Wait for all ten readable files to finish before checking all twelve decisions.
+  await expect(filters.getByRole("button", { name: "En curso (0)" })).toBeVisible({ timeout: 60000 });
   await expect(filters.getByRole("button", { name: /^Necesitan atención \(12\)/ })).toBeVisible();
 
   // --- Blocked Result: reachable while unauthorized, zero artifact -----------

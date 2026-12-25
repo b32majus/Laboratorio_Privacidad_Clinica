@@ -1,8 +1,9 @@
+import { standardFontDataUrl } from "../testing/pdf-standard-fonts";
 /**
  * Adversarial oracle for the REC-05 WU-A Safe PDF builder (D-024).
  *
  * The read-back oracle is the legacy pdf.js build (same `pdfjs-dist`
- * 3.11.174 already used by the V4 input adapter). It runs in the documented
+ * 4.10.38 already used by the V4 input adapter). It runs in the documented
  * fake-worker seam. Limits, stated honestly:
  *   - it recovers text-showing operators; it does not reproduce the
  *     builder's own wrapping. The content oracle therefore compares after
@@ -39,7 +40,11 @@ interface PdfDocument {
   getPage(index: number): Promise<PdfPage>;
 }
 interface PdfJsApi {
-  getDocument(params: { data: Uint8Array; isEvalSupported: boolean }): {
+  getDocument(params: {
+    data: Uint8Array;
+    isEvalSupported: boolean;
+    standardFontDataUrl: string;
+  }): {
     promise: Promise<PdfDocument>;
   };
 }
@@ -65,7 +70,8 @@ interface Extracted {
 }
 
 async function extractPdfText(bytes: Uint8Array): Promise<Extracted> {
-  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({ standardFontDataUrl, data: bytes, isEvalSupported: false })
+    .promise;
   const pages: string[] = [];
   for (let index = 1; index <= doc.numPages; index++) {
     const page = await doc.getPage(index);

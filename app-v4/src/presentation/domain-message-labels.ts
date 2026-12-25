@@ -94,11 +94,11 @@ export function localizeDomainErrorMessage(message: string): string {
   // RC-B 01 (F-001): a partially covered PDF is refused, never a partial
   // success. The page numbers are structural facts and are preserved.
   match =
-    /^The PDF has extractable text, but (page(?:s)? [\d, ]+) (contains|contain) visual content that cannot be verified \((?:an image or image mask|images, drawings or annotations)\)\. Part of the document may hold clinical content outside the text layer\. Use the original document with a complete text layer, or convert it to text locally before creating a job\.$/.exec(
+    /^The PDF has extractable text, but (page(?:s)? [\d, ]+) (contains|contain) visual content that cannot be verified \((?:an image or image mask|images, drawings(?:, ambiguous symbols)? or annotations)\)\. Part of the document may hold clinical content outside the text layer\. Use the original document with a complete text layer, or convert it to text locally before creating a job\.$/.exec(
       message
     );
   if (match) {
-    return `El PDF combina texto extraíble con contenido visual que no se puede verificar en ${match[1].replace(/^pages/, "las páginas").replace(/^page/, "la página")}: puede haber información clínica fuera de la capa de texto. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
+    return `El PDF combina texto extraíble con contenido visual que no se puede verificar en ${match[1].replace(/^pages/, "las páginas").replace(/^page/, "la página")}: puede haber información clínica fuera de la capa de texto${message.includes("ambiguous symbols") ? " o símbolos que se lean como números" : ""}. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
   }
 
   // ── Shared text-decoding authority (input/text-decoder, RC-B 01 F-002) ──

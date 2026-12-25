@@ -185,7 +185,7 @@ function presentStartSurfaceRefusal(refusal: StartSurfaceRefusal): string {
             ? ` en la página ${pages[0]}`
             : ` en las páginas ${pages.join(", ")}`;
       const subject = quoted === null ? "El PDF" : `El PDF ${quoted}`;
-      return `${subject} combina texto extraíble con contenido visual que no se puede verificar${where}: puede haber información clínica fuera de la capa de texto. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
+      return `${subject} combina texto extraíble con contenido visual que no se puede verificar${where}: puede haber información clínica fuera de la capa de texto o símbolos que se lean como números. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
     }
     case "extraction-failed":
       return quoted === null
