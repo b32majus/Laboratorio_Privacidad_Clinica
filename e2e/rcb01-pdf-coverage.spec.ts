@@ -78,6 +78,10 @@ test("RC-B 01 F-001: a batch with one partially covered PDF never becomes Ready 
   await expect(counts.getByRole("button", { name: "Todos (2)" })).toBeVisible();
   await expect(counts.getByRole("button", { name: "Necesitan atención (1)" })).toBeVisible();
 
+  // The rejected file is known before the valid PDF has finished processing.
+  // Wait for that second outcome so the gate cannot reset during navigation.
+  await expect(counts.getByRole("button", { name: "Listos (1)" })).toBeVisible({ timeout: 30000 });
+
   // Privacy Gate: the refused document is a factual error, never a Ready one.
   await counts.getByRole("button", { name: "Todos (2)" }).click();
   await openPrivacyGate(page);

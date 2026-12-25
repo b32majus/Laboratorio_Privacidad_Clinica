@@ -1,3 +1,4 @@
+import { standardFontDataUrl } from "../../app-v4/src/testing/pdf-standard-fonts";
 /**
  * Shared test-only PDF read-back seam.
  *
@@ -20,7 +21,11 @@ interface PdfTextDocument {
   getPage(index: number): Promise<PdfTextPage>;
 }
 interface PdfJsApi {
-  getDocument(params: { data: Uint8Array; isEvalSupported: boolean }): {
+  getDocument(params: {
+    data: Uint8Array;
+    isEvalSupported: boolean;
+    standardFontDataUrl: string;
+  }): {
     promise: Promise<PdfTextDocument>;
   };
 }
@@ -53,6 +58,7 @@ export async function extractPdfText(bytes: Uint8Array): Promise<string> {
   const pdfjs = await loadPdfjs();
   // A Node `Buffer` is refused by pdf.js on purpose: hand it a plain view.
   const pdf = await pdfjs.getDocument({
+    standardFontDataUrl,
     data: new Uint8Array(bytes),
     isEvalSupported: false,
   }).promise;
