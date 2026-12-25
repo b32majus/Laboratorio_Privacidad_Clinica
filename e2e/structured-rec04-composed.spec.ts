@@ -92,7 +92,7 @@ function buildHospitalWorkbookBytes(formulaLike = false): Buffer {
       "Notas",
       "Edad_Num",
       "Atiende",
-      "Observaciones",
+      "CampoLibre1",
     ],
     [
       "P-001",
@@ -215,8 +215,12 @@ async function createAndConfigureComposedJob(page: Page, formulaLike = false): P
 
   await selectColumn(page, "Atiende");
   await page.getByLabel("Clasificación del revisor para Atiende").selectOption("insensitive");
-  await selectColumn(page, "Observaciones");
-  await page.getByLabel("Clasificación del revisor para Observaciones").selectOption("insensitive");
+  await selectColumn(page, "CampoLibre1");
+  page.once("dialog", async (dialog) => {
+    expect(dialog.message()).toContain("CampoLibre1");
+    await dialog.accept();
+  });
+  await page.getByLabel("Clasificación del revisor para CampoLibre1").selectOption("insensitive");
   await expect(summary).toContainText("Columnas que requieren revisión: 1");
 
   // Stronger authorities visibly lock their derived action.
@@ -323,7 +327,7 @@ test("composed hospital workbook traverses sheet/header → options → review �
   const safeCsv = fs.readFileSync((await safeDownload.path())!, "utf8");
   const lines = safeCsv.split("\n");
   expect(lines[0]).toBe(
-    "ID_ESTUDIO,Visita_Num,Fecha_Visita,Fecha_Nacimiento,Centro,Diagnostico,Notas,Edad_Num,Atiende,Observaciones"
+    "ID_ESTUDIO,Visita_Num,Fecha_Visita,Fecha_Nacimiento,Centro,Diagnostico,Notas,Edad_Num,Atiende,CampoLibre1"
   );
   expect(lines).toHaveLength(4);
   expect(lines[1].split(",")[0]).toBe("HS1_001");

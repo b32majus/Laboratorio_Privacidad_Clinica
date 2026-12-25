@@ -857,6 +857,21 @@ export function App() {
    */
   const manualKeepScope =
     job?.kind === "structured" ? { jobId: job.id, policyId: job.policyId } : null;
+  // Summary, advanced filter, row status and next-pending navigation
+  // must use the same set. Clinical confirmations have their own controls.
+  const currentPlan = structuredConfiguration ? session.structured?.plan : null;
+  const reviewIndices =
+    structuredConfiguration && currentPlan
+      ? Array.from(
+          new Set([
+            ...structuredConfiguration.columnsRequiringReview,
+            ...currentPlan.blockingColumns,
+          ])
+        ).filter((index) => {
+          const kind = currentPlan.columns[index]?.disposition.kind;
+          return kind !== "preserve-clinical-pending" && kind !== "preserve-exact-pending";
+        })
+      : undefined;
   const pendingKeeps =
     structuredConfiguration && session.structured
       ? session.structured.plan.columns
@@ -1518,20 +1533,8 @@ export function App() {
                   : {
                       ready: structuredAuthorization?.authorized === true,
                       pendingManualKeepIndices: pendingKeeps,
-                      pendingColumns: !session.structured
-                        ? undefined
-                        : new Set(
-                            [
-                              ...session.structured.configuration.columnsRequiringReview,
-                              ...session.structured.plan.blockingColumns,
-                            ].filter(
-                              (i) =>
-                                !["preserve-clinical-pending", "preserve-exact-pending"].includes(
-                                  session.structured?.plan.columns[i]?.disposition.kind ?? ""
-                                )
-                            )
-                          ).size,
-
+                      pendingColumns: reviewIndices?.length,
+                      reviewIndices,
                       reasons: structuredPreparation.reasons.length
                         ? structuredPreparation.reasons
                         : structuredAuthorization?.authorized === false

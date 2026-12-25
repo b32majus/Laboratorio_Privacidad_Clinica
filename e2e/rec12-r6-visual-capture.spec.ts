@@ -65,8 +65,8 @@ for (const width of [375, 320, 1440]) {
     await page.getByRole("button", { name: "Crear trabajo" }).click();
     const stats = page.getByRole("status", { name: "Datos de la configuración estructurada" });
     await expect(stats).toContainText("Columnas: 32");
-    await expect(stats).toContainText("Columnas que requieren revisión: 19");
-    const jump = page.getByRole("button", { name: "Ir a revisión avanzada" });
+    await expect(stats).toContainText("Columnas que requieren revisión: 21");
+    const jump = page.getByText("Revisión avanzada", { exact: true });
     await expect(jump).toBeVisible();
     await page.evaluate(() => scrollTo(0, 0));
     await page.screenshot({ path: path.join(OUT, `structured-${width}-primary.png`) });
@@ -75,7 +75,7 @@ for (const width of [375, 320, 1440]) {
     const disclosure = page.getByText("Revisión avanzada", { exact: true });
     await expect(disclosure).toBeFocused();
     await expect(disclosure).toBeInViewport();
-    await openAdvancedColumns(page);
+    await expect(page.getByRole("table", { name: "Lista de clasificación de columnas" })).toBeVisible();
     await expect(
       page.getByRole("table", { name: "Lista de clasificación de columnas" }).locator("tbody tr")
     ).toHaveCount(32);

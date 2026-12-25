@@ -67,7 +67,7 @@ async function create32ColumnJob(page: Page): Promise<void> {
   ).toContainText("Columnas: 32");
   await expect(
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
-  ).toContainText("Columnas que requieren revisión: 19");
+  ).toContainText("Columnas que requieren revisión: 21");
   await openAdvancedColumns(page);
   await expect(
     page.getByRole("table", { name: "Lista de clasificación de columnas" }).locator("tbody tr")
@@ -144,9 +144,13 @@ test("R6 375px: selecting/finding next pending changes context, never auto-accep
   await create32ColumnJob(page);
   const table = page.getByRole("table", { name: "Lista de clasificación de columnas" });
   // An extra navigation filter is presentation only, NOT a second domain state.
-  const pendingFilter = page.getByRole("button", { name: "Pendientes (19)", exact: true });
+  const pendingFilter = page.getByRole("button", { name: "Pendientes (21)", exact: true });
   await pendingFilter.click();
-  await expect(table.locator("tbody tr")).toHaveCount(19);
+  await expect(table.locator("tbody tr")).toHaveCount(21);
+  for (const header of ["Servicio", "Planta"]) {
+    const row = table.getByRole("row").filter({ has: page.getByRole("button", { name: header, exact: true }) });
+    await expect(row).toContainText("Requiere revisión");
+  }
   await page.getByRole("button", { name: "Todas (32)", exact: true }).click();
   await expect(table.locator("tbody tr")).toHaveCount(32);
   await table.getByRole("button", { name: "Notas", exact: true }).click();
@@ -156,7 +160,7 @@ test("R6 375px: selecting/finding next pending changes context, never auto-accep
   await expect(page.getByLabel("Clasificación del revisor para Notas")).toHaveValue("unknown");
   await expect(
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
-  ).toContainText("Columnas que requieren revisión: 19");
+  ).toContainText("Columnas que requieren revisión: 21");
   await expect(
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
   ).toContainText("Exportación estructurada preparada: No");
@@ -167,7 +171,7 @@ test("R6 375px: selecting/finding next pending changes context, never auto-accep
   );
   await expect(
     page.getByRole("status", { name: "Datos de la configuración estructurada" })
-  ).toContainText("Columnas que requieren revisión: 19");
+  ).toContainText("Columnas que requieren revisión: 21");
   // The column heading becomes the keyboard focus target after navigation.
   await expect(page.locator(".sx-structured-inspector h3")).toBeFocused();
 });

@@ -369,6 +369,22 @@ test("document batch of the three auditor cases keeps every document Safe and id
 // F-020 / F-034 / F-030 · free-text cells inside a structured job
 // ---------------------------------------------------------------------------
 
+// Finishing a cell automatically selects the next pending cell. Its counter
+// belongs to that new cell, so check the global pending count after both.
+async function acceptCellProposals(page: Page, row: number): Promise<void> {
+  const cell = page.getByRole("button", { name: new RegExp(`Notas, fila ${row}`) });
+  await expect(cell).toHaveAttribute("aria-current", "true");
+  const progress = page.getByRole("status", { name: "Progreso de la revisión", exact: true });
+  const pending = progress.locator('dt:text-is("Pendientes:") + dd');
+  const count = Number(await pending.innerText());
+  expect(count).toBeGreaterThan(0);
+  for (let remaining = count; remaining > 0; remaining -= 1) {
+    await expect(cell).toHaveAttribute("aria-current", "true");
+    await expect(pending).toHaveText(String(remaining));
+    await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  }
+}
+
 test("structured free-text cells remove qualified identifiers and empty label residue in the Safe CSV/XLSX", async ({
   page,
 }) => {
@@ -410,14 +426,14 @@ test("structured free-text cells remove qualified identifiers and empty label re
   ];
   for (let index = 0; index < cellValues.length; index += 1) {
     const values = cellValues[index];
-    await page.getByRole("button", { name: new RegExp(`Notas, fila ${index + 1}`) }).click();
+    await expect(page.getByRole("button", { name: new RegExp(`Notas, fila ${index + 1}`) })).toHaveAttribute("aria-current", "true");
     const findings = page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button");
     for (const value of values) {
       await expect(
         findings.filter({ hasText: new RegExp(escapeRegExp(value)) }).first()
       ).toBeVisible();
     }
-    await decideAllPending(page);
+    await acceptCellProposals(page, index + 1);
   }
   await expect(progress).toContainText("Decisiones pendientes: 0");
   await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
@@ -658,9 +674,9 @@ test("RC-D new identifiers and event roles in real CSV/XLSX free-text cells", as
   const progress = page.getByRole("status", { name: "Progreso de la revisión de texto libre" });
   await expect(progress).toContainText("Celdas: 2");
   for (const i of [1, 2]) {
-    await page.getByRole("button", { name: new RegExp(`Notas, fila ${i}`) }).click();
-    await decideAllPending(page);
+    await acceptCellProposals(page, i);
   }
+  await expect(progress).toContainText("Decisiones pendientes: 0");
   await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
   await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);

@@ -246,7 +246,7 @@ for (const width of [1440, 375]) {
     ).toContainText("Columnas: 32");
     await expect(
       page.getByRole("status", { name: "Datos de la configuración estructurada" })
-    ).toContainText("Columnas que requieren revisión: 19");
+    ).toContainText("Columnas que requieren revisión: 21");
     await openAdvancedColumns(page);
     await expect(
       page.getByRole("table", { name: "Lista de clasificación de columnas" }).locator("tbody tr")
