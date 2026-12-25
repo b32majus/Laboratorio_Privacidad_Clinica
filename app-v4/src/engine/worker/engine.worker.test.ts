@@ -16,7 +16,7 @@ async function setup() {
   const scope = {
     location: { origin: "https://example.test" },
     postMessage: vi.fn(),
-    onmessage: (_event: unknown) => {},
+    onmessage: vi.fn(),
   };
   vi.stubGlobal("window", undefined);
   vi.stubGlobal("self", scope);
