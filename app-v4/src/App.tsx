@@ -1267,7 +1267,11 @@ export function App() {
           <>
             <p>
               <span className="sx-fact-label">Trabajo:</span>{" "}
-              {job?.source.type === "pasted-text" ? "Texto pegado" : job?.name}
+              {job.source.type === "pasted-text"
+                ? "Texto pegado"
+                : job.kind === "document-batch"
+                  ? `${job.source.files.length} archivos`
+                  : job.name}
             </p>
             {/* Issue #84 correction (spec F): the internal job kind is not
                 permanent chrome on any task surface. The kind stays a factual,

@@ -100,6 +100,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await selectFiles(page, [...syntheticDocuments(), ...failureInputs()]);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
 
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Trabajo: 12 archivos");
   const docList = page.getByRole("list", { name: "Estado de los documentos del lote" });
   const filters = page.getByRole("group", { name: "Filtrar documentos del lote" });
   await expect(filters.getByRole("button", { name: /^Necesitan atención \(12\)/ })).toBeVisible();

@@ -1163,7 +1163,9 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("keeps the batch Confidential Audit separate and unavailable, never an equivalent format", () => {
     render(<ExportStep job={completedBatchJob()} review={null} />);
     expect(screen.getByRole("heading", { name: "Auditoría confidencial" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" })
+    ).toBeDisabled();
     expect(screen.getByText(/todavía no está disponible para el lote/i)).toBeInTheDocument();
   });
 

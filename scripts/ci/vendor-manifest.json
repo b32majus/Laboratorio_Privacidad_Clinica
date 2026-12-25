@@ -13,7 +13,7 @@
     "upstream": "mammoth.js (mwilliamson/mammoth.js) - https://github.com/mwilliamson/mammoth.js",
     "version": "1.12.2",
     "sha256": "e660d427ddb9aaf51cf4ca237512d0776141a58f0dfb0fd58b576721e8195e2b",
-    "notes": "Byte-exact copy of lockfile-pinned mammoth 1.12.2 browser bundle. CVE-2026-97151 corrected; legacy asset is not served by the V4 distribution. SHA-256 verified against installed package."
+    "notes": "Historical copy of mammoth 1.12.2 browser bundle, separate from the V4 npm dependency. CVE-2026-97151 corrected; legacy asset is not served by the V4 distribution. SHA-256 recorded against the original package."
   },
   {
     "path": "lib/pdf.min.js",

@@ -376,6 +376,22 @@ describe("F-030 scope-bound contact deletion", () => {
 });
 
 describe("RC-C F-030 decision-local identity field cleanup", () => {
+  it.each([
+    ["Diabetes tipo 2. DNI 87654321X", "Diabetes tipo 2."],
+    ["DNI: 87654321X.", ""],
+    ["No consta DNI 87654321X", "No consta DNI "],
+    ["DNI 87654321X en revisión", "DNI  en revisión"],
+  ])("composes deleted terminal fields safely: %s", (text, expected) => {
+    const start = text.indexOf("87654321X");
+    const session = createReviewSession({
+      originalText: text,
+      detections: [{ type: "IDENTIFICADOR", subtype: "dni", start, end: start + 9, proposed: "" }],
+    });
+    const id = session.detections[0].id;
+    const accepted = applyDecision(session, id, "accepted");
+    expect(buildSafeOutput(accepted).text).toBe(expected);
+    expect(buildSafeOutput(applyDecision(accepted, id, "restored")).text).toBe(text);
+  });
   it("preserves a restored field and never deletes a pre-existing empty label", () => {
     const text =
       "DNI ficticio 00000000T; NIE ficticio X0000000T; Dosis 2,5 mg. CIP: . No suspender.";

@@ -1,5 +1,5 @@
 THIRD-PARTY NOTICES — Laboratorio de Privacidad Clínica V4
-Installed versions and license texts for packages observed in the prior V4 bundle inventory, updated for Mammoth 1.12.2, plus separately served PDF/Excel vendors. This is not a legal certification.
+Installed versions and license texts for packages observed in the prior V4 bundle inventory, updated for Mammoth 1.12.3, plus separately served PDF/Excel vendors. This is not a legal certification.
 
 ========================================================================
 @fontsource/cormorant-garamond 5.2.11 — OFL-1.1
@@ -1079,8 +1079,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-mammoth 1.12.2 — BSD-2-Clause
-Source: npm package mammoth@1.12.2/LICENSE
+mammoth 1.12.3 — BSD-2-Clause
+Source: npm package mammoth@1.12.3/LICENSE
 
 Copyright (c) 2013, Michael Williamson
 All rights reserved.

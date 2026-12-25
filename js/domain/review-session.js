@@ -471,6 +471,17 @@ function composeText(session) {
       // Match only a recognized label for this specific deleted identifier.
       // No global cleanup, no inference about clinical prose, and no edits
       // to undecided/restored spans. Horizontal whitespace only.
+      // A standalone DNI at the end of a field may have no colon or
+      // closing punctuation. Keep the preceding clinical sentence intact.
+      const lastDni = detection.subtype === 'dni' &&
+        /^[ \t]*\.?[ \t]*$/u.test(session.originalText.slice(detection.end)) &&
+        /(^|[.;\r\n])[ \t]*DNI(?:[ \t]*:[ \t]*|[ \t]+)$/iu.exec(before);
+      if (lastDni && (lastDni[1] || cursor === 0 || afterDeletedField) &&
+          index === sorted.length - 1) {
+        out += before.slice(0, lastDni.index) + lastDni[1];
+        cursor = session.originalText.length;
+        continue;
+      }
       const labels = {
         email: /(^|[.;\n\r][ \t]*)(?:Correo|Email|E-mail)[ \t]*:[ \t]*$/iu,
         telefono: /(^|[.;\n\r][ \t]*)(?:(?:Tel[eé]fono|Tfno|M[oó]vil|Tel)[ \t]*(?::[ \t]*|[ \t]+)(?:\+34[ \t]+)?|\+34[ \t]+)$/iu,

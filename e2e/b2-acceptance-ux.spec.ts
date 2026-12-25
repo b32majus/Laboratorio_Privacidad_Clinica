@@ -349,6 +349,7 @@ test("B2 · clinical recommendations do not silently preserve injected identifie
   ]);
   const output = readFileSync((await file.path())!, "utf8");
   expect(output).toContain("Diabetes tipo 2");
+  expect(output).not.toContain("Diabetes tipo 2. DNI");
   expect(output).not.toMatch(/87654321X|12345678Z|=A1|SINT-P001|EP-SINT-001/);
   expect(output.split(/\r?\n/)[0]).not.toMatch(/Tension_Arterial|Grupo_Sanguineo/);
 });
