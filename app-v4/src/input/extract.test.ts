@@ -18,6 +18,7 @@ import {
   extractFromPastedText,
   extractPdf,
   extractTxt,
+  hasNonTextPaintOperator,
   oversizeFailureFor,
 } from "./extract";
 import type { SourceFormat } from "./extracted-source";
@@ -65,6 +66,11 @@ const EXPECTED_DOCX_RAW = EXPECTED_DOCX + "\n\n";
 
 const EXPECTED_PDF = "Nota clinica sintetica de prueba para el laboratorio.";
 
+// Page texts of the pdf-lib synthetic fixtures (see fixtures/generate-fixtures.mjs).
+const PDF_PAGE_ONE = "Pagina uno: texto digital sintetico SYN-001.";
+const PDF_PAGE_TWO = "Pagina dos: texto digital sintetico SYN-002.";
+const PDF_PAGE_THREE = "Pagina tres: texto digital sintetico SYN-003.";
+
 const fixturesDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
 function fixtureBytes(name: string): Uint8Array<ArrayBuffer> {
@@ -82,8 +88,8 @@ async function seedRealPdfJs(): Promise<PdfJsLib> {
   // a fake worker on the main thread instead, so the worker message handler is
   // provided through the documented `globalThis.pdfjsWorker` seam.
   const [pdfjs, worker] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.js"),
-    import("pdfjs-dist/legacy/build/pdf.worker.js"),
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
   ]);
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
   const lib = pdfjs as unknown as PdfJsLib;
@@ -156,7 +162,7 @@ describe("extractDocx", () => {
     expect(result.status).toBe("failed");
     if (result.status === "failed") {
       expect(result.error.code).toBe("extraction-failed");
-      expect(result.error.message).toMatch(/corrupt|not a valid/i);
+      expect(result.error.message).toMatch(/corrupt|not a valid|no válida/i);
     }
   });
 
@@ -218,6 +224,179 @@ describe("extractPdf", () => {
     const result = await extractPdf(fixtureFile("corrupt.pdf"));
     expect(result.status).toBe("failed");
     if (result.status === "failed") expect(result.error.code).toBe("extraction-failed");
+  });
+});
+
+describe("extractPdf page coverage (RC-B 01, F-001)", () => {
+  // A PDF is only usable when EVERY page is either digital text or verifiably
+  // free of painting operators. A page that paints an image (including a
+  // letterhead logo) may hold clinical content outside the text layer, so the
+  // adapter must refuse the document instead of returning a partial success.
+  it("refuses a mixed PDF whose second page only paints an image", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-mixed-text-image.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("pdf-partial-text-coverage");
+      expect(result.error.pages).toEqual([2]);
+      expect(result.error.message).toMatch(/page 2/);
+    }
+  });
+
+  it("refuses a page that carries digital text AND an image", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-text-plus-image.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("pdf-partial-text-coverage");
+      expect(result.error.pages).toEqual([1]);
+    }
+  });
+
+  it.each([false, true])(
+    "refuses visible vector content outside the text layer (same page: %s)",
+    async (samePage) => {
+      await seedRealPdfJs();
+      const { PDFDocument } = await import("pdf-lib");
+      const pdf = await PDFDocument.create();
+      const first = pdf.addPage();
+      first.drawText("Informe sintetico. Control estable.");
+      const drawn = samePage ? first : pdf.addPage();
+      drawn.drawRectangle({ x: 30, y: 60, width: 40, height: 12 });
+      drawn.drawLine({ start: { x: 30, y: 90 }, end: { x: 150, y: 110 }, thickness: 2 });
+      const bytes = new Uint8Array(await pdf.save());
+      const result = await extractPdf(new File([bytes], "sintetico-vector.pdf"));
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") {
+        expect(result.error.code).toBe("pdf-partial-text-coverage");
+        expect(result.error.pages).toEqual([samePage ? 1 : 2]);
+      }
+    }
+  );
+
+  it("accepts an authentically empty page followed by a digital page", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-blank-and-text.pdf"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") expect(result.text).toBe(PDF_PAGE_ONE);
+  });
+
+  it("extracts every page of a multipage digital PDF in order", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-multipage-digital.pdf"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") {
+      expect(result.text).toBe([PDF_PAGE_ONE, PDF_PAGE_TWO, PDF_PAGE_THREE].join("\n\n"));
+    }
+  });
+
+  it("keeps pdf-no-text-layer for a scanned document (image, no text)", async () => {
+    await seedRealPdfJs();
+    const result = await extractPdf(fixtureFile("sample-scanned-image.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("pdf-no-text-layer");
+  });
+
+  it("refuses instead of succeeding when page painting cannot be verified", async () => {
+    // Doubt is never partial success: an uninspectable page with extractable
+    // text on it is the same unverifiable-coverage risk as a painted image.
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      OPS: { paintImageXObject: 85 },
+      getDocument: () => ({
+        promise: Promise.resolve({
+          numPages: 2,
+          getPage: async (pageNumber: number) => ({
+            getTextContent: async () => ({ items: [{ str: `pagina ${pageNumber}` }] }),
+            getOperatorList: async () => {
+              throw new Error("operator list unavailable");
+            },
+          }),
+        }),
+      }),
+    };
+    const result = await extractPdf(fixtureFile("sample-clinical-note.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("pdf-partial-text-coverage");
+      expect(result.error.pages).toEqual([1, 2]);
+    }
+  });
+
+  it("classifies every image-painting operator family as unverifiable", () => {
+    const OPS: Record<string, number> = {
+      save: 10,
+      restore: 11,
+      transform: 12,
+      showText: 44,
+      paintFormXObjectBegin: 66,
+      paintFormXObjectEnd: 67,
+      paintImageXObject: 85,
+      paintImageXObjectRepeat: 86,
+      paintInlineImageXObject: 87,
+      paintInlineImageXObjectGroup: 88,
+      paintImageMaskXObject: 89,
+      paintImageMaskXObjectRepeat: 90,
+      paintImageMaskXObjectGroup: 91,
+      paintSolidColorImageMask: 92,
+      paintJpegXObject: 93,
+    };
+    // Text/state/path operators are not painting operators.
+    expect(hasNonTextPaintOperator([10, 11, 12, 44, 66, 67], OPS)).toBe(false);
+    for (const name of [
+      "paintImageXObject",
+      "paintImageXObjectRepeat",
+      "paintInlineImageXObject",
+      "paintInlineImageXObjectGroup",
+      "paintImageMaskXObject",
+      "paintImageMaskXObjectRepeat",
+      "paintImageMaskXObjectGroup",
+      "paintSolidColorImageMask",
+      "paintJpegXObject",
+    ]) {
+      expect(hasNonTextPaintOperator([10, OPS[name], 44], OPS)).toBe(true);
+    }
+    // Without the operator vocabulary nothing can be verified.
+    expect(hasNonTextPaintOperator([44], undefined)).toBe(true);
+  });
+});
+
+describe("text decoding authority (RC-B 01, F-002)", () => {
+  // One shared byte-first decoder serves TXT and CSV: authorized encodings are
+  // decoded exactly, legacy ones are refused. A substitution character would be
+  // silent corruption of clinical content, so it must never be accepted.
+  const SPANISH = "Diagnóstico: hipertensión arterial. TA 140/90, HbA1c 7,2 %.";
+
+  it("keeps accented Spanish and clinical codes from a UTF-8 TXT file", async () => {
+    const result = await extractTxt(new File([new TextEncoder().encode(SPANISH)], "nota.txt"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") expect(result.text).toBe(SPANISH);
+  });
+
+  it("decodes a UTF-16LE TXT file that carries an explicit BOM", async () => {
+    const bytes = new Uint8Array(2 + SPANISH.length * 2);
+    bytes.set([0xff, 0xfe], 0);
+    for (let index = 0; index < SPANISH.length; index += 1) {
+      const code = SPANISH.charCodeAt(index);
+      bytes[2 + index * 2] = code & 0xff;
+      bytes[2 + index * 2 + 1] = (code >> 8) & 0xff;
+    }
+    const result = await extractTxt(new File([bytes], "nota-utf16.txt"));
+    expect(result.status).toBe("success");
+    if (result.status === "success") expect(result.text).toBe(SPANISH);
+  });
+
+  it("refuses a CP1252 TXT file instead of substituting the accented character", async () => {
+    // "José" + " TA" in CP1252: 0xE9 is not a valid UTF-8 sequence.
+    const cp1252 = new Uint8Array([0x4a, 0x6f, 0x73, 0xe9, 0x20, 0x54, 0x41]);
+    const result = await extractTxt(new File([cp1252], "legacy-cp1252.txt"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") {
+      expect(result.error.code).toBe("unsupported-encoding");
+      expect(result.error.message).toMatch(/UTF-8/);
+    }
+    // No substituted character ever reaches the caller.
+    expect(JSON.stringify(result)).not.toContain("\uFFFD");
   });
 });
 
@@ -473,14 +652,19 @@ describe("supported input size (T15 #19)", () => {
     // in practice) with the same pre-seeded fake lib the loader tests use: the
     // guard must run on the decoded text of a real adapter call.
     const pageText = "p".repeat(MAX_SUPPORTED_TEXT_LENGTH + 1);
+    const OPS = { paintImageXObject: 85 };
     window.pdfjsLib = {
       GlobalWorkerOptions: { workerSrc: "" },
+      OPS,
       getDocument: () => ({
         promise: Promise.resolve({
           numPages: 1,
           getPage: () =>
             Promise.resolve({
               getTextContent: () => Promise.resolve({ items: [{ str: pageText }] }),
+              // RC-B 01: a page with no painting operators is verified text,
+              // so this double still exercises the SIZE authority only.
+              getOperatorList: () => Promise.resolve({ fnArray: [OPS.paintImageXObject - 1] }),
             }),
         }),
       }),
@@ -507,7 +691,9 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
     const expected = oversizeInputFor(text)!;
 
     mammothDouble.impl = async () => ({ value: text, messages: [] });
-    const result = await extractDocx(new File([new Uint8Array([1, 2, 3])], "oversize.docx"));
+    const result = await extractDocx(
+      new File([fixtureBytes("sample-clinical-note.docx")], "oversize.docx")
+    );
 
     expect(result.status).toBe("failed");
     if (result.status === "failed") {
@@ -521,7 +707,9 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
   it("accepts DOCX text at exactly the supported boundary without truncation", async () => {
     const text = "y".repeat(MAX_SUPPORTED_TEXT_LENGTH);
     mammothDouble.impl = async () => ({ value: text, messages: [] });
-    const result = await extractDocx(new File([new Uint8Array([1])], "boundary.docx"));
+    const result = await extractDocx(
+      new File([fixtureBytes("sample-clinical-note.docx")], "boundary.docx")
+    );
     expect(result.status).toBe("success");
     if (result.status === "success") {
       expect(result.text.length).toBe(MAX_SUPPORTED_TEXT_LENGTH);
@@ -543,7 +731,7 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
     mammothDouble.impl = async () => ({ value: text, messages: [] });
     const freshExtract = await import("./extract");
     const bypassed = await freshExtract.extractDocx(
-      new File([new Uint8Array([1])], "oversize.docx")
+      new File([fixtureBytes("sample-clinical-note.docx")], "oversize.docx")
     );
     vi.doUnmock("../engine/input-limits");
     vi.resetModules();
@@ -553,4 +741,126 @@ describe("supported input size — DOCX adapter oracle (QA-004)", () => {
       expect(bypassed.text.length).toBe(MAX_SUPPORTED_TEXT_LENGTH + 1);
     }
   });
+});
+
+describe("F-009 pre-read and PDF page budgets", () => {
+  it.each(["txt", "docx", "pdf"])("refuses oversized %s before reading bytes", async (ext) => {
+    const arrayBuffer = vi.fn(async () => new ArrayBuffer(0));
+    const file = { name: "synthetic." + ext, size: 10 * 1024 * 1024 + 1, arrayBuffer };
+    const result = await extractFile(file);
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("input-too-large");
+    expect(arrayBuffer).not.toHaveBeenCalled();
+  });
+  it("checks the actual bytes even for a file-like object without size", async () => {
+    const result = await extractFile({
+      name: "synthetic.pdf",
+      arrayBuffer: async () => new ArrayBuffer(10 * 1024 * 1024 + 1),
+    });
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("input-too-large");
+  });
+  it("refuses oversized PDF page count without fetching pages and destroys loading task", async () => {
+    const getPage = vi.fn(async () => {
+      throw Error("must not fetch");
+    });
+    const destroy = vi.fn(async () => undefined);
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 101, getPage }), destroy }),
+    };
+    const result = await extractPdf(new File([new Uint8Array([1])], "synthetic.pdf"));
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.error.code).toBe("input-too-large");
+    expect(getPage).not.toHaveBeenCalled();
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+  it("destroys PDF loading task after parser rejection", async () => {
+    const destroy = vi.fn(async () => undefined);
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: () => ({ promise: Promise.reject(Error("synthetic-parser-failed")), destroy }),
+    };
+    expect((await extractPdf(new File([new Uint8Array([1])], "synthetic.pdf"))).status).toBe(
+      "failed"
+    );
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+});
+
+it("F-009 refuses inconsistent OOXML before invoking Mammoth", async () => {
+  const bytes = fixtureBytes("sample-clinical-note.docx");
+  const view = new DataView(bytes.buffer);
+  const central = view.getUint32(bytes.length - 22 + 16, true);
+  view.setUint32(central + 24, 1, true);
+  const parser = vi.fn(async () => ({ value: "Control estable.", messages: [] }));
+  mammothDouble.impl = parser;
+  try {
+    const result = await extractDocx(new File([bytes], "synthetic.docx"));
+    expect(result.status).toBe("failed");
+    expect(parser).not.toHaveBeenCalled();
+  } finally {
+    mammothDouble.impl = null;
+  }
+});
+
+describe("F-009 PDF parser deadline and incremental text budget", () => {
+  it("terminates a stalled page and returns a typed refusal without waiting for late work", async () => {
+    vi.useFakeTimers();
+    const destroy = vi.fn(async () => undefined);
+    const arrayBuffer = async () => new ArrayBuffer(1);
+    const getPage = vi.fn(async () => ({
+      getTextContent: () => new Promise<never>(() => undefined),
+    }));
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 1, getPage }), destroy }),
+    };
+    try {
+      const pending = extractPdf({ name: "synthetic.pdf", arrayBuffer });
+      await vi.advanceTimersByTimeAsync(120_000);
+      expect(destroy).toHaveBeenCalledOnce();
+      expect(await pending).toMatchObject({
+        status: "failed",
+        error: { code: "extraction-failed", message: expect.stringMatching(/tiempo máximo/) },
+      });
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("stops before requesting another page once cumulative extracted text exceeds budget", async () => {
+    const destroy = vi.fn(async () => undefined);
+    const getPage = vi.fn(async () => ({
+      getTextContent: async () => ({ items: [{ str: "x".repeat(600_000) }] }),
+      getOperatorList: async () => ({ fnArray: [] }),
+    }));
+    window.pdfjsLib = {
+      GlobalWorkerOptions: { workerSrc: "" },
+      OPS: { paintImageXObject: 85 },
+      getDocument: () => ({ promise: Promise.resolve({ numPages: 3, getPage }), destroy }),
+    };
+    const result = await extractPdf({
+      name: "synthetic.pdf",
+      arrayBuffer: async () => new ArrayBuffer(1),
+    });
+    expect(result).toMatchObject({ status: "failed", error: { code: "input-too-large" } });
+    expect(getPage).toHaveBeenCalledTimes(2);
+    expect(destroy).toHaveBeenCalledOnce();
+  });
+});
+
+it("F-040 refuses a PDF with invisible rendering-mode text instead of turning it into visible output", async () => {
+  await seedRealPdfJs();
+  const { PDFDocument, setTextRenderingMode, TextRenderingMode } = await import("pdf-lib");
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage();
+  page.drawText("Control estable.");
+  page.pushOperators(setTextRenderingMode(TextRenderingMode.Invisible));
+  page.drawText("SYNTH-HIDDEN-MARKER");
+  const bytes = new Uint8Array(await pdf.save());
+  const result = await extractPdf(new File([bytes], "synthetic-hidden.pdf"));
+  expect(result.status).toBe("failed");
+  if (result.status === "failed") expect(result.error.code).toBe("pdf-partial-text-coverage");
+  expect(JSON.stringify(result)).not.toContain("SYNTH-HIDDEN-MARKER");
 });

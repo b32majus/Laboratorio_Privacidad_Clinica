@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Focused writer-phase oracle for the REC-07 #88 batch Safe deliverables
  * (`batchSafeDeliverables.ts`).
@@ -66,8 +67,8 @@ let pdfjs: PdfJsApi;
 
 beforeAll(async () => {
   const [lib, worker] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.js"),
-    import("pdfjs-dist/legacy/build/pdf.worker.js"),
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
   ]);
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
   pdfjs = lib as unknown as PdfJsApi;
@@ -78,7 +79,9 @@ afterAll(() => {
 });
 
 async function extractPdfText(bytes: Uint8Array): Promise<string> {
-  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  // pdf.js 4.x takes ownership of `data.buffer` (transfers it to the worker,
+  // detaching it); hand the oracle its own copy so fixture bytes stay reusable.
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
   const pages: string[] = [];
   for (let index = 1; index <= doc.numPages; index++) {
     const page = await doc.getPage(index);
@@ -89,7 +92,7 @@ async function extractPdfText(bytes: Uint8Array): Promise<string> {
 }
 
 async function extractPdfPages(bytes: Uint8Array): Promise<number> {
-  const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+  const doc = await pdfjs.getDocument({ data: bytes.slice(), isEvalSupported: false }).promise;
   return doc.numPages;
 }
 
@@ -142,10 +145,18 @@ function decidedSession(): { session: ReviewSession; safeText: string } {
         proposed: "PACIENTE-1",
         requiresReview: true,
       },
+      {
+        type: "IDENTIFICADOR",
+        start: source.indexOf("600111222"),
+        end: source.indexOf("600111222") + 9,
+        proposed: "TEL-1",
+        requiresReview: true,
+      },
     ],
     sessionId: "decided-session",
   });
-  const decided = applyDecision(session, session.detections[0].id, "accepted");
+  let decided = applyDecision(session, session.detections[0].id, "accepted");
+  decided = applyDecision(decided, decided.detections[1].id, "accepted");
   return { session: decided, safeText: getFinalText(decided) };
 }
 
@@ -197,7 +208,8 @@ function adversarialBatch(): { job: Job; sessions: Record<number, ReviewSession>
   let job = buildBatchJob([FILENAME_SENTINEL, "informe-b.txt"]);
   job = completeItem(job, 0, source);
   job = completeItem(job, 1, "Segundo documento sintético sin marcas.");
-  return { job: derivedBatch(job), sessions: { 0: session0, 1: session1 } };
+  const sessions = { 0: session0, 1: session1 };
+  return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
 }
 
 describe("ordinal identity (closed decision: never the source filename)", () => {
@@ -219,9 +231,10 @@ describe("canonical-material oracle: Safe content == getFinalText, never a rerun
     expect(safeText).not.toContain("Elena Ruiz");
     const other = plainSession("Texto llano sintético.", "oracle-plain");
     const base = buildBatchJob(["doc-a.txt", "doc-b.txt"]);
-    let ready = completeItem(base, 0, "held source");
-    ready = derivedBatch(completeItem(ready, 1, "held other"));
-    const documents = deriveBatchSafeDocuments(ready, { 0: session, 1: other });
+    let ready = completeItem(base, 0, session.originalText);
+    ready = derivedBatch(completeItem(ready, 1, other.originalText));
+    const sessions = { 0: session, 1: other };
+    const documents = deriveBatchSafeDocuments(boundBatchFixture(ready, sessions), sessions);
     expect(documents).toHaveLength(2);
     expect(documents[0].batchIndex).toBe(1);
     expect(documents[0].entryName).toBe("documento-seguro-01.pdf");
@@ -234,9 +247,13 @@ describe("canonical-material oracle: Safe content == getFinalText, never a rerun
     const { session, safeText } = decidedSession();
     const other = plainSession("Texto llano sintético.", "plain-1");
     const base = buildBatchJob(["doc-a.txt", "doc-b.txt"]);
-    let job = completeItem(base, 0, "held A");
-    job = completeItem(job, 1, "held B");
-    const documents = deriveBatchSafeDocuments(derivedBatch(job), { 0: session, 1: other });
+    let job = completeItem(base, 0, session.originalText);
+    job = completeItem(job, 1, other.originalText);
+    const sessions = { 0: session, 1: other };
+    const documents = deriveBatchSafeDocuments(
+      boundBatchFixture(derivedBatch(job), sessions),
+      sessions
+    );
 
     const zipBytes = await buildBatchSafeZipBytes(documents);
     const zip = await JSZip.loadAsync(zipBytes);
@@ -313,11 +330,12 @@ describe("manifest/disposition preservation: #87 CSV unchanged, removed items pr
     const sessions = { 1: plainSession("Contenido sintético B.", "removed-1") };
 
     // The #87 manifest is byte-unchanged: every original index, removed kept.
-    expect(serializeBatchSummaryCsv(job)).toBe(
+    job = boundBatchFixture(job, sessions);
+    expect(serializeBatchSummaryCsv(job, sessions)).toBe(
       ["indice_lote,estado,disposicion", "1,error,retirado", "2,completado,"].join("\n")
     );
     // The new deliverables hold exactly one body, addressed by original index.
-    const documents = deriveBatchSafeDocuments(job, sessions);
+    const documents = deriveBatchSafeDocuments(boundBatchFixture(job, sessions), sessions);
     expect(documents).toHaveLength(1);
     expect(documents[0].batchIndex).toBe(2);
     expect(documents[0].entryName).toBe("documento-seguro-02.pdf");
@@ -341,9 +359,8 @@ describe("manifest/disposition preservation: #87 CSV unchanged, removed items pr
     });
     job = completeItem(job, 1, "Contenido sintético B.");
     job = derivedBatch(removeBatchItem(job, 0));
-    const documents = deriveBatchSafeDocuments(job, {
-      1: plainSession("Contenido sintético B.", "cover-ordinal-1"),
-    });
+    const sessions = { 1: plainSession("Contenido sintético B.", "cover-ordinal-1") };
+    const documents = deriveBatchSafeDocuments(boundBatchFixture(job, sessions), sessions);
     expect(documents).toHaveLength(1);
     expect(documents[0].batchIndex).toBe(2);
 
@@ -357,23 +374,21 @@ describe("all-or-nothing representation refusal (planted PDF-unrepresentable cha
   function unrepresentableBatch(): { job: Job; sessions: Record<number, ReviewSession> } {
     let job = buildBatchJob(["ok.txt", "griego.txt"]);
     job = completeItem(job, 0, "Contenido sintético A.");
-    job = completeItem(job, 1, "Dosis de prueba con alfa.");
+    job = completeItem(job, 1, "Dosis de prueba α 10 mg.");
     const ready = derivedBatch(job);
-    return {
-      job: ready,
-      sessions: {
-        0: plainSession("Contenido sintético A.", "allornothing-0"),
-        // α (U+03B1) is outside the REC-05 WinAnsi frontier: the final text
-        // is otherwise ready, so only the representation refuses.
-        1: plainSession("Dosis de prueba α 10 mg.", "allornothing-1"),
-      },
+    const sessions = {
+      0: plainSession("Contenido sintético A.", "allornothing-0"),
+      // α (U+03B1) is outside the REC-05 WinAnsi frontier: the final text
+      // is otherwise ready, so only the representation refuses.
+      1: plainSession("Dosis de prueba α 10 mg.", "allornothing-1"),
     };
+    return { job: boundBatchFixture(ready, sessions), sessions };
   }
 
   it("derivation is representation-independent but each build refuses with zero bytes", async () => {
     const { job, sessions } = unrepresentableBatch();
     // Readiness is representation-independent: derivation still succeeds.
-    const documents = deriveBatchSafeDocuments(job, sessions);
+    const documents = deriveBatchSafeDocuments(boundBatchFixture(job, sessions), sessions);
     expect(documents).toHaveLength(2);
     // Each affected batch artifact action refuses truthfully with ZERO bytes
     // (the rejection carries no bytes at all, never a partial artifact).
@@ -389,13 +404,11 @@ describe("fail-closed authorization (reuses batchSafeSummaryReady, invents no se
     let job = buildBatchJob(["a.txt", "b.txt"]);
     job = completeItem(job, 0, "Contenido sintético A.");
     job = completeItem(job, 1, "Contenido sintético B.");
-    return {
-      job: derivedBatch(job),
-      sessions: {
-        0: plainSession("Contenido sintético A.", "auth-0"),
-        1: plainSession("Contenido sintético B.", "auth-1"),
-      },
+    const sessions = {
+      0: plainSession("Contenido sintético A.", "auth-0"),
+      1: plainSession("Contenido sintético B.", "auth-1"),
     };
+    return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
   }
 
   it("refuses a needs-attention batch, a blocked batch and a missing session set", () => {

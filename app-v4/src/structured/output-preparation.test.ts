@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import { createStructuredConfiguration, overrideColumnClass } from "./configuration";
@@ -34,7 +35,7 @@ function readyConfig() {
   let config = createStructuredConfiguration(GRID, { selectedPatientIdColumn: "NHC" });
   config = overrideColumnClass(config, 1, "insensitive");
   config = overrideColumnClass(config, 2, "insensitive");
-  config = overrideColumnClass(config, 3, "insensitive");
+  // Diagnosis retains its unchanged legacy default; this test targets output options.
   return config;
 }
 
@@ -170,7 +171,6 @@ describe("Visita_Num — row-order occurrence per patient", () => {
     config = overrideColumnClass(config, 0, "insensitive");
     config = overrideColumnClass(config, 1, "insensitive");
     config = overrideColumnClass(config, 2, "insensitive");
-    config = overrideColumnClass(config, 3, "insensitive");
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     const preparation = prepareStructuredOutput(config, plan, {
       outputOptions: createDefaultStructuredOutputOptions(false),
@@ -228,6 +228,7 @@ describe("typed Safe scalars — keep stays typed, absence stays null", () => {
     config = overrideColumnClass(config, 1, "insensitive");
     config = overrideColumnClass(config, 2, "insensitive");
     config = overrideColumnClass(config, 3, "insensitive");
+    expect(confirmManualKeeps(config, [3], { jobId: JOB_SEED, policyId: "standard" })).toBe(true);
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     const preparation = prepareStructuredOutput(config, plan, {
       outputOptions: setAddVisitNumber(createDefaultStructuredOutputOptions(true), false, true),

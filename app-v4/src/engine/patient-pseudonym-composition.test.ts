@@ -221,7 +221,7 @@ describe("createRegistryEngine — composed patient pseudonyms (T16 WU-B)", () =
     // EXACT composed text of B: the returning patient keeps Paciente 1 and
     // the new patient takes the next index.
     expect(second.result.processed).toBe(
-      "Nombre: Paciente 1\nLa paciente Paciente 2 acude a consulta. El Profesional Sanitario 1 el informe. Familiar: Familiar 1."
+      "Nombre: Paciente 1\nLa paciente Paciente 2 acude a consulta. El Profesional Sanitario 1 firmó el informe. Familiar: Familiar 1."
     );
 
     // EXACT returned asignaciones/contadorPacientes (and no interference with

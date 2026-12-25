@@ -513,3 +513,17 @@ describe("createLegacyEngine — fail-closed typed errors", () => {
     vi.restoreAllMocks();
   });
 });
+
+it("uses the platform UUID for legacy sessions and never falls back to weak randomness", () => {
+  const uuid = "cb43fcfe-644d-4559-98d9-52d0036b1acd";
+  const randomUUID = vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue(uuid);
+  try {
+    expect((Processor.process("") as LegacyProcessorResult).sessionId).toBe(uuid);
+    randomUUID.mockImplementation(() => {
+      throw new Error("UUID unavailable");
+    });
+    expect(() => Processor.process("")).toThrow("UUID unavailable");
+  } finally {
+    randomUUID.mockRestore();
+  }
+});

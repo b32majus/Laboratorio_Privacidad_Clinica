@@ -5,6 +5,7 @@ import {
   POLICY_AVAILABILITY_LABELS,
   POLICY_IDS,
   buildPolicyGuidance,
+  entryPolicySummary,
   isPolicyAvailableForJobKind,
   isPolicySelectableForJobKind,
   requiresPatientIdColumn,
@@ -63,14 +64,14 @@ describe("policy guidance availability derivation", () => {
   });
 
   it("reads the patient-ID requirement from the structured date/age authority", () => {
-    expect(requiresPatientIdColumn("external-ai")).toBe(true);
+    expect(requiresPatientIdColumn("external-ai")).toBe(false);
     expect(requiresPatientIdColumn("longitudinal-research")).toBe(true);
     expect(requiresPatientIdColumn("standard")).toBe(false);
     expect(requiresPatientIdColumn("strict")).toBe(false);
   });
 
   it("flags the patient-ID requirement only for structured shift policies", () => {
-    expect(entryFor("structured", "external-ai").requiresPatientIdColumn).toBe(true);
+    expect(entryFor("structured", "external-ai").requiresPatientIdColumn).toBe(false);
     expect(entryFor("structured", "longitudinal-research").requiresPatientIdColumn).toBe(true);
     expect(entryFor("structured", "standard").requiresPatientIdColumn).toBe(false);
     expect(entryFor("structured", "strict").requiresPatientIdColumn).toBe(false);
@@ -182,4 +183,34 @@ describe("policy guidance text/document facts (REC-02)", () => {
       }
     }
   });
+});
+
+describe("F-008 exact clinical exceptions are described for the correct purpose", () => {
+  for (const kind of ["text", "document", "document-batch", "structured"] as const) {
+    it(kind + " distinguishes default age bands from confirmed exceptions", () => {
+      expect(entryFor(kind, "standard").guidance).toMatch(/edad exacta.*confirmaci[oó]n/i);
+      expect(entryFor(kind, "standard").guidance).toMatch(/fecha asistencial exacta/i);
+      expect(entryFor(kind, "external-ai").guidance).toMatch(/edad exacta.*confirmaci[oó]n/i);
+      expect(entryFor(kind, "external-ai").guidance).not.toMatch(
+        /fecha asistencial exacta.*confirmaci[oó]n/i
+      );
+      for (const policy of ["strict", "longitudinal-research"] as const) {
+        expect(entryFor(kind, policy).guidance).toMatch(/no se permite conservar la edad exacta/i);
+      }
+    });
+  }
+});
+
+it("keeps the compact entry summary consistent with the full precision policy", () => {
+  expect(entryPolicySummary("standard")).toMatch(/elegibles.*confirmación específica/);
+  expect(entryPolicySummary("external-ai")).toMatch(
+    /Edad exacta elegible.*Fechas exactas no autorizadas/
+  );
+  for (const policy of ["strict", "longitudinal-research"] as const) {
+    expect(entryPolicySummary(policy)).toContain("exactas no autorizadas");
+  }
+  // Full details remain present in the existing choice dialog's guidance.
+  for (const entry of buildPolicyGuidance("text")) {
+    expect(entry.guidance.length).toBeGreaterThan(entryPolicySummary(entry.policyId).length);
+  }
 });

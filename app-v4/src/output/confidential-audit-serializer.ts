@@ -73,6 +73,11 @@ export function serializeConfidentialAudit(audit: ConfidentialAudit): string {
     `restored (kept original): ${t.restored}`,
     `pending: ${t.pending}`,
     `manual detections: ${t.manual}`,
+    ...(audit.visitHeadingCount
+      ? [
+          `Visit headings numbered by explicit confirmation: ${audit.visitHeadingCount} (source order, not inferred chronology)`,
+        ]
+      : []),
     "",
     "Original ↔ replacement mapping",
     "------------------------------",
@@ -103,5 +108,22 @@ export function serializeConfidentialAudit(audit: ConfidentialAudit): string {
       lines.push(`    reviewer note: ${inline(entry.note)}`);
     }
   });
+  if (audit.identityGroups?.length) {
+    lines.push("", "Identity correspondence", "-----------------------");
+    audit.identityGroups.forEach((group) => {
+      const reference = audit.mapping.find((entry) => entry.detectionId === group.referenceId);
+      lines.push(
+        `${group.code}: confirmed reference ${group.referenceId} (${inline(reference?.original ?? "")})`
+      );
+      for (const id of group.memberIds) {
+        if (id !== group.referenceId) {
+          const member = audit.mapping.find((entry) => entry.detectionId === id);
+          lines.push(
+            `    ${id}: ${inline(member?.original ?? "")} → ${inline(member?.replacement ?? "")}`
+          );
+        }
+      }
+    });
+  }
   return lines.join("\n") + "\n";
 }

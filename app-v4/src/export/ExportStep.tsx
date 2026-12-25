@@ -1,3 +1,4 @@
+import { batchClinicalOutputReady } from "../privacy-gate/batch-authorization.d026";
 /**
  * Export step (Work Order T08 U4; SPEC_V4_APP_AND_REVIEW.md §7, D-005).
  *
@@ -45,27 +46,32 @@
  * certification wording anywhere (D-006).
  */
 import type { ReactElement } from "react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { getProgress, type ReviewSession } from "../review/review-domain";
 import type { Job } from "../domain/job";
 import { batchConfidentialAuditReady, deriveBatchFacts } from "../privacy-gate/privacyGateModel";
-import {
-  serializeConfidentialAudit,
-  CONFIDENTIAL_AUDIT_WARNING_LINE,
-} from "../output/confidential-audit-serializer";
+import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "../output/confidential-audit-serializer";
 import { buildConfidentialAudit, ConfidentialAuditError } from "../output/confidential-audit";
+import {
+  serializeHumanConfidentialAudit,
+  buildConfidentialDocxBytes,
+  buildConfidentialPdfBytes,
+} from "../output/confidential-report";
 import { copyTextToClipboard, ClipboardError } from "../output/clipboard";
 import { DocxBuildError, SAFE_DOCX_FILENAME, buildSafeDocxBytes } from "../output/docx-builder";
 import {
   PdfRepresentationError,
   SAFE_PDF_FILENAME,
   buildSafePdfBytes,
+  findPdfRepresentationError,
 } from "../output/pdf-builder";
 import { serializeStructuredSafeCsv } from "../structured/csv-writer";
 import { serializeStructuredConfidentialAudit } from "../structured/structured-confidential-audit";
 import {
   buildConfidentialXlsxBytes,
+  buildNarrativeCorrespondenceXlsxBytes,
+  NARRATIVE_CORRESPONDENCE_XLSX_FILENAME,
   buildSafeXlsxBytes,
   CONFIDENTIAL_STRUCTURED_XLSX_FILE_NAME,
   SAFE_STRUCTURED_XLSX_FILE_NAME,
@@ -74,6 +80,7 @@ import { loadXlsx } from "../structured/xlsx-loader";
 import {
   deriveStructuredSummary,
   type StructuredOutputPreparation,
+  type StructuredSafeDataset,
 } from "../structured/transformed-dataset";
 import { localizeStructuredBlockReason } from "../structured/reason-labels";
 import { localizeDomainErrorMessage } from "../presentation/domain-message-labels";
@@ -102,6 +109,11 @@ import {
   deriveBatchSafeDocuments,
 } from "./batchSafeDeliverables";
 import { deriveSingleResultView, type SingleResultMaterial } from "./singleResultModel";
+import {
+  deriveOutputAuthorization,
+  isOutputBindingCurrent,
+  isConfidentialOutputAvailable,
+} from "../privacy-gate/output-authorization.d026";
 
 const focusRing =
   "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2";
@@ -124,7 +136,7 @@ const zoneHeading = "font-display text-lg font-bold text-neutral-800";
 const zoneBody = "max-w-2xl text-sm leading-relaxed text-neutral-700";
 const blockedNote =
   "mt-3 rounded border border-primary-dark bg-surface-light px-3 py-2 text-sm font-semibold text-neutral-800";
-const primaryButton = `mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
+const primaryButton = `mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
 const secondaryButton = `mt-3 rounded border border-primary-dark px-4 py-2 text-sm font-semibold text-neutral-800 hover:bg-primary-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
 
 /** Presentation-only aggregation of canonical restored facts; never output authority. */
@@ -278,6 +290,118 @@ export type ExportStepProps = {
  */
 type StructuredConfidentialFormat = "txt" | "xlsx";
 
+/** Presentation only: render the same authorized Safe dataset as CSV/XLSX. */
+function StructuredSafePreview({
+  dataset,
+  removed,
+  reviewed,
+}: {
+  dataset: StructuredSafeDataset;
+  removed: number;
+  reviewed: number;
+}): ReactElement {
+  const [rowPage, setRowPage] = useState(0);
+  const [columnPage, setColumnPage] = useState(0);
+  const rowSize = 10,
+    columnSize = 8;
+  const rowPages = Math.max(1, Math.ceil(dataset.rows.length / rowSize));
+  const columnPages = Math.max(1, Math.ceil(dataset.headers.length / columnSize));
+  const row = Math.min(rowPage, rowPages - 1),
+    column = Math.min(columnPage, columnPages - 1);
+  const start = column * columnSize;
+  const headers = dataset.headers.slice(start, start + columnSize);
+  return (
+    <section
+      aria-label="Vista previa de la tabla preparada"
+      className="sx-b2-table-preview rounded-xl border border-primary/40 bg-white p-4 min-w-0"
+    >
+      <h3 className={zoneHeading}>Vista previa de la tabla preparada</h3>
+      <p className="mt-1 text-sm">
+        {dataset.rows.length} filas · {dataset.headers.length} columnas · {removed} columnas
+        eliminadas · {reviewed} columnas revisadas como texto
+      </p>
+      <p className="mt-1 text-sm">
+        Estos son los valores preparados para CSV y Excel; no se muestran las correspondencias
+        confidenciales.
+      </p>
+      <p className="mt-1 text-xs text-neutral-700">
+        Desplaza la tabla horizontalmente para consultar todas las columnas de esta página.
+      </p>
+      <div
+        className="sx-b2-table-scroll mt-3"
+        role="region"
+        aria-label="Tabla desplazable"
+        tabIndex={0}
+      >
+        <table>
+          <thead>
+            <tr>
+              {headers.map((h, i) => (
+                <th scope="col" key={start + i}>
+                  {h}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {dataset.rows.slice(row * rowSize, (row + 1) * rowSize).map((r, i) => (
+              <tr key={row * rowSize + i}>
+                {headers.map((_, j) => (
+                  <td key={start + j}>
+                    {r[start + j] === null || r[start + j] === undefined
+                      ? ""
+                      : String(r[start + j])}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 text-sm">
+        <button
+          className={focusRing}
+          type="button"
+          disabled={row === 0}
+          onClick={() => setRowPage(row - 1)}
+        >
+          Filas anteriores
+        </button>
+        <span aria-live="polite">
+          Filas: página {row + 1} de {rowPages}
+        </span>
+        <button
+          className={focusRing}
+          type="button"
+          disabled={row + 1 >= rowPages}
+          onClick={() => setRowPage(row + 1)}
+        >
+          Filas siguientes
+        </button>
+        <button
+          className={focusRing}
+          type="button"
+          disabled={column === 0}
+          onClick={() => setColumnPage(column - 1)}
+        >
+          Columnas anteriores
+        </button>
+        <span aria-live="polite">
+          Columnas: página {column + 1} de {columnPages}
+        </span>
+        <button
+          className={focusRing}
+          type="button"
+          disabled={column + 1 >= columnPages}
+          onClick={() => setColumnPage(column + 1)}
+        >
+          Columnas siguientes
+        </button>
+      </div>
+    </section>
+  );
+}
+
 function StructuredExport({
   job,
   structured,
@@ -288,11 +412,16 @@ function StructuredExport({
   freeText: StructuredFreeTextState | null;
 }): ReactElement {
   const preparation = structured === null ? null : structured.preparation;
+  const authorization =
+    structured === null
+      ? null
+      : deriveOutputAuthorization(job, { kind: "structured", ...structured });
   const blocked =
-    preparation === null || preparation.status !== "ready" || !job.outputs.safeOutputReady;
+    preparation === null || preparation.status !== "ready" || authorization?.authorized !== true;
   const currentCellSessions =
-    !blocked &&
     structured !== null &&
+    preparation?.status === "ready" &&
+    isOutputBindingCurrent(job, { kind: "structured", ...structured }) &&
     freeText !== null &&
     freeText.jobId === job.id &&
     freeText.policyId === job.policyId &&
@@ -301,13 +430,23 @@ function StructuredExport({
     isFreeTextCellSetCurrent(structured.configuration, freeText, job.policyId)
       ? freeText.cells.flatMap((cell) => (cell.ok ? [cell.session] : []))
       : [];
-  const reasons = preparation === null ? [] : preparation.reasons;
+  const reasons =
+    preparation === null
+      ? []
+      : preparation.reasons.length
+        ? preparation.reasons
+        : blocked
+          ? [
+              "La comprobación de privacidad del resultado actual requiere resolver hallazgos. Vuelve a la configuración.",
+            ]
+          : [];
   // Fail-closed, per artifact: the Confidential Audit additionally honors its
   // OWN readiness flag (same authority as the document path below).
-  const confidentialBlocked = blocked || !job.outputs.confidentialAuditReady;
+  const confidentialBlocked =
+    structured === null ||
+    !isConfidentialOutputAvailable(job, { kind: "structured", ...structured });
   const sharedReasonVisible = blocked && reasons.length > 0;
-  const confidentialReasonVisible =
-    confidentialBlocked && !sharedReasonVisible && !job.outputs.confidentialAuditReady;
+  const confidentialReasonVisible = confidentialBlocked && !sharedReasonVisible;
   const confidentialDescribedBy = !confidentialBlocked
     ? undefined
     : sharedReasonVisible
@@ -353,12 +492,23 @@ function StructuredExport({
   // download.
   const confirmationAuthorityRef = useRef<{
     readonly jobId: string;
+    readonly outputs: Job["outputs"];
+    readonly policyId: Job["policyId"];
     readonly preparation: StructuredOutputPreparation | null;
     readonly safeBlocked: boolean;
     readonly confidentialBlocked: boolean;
-  }>({ jobId: job.id, preparation, safeBlocked: blocked, confidentialBlocked });
+  }>({
+    jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
+    preparation,
+    safeBlocked: blocked,
+    confidentialBlocked,
+  });
   confirmationAuthorityRef.current = {
     jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
     preparation,
     safeBlocked: blocked,
     confidentialBlocked,
@@ -378,9 +528,13 @@ function StructuredExport({
     return (
       !current.confidentialBlocked &&
       current.jobId === requestedJobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.preparation !== null &&
       current.preparation === requestedPreparation &&
-      current.preparation.status === "ready"
+      current.preparation.status === "ready" &&
+      structured !== null &&
+      isConfidentialOutputAvailable(job, { kind: "structured", ...structured })
     );
   };
 
@@ -400,9 +554,13 @@ function StructuredExport({
     return (
       !current.safeBlocked &&
       current.jobId === requestedJobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.preparation !== null &&
       current.preparation === requestedPreparation &&
-      current.preparation.status === "ready"
+      current.preparation.status === "ready" &&
+      structured !== null &&
+      deriveOutputAuthorization(job, { kind: "structured", ...structured }).authorized
     );
   };
 
@@ -423,7 +581,13 @@ function StructuredExport({
   }, [confidentialBlocked]);
 
   const handleDownloadSafe = () => {
-    if (blocked || preparation === null || preparation.status !== "ready") return;
+    if (
+      blocked ||
+      preparation === null ||
+      preparation.status !== "ready" ||
+      !isSafeCurrent(job.id, preparation)
+    )
+      return;
     downloadTextFile(
       SAFE_STRUCTURED_FILE_NAME,
       serializeStructuredSafeCsv(preparation.output.safe)
@@ -433,6 +597,7 @@ function StructuredExport({
     if (blocked || preparation === null || preparation.status !== "ready") return;
     const requestedJobId = job.id;
     const requestedPreparation = preparation;
+    if (!isSafeCurrent(requestedJobId, requestedPreparation)) return;
     setXlsxError(null);
     try {
       const lib = await loadXlsx();
@@ -449,13 +614,20 @@ function StructuredExport({
           structured === null ? null : deriveStructuredSummary(structured.configuration)
         )
       );
-    } catch (error) {
+    } catch {
+      // REC-12 R2-01: an arbitrary exception is not a display authority.
+      // `Error.message`/`Error.name` are writable and unconstrained (a message
+      // can name a source file, a name can carry any text at all), so neither
+      // is ever captured into state or rendered: the visible alert is the
+      // fixed public copy already used by this branch (CODING_STANDARDS §4;
+      // same policy as `batchSafeDiagnostic`). A failure that arrives once the
+      // requested Job/preparation is no longer current — or after the surface
+      // was unmounted — paints nothing, so no stale warning survives onto
+      // another Job. Zero bytes are downloaded either way.
+      if (!isSafeCurrent(requestedJobId, requestedPreparation)) return;
       setXlsxError({
         zone: "safe",
-        message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo generar la salida segura en XLSX a partir del resultado preparado.",
+        message: "No se pudo generar la salida segura en XLSX a partir del resultado preparado.",
       });
     }
   };
@@ -499,13 +671,31 @@ function StructuredExport({
           buildConfidentialXlsxBytes(lib, preparation.output.confidential)
         );
       }
-    } catch (error) {
+    } catch {
+      // REC-12 R2-01: this branch receives BOTH formats, and neither may echo
+      // an arbitrary exception: `Error.message`/`Error.name` are writable and
+      // unconstrained, so an unexpected failure collapses to fixed public copy
+      // per format (CODING_STANDARDS §4; same policy as
+      // `batchConfidentialDiagnostic`). A TXT failure is never reported with
+      // XLSX wording, and vice versa.
+      if (format === "txt") {
+        // Synchronous path: only disposal can make this warning moot.
+        if (disposedRef.current) return;
+        setXlsxError({
+          zone: "confidential",
+          message:
+            "No se pudo generar la auditoría confidencial (.txt) a partir del resultado preparado.",
+        });
+        return;
+      }
+      // XLSX path is awaited: a late failure only reports while the exact
+      // confirmed Job + preparation are still current (never after disposal,
+      // a Job change or a newly blocked/stale preparation).
+      if (!isConfirmationCurrent(requestedJobId, requestedPreparation)) return;
       setXlsxError({
         zone: "confidential",
         message:
-          error instanceof Error
-            ? error.message
-            : "No se pudo generar la auditoría confidencial en XLSX a partir del resultado preparado.",
+          "No se pudo generar la auditoría confidencial en XLSX a partir del resultado preparado.",
       });
     }
   };
@@ -515,7 +705,7 @@ function StructuredExport({
 
   return (
     <section className="sx-result-workspace" aria-labelledby="export-step-heading">
-      <header className="max-w-3xl">
+      <header className="sx-r3-result-hero max-w-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600">
           Resultado
         </p>
@@ -527,7 +717,7 @@ function StructuredExport({
         </h2>
         <p className="mt-2 text-base leading-relaxed text-neutral-700">
           A partir de esta configuración estructurada se producen dos entregables independientes,
-          que se descargan por separado. Descargue solo el que su destino esté autorizado a recibir.
+          que se descargan por separado. Descarga solo el que su destino esté autorizado a recibir.
         </p>
       </header>
 
@@ -563,7 +753,7 @@ function StructuredExport({
             onClick={handleDownloadSafe}
             disabled={blocked}
             aria-describedby={blocked ? "safe-structured-blocked-reason" : undefined}
-            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
+            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
           >
             Descargar salida estructurada segura (.csv)
           </button>
@@ -572,7 +762,7 @@ function StructuredExport({
             onClick={() => void handleDownloadSafeXlsx()}
             disabled={blocked}
             aria-describedby={blocked ? "safe-structured-blocked-reason" : undefined}
-            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
+            className={`mt-3 rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
           >
             Descargar salida estructurada segura (.xlsx)
           </button>
@@ -583,6 +773,17 @@ function StructuredExport({
           )}
         </div>
       </section>
+
+      {!blocked && structured !== null && preparation?.status === "ready" && (
+        <StructuredSafePreview
+          key={job.id}
+          dataset={preparation.output.safe}
+          removed={structured.plan.columns.filter((c) => c.disposition.kind === "remove").length}
+          reviewed={
+            structured.plan.columns.filter((c) => c.disposition.kind === "free-text").length
+          }
+        />
+      )}
 
       <section
         aria-labelledby="structured-confidential-heading"
@@ -645,15 +846,16 @@ function StructuredExport({
                 Confirmar descarga confidencial ({pendingConfirmation === "txt" ? ".txt" : ".xlsx"})
               </h4>
               <p className="mt-1 text-sm leading-relaxed text-neutral-800">
-                Este entregable contiene correspondencia identificable y reversible entre los
-                valores originales y sus transformados, y es solo para manejo interno autorizado.
-                Confirma para descargarlo una vez ahora, o cancela para no descargar nada.
+                Este entregable contiene una correspondencia identificable entre valores originales
+                y sus transformaciones. Algunas correspondencias no permiten una reversión
+                automática inequívoca. Solo para manejo interno autorizado. Confirma para
+                descargarlo una vez ahora, o cancela para no descargar nada.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => void handleConfirmConfidential()}
-                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
                 >
                   Confirmar descarga confidencial (
                   {pendingConfirmation === "txt" ? ".txt" : ".xlsx"})
@@ -772,7 +974,7 @@ function BatchResult({
   batchSessions: Readonly<Record<number, ReviewSession>> | null;
   onReturnToReview: (() => void) | undefined;
 }): ReactElement {
-  const view = deriveBatchResultView(job);
+  const view = deriveBatchResultView(job, batchSessions);
   const includedSessions = deriveBatchFacts(job).items.flatMap((item, index) => {
     const session = batchSessions?.[index];
     return item.removed !== true && session !== undefined ? [session] : [];
@@ -833,17 +1035,22 @@ function BatchResult({
   // still current and still ready, and the Result has not been disposed by
   // unmount. Evaluated after every awaited generation window and immediately
   // before any download begins.
-  const isBatchAuthorityCurrent = (requested: {
-    readonly jobId: string;
-    readonly job: Job;
-    readonly sessions: Readonly<Record<number, ReviewSession>> | null;
-  }): boolean => {
+  const isBatchAuthorityCurrent = (
+    requested: {
+      readonly jobId: string;
+      readonly job: Job;
+      readonly sessions: Readonly<Record<number, ReviewSession>> | null;
+    },
+    confidential = false
+  ): boolean => {
     if (disposedRef.current) {
       return false;
     }
     const current = authorityRef.current;
     return (
-      current.ready &&
+      (confidential
+        ? batchConfidentialAuditReady(current.job, current.sessions)
+        : current.ready && batchClinicalOutputReady(current.job, current.sessions)) &&
       current.jobId === requested.jobId &&
       current.job === requested.job &&
       current.sessions === requested.sessions
@@ -858,9 +1065,13 @@ function BatchResult({
         : "Bloqueado";
 
   const handleDownloadSummary = () => {
-    if (view.state !== "ready") return;
+    if (
+      view.state !== "ready" ||
+      !isBatchAuthorityCurrent({ jobId: job.id, job, sessions: batchSessions })
+    )
+      return;
     try {
-      downloadTextFile(BATCH_SUMMARY_CSV_FILENAME, serializeBatchSummaryCsv(job));
+      downloadTextFile(BATCH_SUMMARY_CSV_FILENAME, serializeBatchSummaryCsv(job, batchSessions));
       setDiagnostic(null);
       setFeedback({
         action: "csv",
@@ -883,7 +1094,21 @@ function BatchResult({
 
   // Per-document Safe actions need the bridge-held session set; without it
   // they stay disabled (the #87 CSV manifest is unaffected).
-  const safeDocumentsBlocked = view.state !== "ready" || batchSessions === null;
+  const batchPdfRefusal = useMemo(() => {
+    if (view.state !== "ready" || batchSessions === null) return null;
+    try {
+      for (const document of deriveBatchSafeDocuments(job, batchSessions)) {
+        const error = findPdfRepresentationError(document.safeText);
+        if (error)
+          return `Documento ${document.batchIndex}: ${error.message} El ZIP de PDF y el PDF consolidado no están disponibles. Puedes descargar el resumen CSV del lote; no contiene los textos completos.`;
+      }
+      return null;
+    } catch {
+      return "No se ha podido verificar el contenido de los documentos del lote para generar el PDF.";
+    }
+  }, [job, batchSessions, view.state]);
+  const safeDocumentsBlocked =
+    view.state !== "ready" || batchSessions === null || batchPdfRefusal !== null;
   const safeDocumentsDescribedBy =
     view.state === "needs-attention"
       ? "batch-result-attention-reason"
@@ -891,10 +1116,12 @@ function BatchResult({
         ? "batch-result-blocked-reason"
         : batchSessions === null
           ? "batch-safe-documents-unavailable-reason"
-          : undefined;
+          : batchPdfRefusal
+            ? "batch-pdf-representation-reason"
+            : undefined;
 
   const handleDownloadZip = async () => {
-    if (view.state !== "ready" || batchSessions === null) return;
+    if (safeDocumentsBlocked) return;
     const requested = { jobId: job.id, job, sessions: batchSessions };
     setFeedback({
       action: "zip",
@@ -939,7 +1166,7 @@ function BatchResult({
   };
 
   const handleDownloadConsolidated = async () => {
-    if (view.state !== "ready" || batchSessions === null) return;
+    if (safeDocumentsBlocked) return;
     const requested = { jobId: job.id, job, sessions: batchSessions };
     setFeedback({
       action: "consolidated",
@@ -1041,7 +1268,7 @@ function BatchResult({
     });
     try {
       const text = await buildBatchConfidentialAuditText(requested.job, requested.sessions);
-      if (!isBatchAuthorityCurrent(requested)) {
+      if (!isBatchAuthorityCurrent(requested, true)) {
         if (disposedRef.current) return; // unmounted: no visible surface to report to
         setDiagnostic("BATCH_CONFIDENTIAL_NOT_CURRENT");
         setFeedback({
@@ -1097,7 +1324,7 @@ function BatchResult({
       aria-labelledby="export-step-heading"
       data-result-state={view.state}
     >
-      <header className="max-w-3xl">
+      <header className="sx-r3-result-hero max-w-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600">
           Resultado
         </p>
@@ -1146,9 +1373,16 @@ function BatchResult({
 
           <p aria-label="Resumen del lote" className="mt-3 text-sm text-neutral-700">
             Documentos: {view.totalCount} · Completados: {view.completedCount} · Pendientes:{" "}
-            {view.pendingCount} · Con error: {view.failedCount} · Retirados: {view.removedCount}
+            {view.pendingCount} · Con error activo: {view.activeFailedCount} · Retirados:{" "}
+            {view.removedCount}
           </p>
 
+          {view.state === "ready" && (
+            <p className="mt-1 text-sm font-semibold">
+              Incluidos en el resultado: {view.completedCount} · Retirados por error:{" "}
+              {view.removedCount}
+            </p>
+          )}
           <KeptOriginalsWarning sessions={includedSessions} />
 
           {view.state === "ready" ? (
@@ -1176,6 +1410,11 @@ function BatchResult({
                     Descargar documentos seguros (.zip)
                   </button>
                 </div>
+                {batchPdfRefusal && (
+                  <p id="batch-pdf-representation-reason" role="status" className={blockedNote}>
+                    {batchPdfRefusal}
+                  </p>
+                )}
                 {batchSessions === null && (
                   <p
                     role="status"
@@ -1270,9 +1509,10 @@ function BatchResult({
             Confidencial — artefacto interno de auditoría
           </p>
           <p className={`mt-2 ${zoneBody}`}>
-            La auditoría confidencial del lote contiene, por cada documento completado, la
-            correspondencia identificable y reversible entre los valores originales detectados y sus
-            reemplazos, con las notas de revisión y los originales conservados. Es un registro de
+            La auditoría confidencial del lote contiene, por cada documento completado, la relación
+            entre los valores originales detectados, sus reemplazos y las decisiones de revisión.
+            Contiene información identificable, incluso cuando varios originales se eliminan o se
+            sustituyen por XXX; no garantiza una reconstrucción unívoca. Es un registro de
             trazabilidad interno y nunca debe compartirse ni entregarse fuera de la pista de
             auditoría autorizada.
           </p>
@@ -1305,16 +1545,15 @@ function BatchResult({
                 Confirmación de descarga confidencial
               </h4>
               <p className="mt-1 text-sm leading-relaxed text-neutral-800">
-                Este archivo contiene correspondencia identificable y reversible entre los valores
-                originales de todo el lote y sus reemplazos, y es solo para manejo interno
-                autorizado. Confirma para descargarlo una vez ahora, o cancela para no descargar
-                nada.
+                Este archivo contiene valores originales identificables y las decisiones y
+                reemplazos de los documentos incluidos. Es solo para manejo interno autorizado.
+                Confirma para descargarlo una vez ahora, o cancela para no descargar nada.
               </p>
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => void handleConfirmBatchConfidential()}
-                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] ${focusRing}`}
                 >
                   Confirmar descarga confidencial
                 </button>
@@ -1359,17 +1598,33 @@ function SingleItemResult({
   const view = deriveSingleResultView(job, review);
   const material: SingleResultMaterial = view.material;
   const safeText = view.safeText;
+  const pdfRefusal = useMemo(
+    () =>
+      view.state === "ready" && safeText !== null ? findPdfRepresentationError(safeText) : null,
+    [view.state, safeText]
+  );
 
   // Fail-closed Confidential readiness: the audit honors its OWN output flag
   // (same authority as the document/structured paths), independent of whether
   // the prepared Safe result is ready — the audit is buildable during review.
-  const confidentialAuditBlocked = !job.outputs.confidentialAuditReady;
+  const confidentialAuditBlocked =
+    job.kind === "text" || job.kind === "document"
+      ? !isConfidentialOutputAvailable(job, { kind: job.kind, review })
+      : true;
 
   const [feedback, setFeedback] = useState<SingleResultFeedback | null>(null);
   // REC-05 WU-C deliberate confirmation (H-42 single text/document slice,
   // D-024): the first Confidential action only reveals the warning and
   // downloads nothing; one explicit Confirm performs exactly one download.
-  const [pendingConfirmation, setPendingConfirmation] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState<"report" | "xlsx" | null>(null);
+  const [reportFormat, setReportFormat] = useState<"pdf" | "docx" | "txt">("pdf");
+  const [confidentialBusy, setConfidentialBusy] = useState(false);
+  const confidentialIntent = useRef<{
+    job: Job;
+    review: ReviewSession;
+    kind: "report" | "xlsx";
+  } | null>(null);
+  const confidentialRun = useRef<object | null>(null);
   const [confidentialError, setConfidentialError] = useState<string | null>(null);
 
   // CURRENT authorization snapshot: the latest render's Job id, review
@@ -1379,12 +1634,16 @@ function SingleItemResult({
   // during an async generation window.
   const authorityRef = useRef<{
     readonly jobId: string;
+    readonly outputs: Job["outputs"];
+    readonly policyId: Job["policyId"];
     readonly review: ReviewSession | null;
     readonly safeText: string | null;
     readonly ready: boolean;
     readonly confidentialBlocked: boolean;
   }>({
     jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
     review,
     safeText,
     ready: view.state === "ready",
@@ -1392,6 +1651,8 @@ function SingleItemResult({
   });
   authorityRef.current = {
     jobId: job.id,
+    outputs: job.outputs,
+    policyId: job.policyId,
     review,
     safeText,
     ready: view.state === "ready",
@@ -1428,6 +1689,8 @@ function SingleItemResult({
     return (
       current.ready &&
       current.jobId === requested.jobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.review === requested.review &&
       current.safeText === requested.safeText
     );
@@ -1443,8 +1706,11 @@ function SingleItemResult({
   }): boolean => {
     const current = authorityRef.current;
     return (
+      !disposedRef.current &&
       !current.confidentialBlocked &&
       current.jobId === requested.jobId &&
+      current.outputs === job.outputs &&
+      current.policyId === job.policyId &&
       current.review === requested.review
     );
   };
@@ -1460,14 +1726,17 @@ function SingleItemResult({
   // clears it. The domain inputs are frozen, so a changed review always
   // arrives as a new reference.
   useEffect(() => {
-    setPendingConfirmation(false);
+    confidentialIntent.current = null;
+    confidentialRun.current = null;
+    setConfidentialBusy(false);
+    setPendingConfirmation(null);
     setConfidentialError(null);
   }, [job, review]);
   // Defense in depth: a newly unavailable audit state clears a pending
   // confirmation even if the references above were somehow reused.
   useEffect(() => {
     if (confidentialAuditBlocked) {
-      setPendingConfirmation(false);
+      setPendingConfirmation(null);
     }
   }, [confidentialAuditBlocked]);
 
@@ -1567,7 +1836,7 @@ function SingleItemResult({
   };
 
   const handlePdfDownload = async () => {
-    if (view.state !== "ready" || safeText === null || review === null) return;
+    if (view.state !== "ready" || safeText === null || review === null || pdfRefusal) return;
     const requested = { jobId: job.id, review, safeText };
     setFeedback({
       action: "pdf",
@@ -1610,39 +1879,76 @@ function SingleItemResult({
     ? "La auditoría confidencial todavía no está disponible para este trabajo."
     : null;
 
-  // First action: reveal the warning only, download ZERO bytes.
-  const handleRequestConfidentialDownload = () => {
-    if (confidentialAuditBlocked || review === null) return;
+  // Capture an exact one-shot authorization when the warning is opened.
+  const handleRequestConfidentialDownload = (kind: "report" | "xlsx") => {
+    if (confidentialAuditBlocked || review === null || confidentialRun.current) return;
+    confidentialIntent.current = { job, review, kind };
     setConfidentialError(null);
-    setPendingConfirmation(true);
+    setReportFormat("pdf");
+    setPendingConfirmation(kind);
   };
-
-  // Explicit Confirm: reset first (one Confirm = exactly one download; the
-  // confirmation never survives either way) and revalidate the CURRENT Job +
-  // review/audit authority at the exact moment bytes would be produced. Any
-  // stale mismatch produces zero download and a visible non-PHI failure.
-  const handleConfirmConfidentialDownload = () => {
-    if (!pendingConfirmation || confidentialAuditBlocked || review === null) return;
-    const requested = { jobId: job.id, review };
-    setPendingConfirmation(false);
-    if (!isConfidentialAuthorityCurrent(requested)) {
-      setConfidentialError("La revisión cambió; no se descargó ninguna auditoría.");
+  const handleConfirmConfidentialDownload = async () => {
+    const requested = confidentialIntent.current;
+    if (!requested || pendingConfirmation !== requested.kind || confidentialRun.current) return;
+    confidentialIntent.current = null;
+    setPendingConfirmation(null);
+    if (
+      requested.job !== job ||
+      requested.review !== review ||
+      !isConfidentialAuthorityCurrent({ jobId: requested.job.id, review: requested.review })
+    ) {
+      setConfidentialError("La revisión cambió; no se descargó ningún archivo.");
       return;
     }
+    const run = {};
+    confidentialRun.current = run;
+    const format = requested.kind === "xlsx" ? "xlsx" : reportFormat;
+    setConfidentialBusy(true);
+    const stillCurrent = () =>
+      confidentialRun.current === run &&
+      isConfidentialAuthorityCurrent({ jobId: requested.job.id, review: requested.review });
     try {
-      downloadTextFile(
-        CONFIDENTIAL_AUDIT_FILE_NAME,
-        serializeConfidentialAudit(buildConfidentialAudit(requested.review))
-      );
+      const audit = buildConfidentialAudit(requested.review);
+      if (format === "txt") {
+        const text = serializeHumanConfidentialAudit(audit, requested.job.policyId);
+        if (!stillCurrent()) return;
+        downloadTextFile(CONFIDENTIAL_AUDIT_FILE_NAME, text);
+      } else {
+        const bytes =
+          format === "pdf"
+            ? await buildConfidentialPdfBytes(audit, requested.job.policyId)
+            : format === "docx"
+              ? await buildConfidentialDocxBytes(audit, requested.job.policyId)
+              : buildNarrativeCorrespondenceXlsxBytes(await loadXlsx(), audit);
+        if (!stillCurrent()) return;
+        downloadBinaryFile(
+          format === "xlsx"
+            ? NARRATIVE_CORRESPONDENCE_XLSX_FILENAME
+            : "auditoria-confidencial." + format,
+          bytes,
+          format === "pdf"
+            ? PDF_MIME
+            : format === "docx"
+              ? DOCX_MIME
+              : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+      }
     } catch {
-      setConfidentialError("No se pudo generar la auditoría confidencial.");
+      if (stillCurrent())
+        setConfidentialError(
+          "No se pudo generar el archivo en este formato. Prueba otro formato disponible."
+        );
+    } finally {
+      if (confidentialRun.current === run) {
+        confidentialRun.current = null;
+        if (!disposedRef.current) setConfidentialBusy(false);
+      }
     }
   };
-
-  // Cancel: reset, download ZERO bytes.
   const handleCancelConfidentialDownload = () => {
+    confidentialIntent.current = null;
     setConfidentialError(null);
-    setPendingConfirmation(false);
+    setPendingConfirmation(null);
   };
 
   const stateLabel =
@@ -1651,11 +1957,6 @@ function SingleItemResult({
       : view.state === "needs-attention"
         ? "Requiere tu atención"
         : "Bloqueado";
-
-  const intro =
-    material === "text"
-      ? "Revisa el estado del resultado y usa el texto preparado cuando esté listo. Las descargas se generan en tu navegador."
-      : "Revisa el estado del resultado y descarga el documento preparado cuando esté listo. Las descargas se generan en tu navegador.";
 
   const copyButton = (
     <button
@@ -1695,6 +1996,8 @@ function SingleItemResult({
       type="button"
       key="pdf"
       onClick={() => void handlePdfDownload()}
+      disabled={pdfRefusal !== null}
+      aria-describedby={pdfRefusal ? "single-pdf-representation-reason" : undefined}
       data-variant="secondary"
       className={secondaryButton}
     >
@@ -1706,7 +2009,9 @@ function SingleItemResult({
     <p
       role={feedback.status === "error" ? "alert" : "status"}
       id="result-action-feedback"
-      className={feedback.status === "error" ? blockedNote : "mt-3 text-sm text-neutral-700"}
+      className={`sx-r3-single-feedback ${
+        feedback.status === "error" ? blockedNote : "mt-3 text-sm text-neutral-700"
+      }`}
     >
       {feedback.message}
     </p>
@@ -1718,7 +2023,7 @@ function SingleItemResult({
   const keptOriginalsNode = view.keptOriginals.length > 0 && (
     <section
       aria-labelledby="result-kept-originals-heading"
-      className="mt-3 rounded border border-amber-500 bg-amber-50 px-3 py-2"
+      className="mt-3 rounded border border-amber-500 bg-amber-50 px-3 py-2 sx-r3-single-kept"
     >
       <h4 id="result-kept-originals-heading" className="text-sm font-bold text-neutral-800">
         Originales conservados deliberadamente
@@ -1735,40 +2040,81 @@ function SingleItemResult({
 
   return (
     <section
-      className="sx-result-workspace"
+      className="sx-result-workspace sx-r3-single-workspace sx-v3-result-layout"
       aria-labelledby="export-step-heading"
       data-result-state={view.state}
     >
-      <header className="max-w-3xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-neutral-600">
-          Resultado
-        </p>
-        <h2
-          id="export-step-heading"
-          className="mt-1 font-display text-3xl font-bold tracking-tight text-primary-dark"
-        >
-          Resultado
-        </h2>
-        <p className="mt-2 text-base leading-relaxed text-neutral-700">{intro}</p>
-      </header>
+      {/*
+        D-025 D1 approved V3 Result composition over the real V4 single-item
+        Result: one editorial heading, the ONE factual state card, then two
+        unmistakably separate panels (Safe left, Confidential right). Every V4
+        authority — readiness, the canonical Safe payload, the factual kept
+        originals, the download guards and the deliberate Confidential
+        confirmation — stays exactly as derived above.
+      */}
+      <div className="sx-r3-single-overview sx-v3-result-overview">
+        <header className="sx-r3-result-hero sx-v3-result-heading">
+          <div className="sx-v3-result-heading-text">
+            <p className="sx-v3-result-eyebrow">RESULTADO</p>
+            <h2
+              id="export-step-heading"
+              className="mt-1 font-display text-3xl font-bold tracking-tight text-primary-dark"
+            >
+              Tu información preparada
+            </h2>
+            <p className="sx-v3-result-lead">
+              Comprueba el estado final. La salida preparada y la auditoría confidencial son
+              materiales diferentes.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onReturnToReview?.()}
+            data-variant="return"
+            className={`${secondaryButton} sx-v3-result-return`}
+          >
+            Volver a la revisión
+          </button>
+        </header>
 
-      <section aria-labelledby="result-state-heading" className={zoneCard}>
-        <div className="border-b border-primary/30 px-4 py-3">
+        <section aria-labelledby="result-state-heading" className="sx-r3-single-state">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className={`${zoneBadge} bg-primary-dark`}>Resultado</span>
+            <span className={`${zoneBadge} bg-primary-dark`}>Estado</span>
             <h3 id="result-state-heading" className={zoneHeading}>
               {stateLabel}
             </h3>
           </div>
-        </div>
-        <div className="p-4">
+        </section>
+      </div>
+
+      <section
+        role="region"
+        aria-label="Salida preparada · Safe"
+        className={`${zoneCard} sx-r3-single-content sx-v3-safe-panel`}
+      >
+        <div className="p-4 sx-r3-single-body">
+          <div className="sx-v3-safe-heading">
+            <p className="sx-v3-safe-eyebrow">SALIDA PREPARADA · SAFE</p>
+            <h3 className="sx-v3-safe-title">
+              {material === "text" ? "Texto para utilizar" : "Documento para utilizar"}
+            </h3>
+          </div>
+
           {view.state === "needs-attention" && view.attentionMessage !== null && (
-            <p role="status" id="result-attention-reason" className={blockedNote}>
+            <p
+              role="status"
+              id="result-attention-reason"
+              className={`${blockedNote} sx-r3-single-note`}
+            >
               {view.attentionMessage}
             </p>
           )}
           {view.state === "blocked" && view.blockedMessage !== null && (
-            <p role="alert" id="result-blocked-reason" className={blockedNote}>
+            <p
+              role="alert"
+              id="result-blocked-reason"
+              className={`${blockedNote} sx-r3-single-note`}
+            >
               {view.blockedMessage}
             </p>
           )}
@@ -1777,7 +2123,28 @@ function SingleItemResult({
 
           {view.state === "ready" && safeText !== null ? (
             <>
-              <section aria-labelledby="result-primary-heading" className="mt-4">
+              {/*
+                #92 R3 approved hierarchy: the prepared Safe payload is previewed
+                ONLY for an authorized `ready` result, exactly as
+                `deriveSingleResultView` produced it (never reconstructed,
+                sanitized or truncated) and above the actions that use it.
+              */}
+              <section
+                role="region"
+                aria-label="Vista previa de salida Safe"
+                className="sx-r3-safe-preview"
+              >
+                <h4 className="text-sm font-bold uppercase tracking-wide text-neutral-700">
+                  Vista previa de salida Safe
+                </h4>
+                <p className="mt-1 text-sm leading-relaxed text-neutral-700">
+                  Contenido completo del texto preparado. Puede incluir originales conservados
+                  deliberadamente.
+                </p>
+                <pre>{safeText}</pre>
+              </section>
+
+              <section aria-labelledby="result-primary-heading" className="sx-r3-single-primary">
                 <h4
                   id="result-primary-heading"
                   className="text-sm font-bold uppercase tracking-wide text-neutral-700"
@@ -1805,7 +2172,7 @@ function SingleItemResult({
                 </div>
               </section>
 
-              <section aria-labelledby="result-secondary-heading" className="mt-4">
+              <section aria-labelledby="result-secondary-heading" className="sx-r3-single-formats">
                 <h4
                   id="result-secondary-heading"
                   className="text-sm font-bold uppercase tracking-wide text-neutral-700"
@@ -1816,6 +2183,11 @@ function SingleItemResult({
                   El mismo resultado preparado en otros formatos. Son alternativas, no la acción
                   principal.
                 </p>
+                {pdfRefusal && (
+                  <p id="single-pdf-representation-reason" role="status" className={blockedNote}>
+                    {pdfRefusal.message} Usa TXT o DOCX para conservar el contenido completo.
+                  </p>
+                )}
                 <div
                   role="group"
                   aria-label="Otros formatos disponibles"
@@ -1838,7 +2210,7 @@ function SingleItemResult({
               </section>
             </>
           ) : (
-            <div className="mt-1">
+            <div className="mt-1 sx-r3-single-primary">
               <div>
                 {material === "text" ? (
                   <button
@@ -1874,35 +2246,28 @@ function SingleItemResult({
           )}
 
           {feedbackNode}
-
-          <button
-            type="button"
-            onClick={() => onReturnToReview?.()}
-            data-variant="return"
-            className={secondaryButton}
-          >
-            Volver a la revisión
-          </button>
         </div>
       </section>
 
       <section
         aria-labelledby="confidential-audit-heading"
-        className="mt-6 overflow-hidden rounded-xl border-2 border-surface-dark bg-white shadow-sm"
+        className="overflow-hidden sx-v3-confidential-panel"
       >
-        <div className="bg-surface-dark px-4 py-3">
+        <div className="px-4 py-3 sx-v3-confidential-head">
+          <p className="sx-v3-confidential-eyebrow">INFORMACIÓN RESTRINGIDA · CONFIDENTIAL</p>
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-            <span className={`${zoneBadge} border border-white/70`}>Interno</span>
+            <span className="sx-v3-confidential-badge">Interno</span>
             <h3
               id="confidential-audit-heading"
-              className="font-display text-lg font-bold text-white"
+              className="font-display text-lg font-bold sx-v3-confidential-heading"
             >
               Auditoría confidencial
             </h3>
           </div>
+          <h4 className="sx-v3-confidential-title">Auditoría y correspondencias</h4>
         </div>
         <div className="p-4">
-          <p className="text-sm font-semibold text-neutral-800">
+          <p className="text-sm font-semibold text-neutral-800 sx-v3-confidential-notice">
             Confidencial — artefacto interno de auditoría
           </p>
           <p className={`mt-2 ${zoneBody}`}>
@@ -1915,22 +2280,70 @@ function SingleItemResult({
               {confidentialAuditReason}
             </p>
           )}
-          <button
-            type="button"
-            onClick={handleRequestConfidentialDownload}
-            disabled={confidentialAuditBlocked}
-            aria-describedby={
-              confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
-            }
-            className={`mt-3 rounded border border-surface-dark px-4 py-2 text-sm font-semibold text-neutral-800 hover:bg-surface-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`}
-          >
-            Descargar auditoría confidencial (.txt)
-          </button>
+          <div className="sx-confidential-products">
+            <button
+              type="button"
+              aria-label="Descargar informe de auditoría"
+              onClick={() => handleRequestConfidentialDownload("report")}
+              disabled={confidentialAuditBlocked || confidentialBusy}
+              aria-describedby={
+                confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
+              }
+              className={`sx-confidential-product ${focusRing}`}
+            >
+              <span>
+                <strong>Informe de auditoría</strong>
+                <small>Resumen, decisiones y trazabilidad completa · PDF, DOCX, TXT</small>
+              </span>
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              aria-label="Descargar tabla de correspondencias (.xlsx)"
+              onClick={() => handleRequestConfidentialDownload("xlsx")}
+              disabled={confidentialAuditBlocked || confidentialBusy}
+              aria-describedby={
+                confidentialAuditBlocked ? "confidential-audit-blocked-reason" : undefined
+              }
+              className={`sx-confidential-product ${focusRing}`}
+            >
+              <span>
+                <strong>Tabla de correspondencias</strong>
+                <small>Valor original y sustituido · Excel (.xlsx)</small>
+              </span>
+              <svg
+                aria-hidden="true"
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+              >
+                <path d="m9 18 6-6-6-6" />
+              </svg>
+            </button>
+          </div>
+          {confidentialBusy && (
+            <p role="status" className="mt-2 text-sm">
+              Preparando documentación confidencial…
+            </p>
+          )}
           {pendingConfirmation && !confidentialAuditBlocked && (
             <div
               role="group"
               aria-labelledby="confidential-audit-confirm-heading"
-              className="mt-3 rounded border-2 border-surface-dark bg-surface-light px-3 py-2"
+              className="mt-3 rounded px-3 py-2 sx-v3-confidential-confirm"
             >
               <h4
                 id="confidential-audit-confirm-heading"
@@ -1939,22 +2352,38 @@ function SingleItemResult({
                 Confirmación de descarga confidencial
               </h4>
               <p className="mt-1 text-sm leading-relaxed text-neutral-800">
-                Este archivo contiene correspondencia identificable y reversible entre los valores
-                originales y sus reemplazos, y es solo para manejo interno autorizado. Confirma para
-                descargarlo una vez ahora, o cancela para no descargar nada.
+                Contiene valores identificativos originales. Conserva este archivo separado del
+                resultado preparado y restringe su acceso. Las eliminaciones y sustituciones
+                muchos-a-uno no permiten una reversión automática inequívoca.
               </p>
+              {pendingConfirmation === "report" ? (
+                <label className="mt-3 block text-sm font-semibold">
+                  Formato de informe
+                  <select
+                    value={reportFormat}
+                    onChange={(e) => setReportFormat(e.target.value as typeof reportFormat)}
+                    className="mt-1 block rounded border border-primary bg-white p-2"
+                  >
+                    <option value="pdf">PDF</option>
+                    <option value="docx">Word (.docx)</option>
+                    <option value="txt">Texto plano (.txt)</option>
+                  </select>
+                </label>
+              ) : (
+                <p className="mt-2 text-sm font-semibold">Tabla de correspondencias · XLSX</p>
+              )}
               <div className="mt-2 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  onClick={handleConfirmConfidentialDownload}
-                  className={`rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary ${focusRing}`}
+                  onClick={() => void handleConfirmConfidentialDownload()}
+                  className={`rounded px-4 py-2 text-sm font-semibold text-white sx-v3-confirm-yes ${focusRing}`}
                 >
                   Confirmar descarga confidencial
                 </button>
                 <button
                   type="button"
                   onClick={handleCancelConfidentialDownload}
-                  className={`rounded border border-surface-dark px-4 py-2 text-sm font-semibold text-neutral-800 hover:bg-surface-dark hover:text-white ${focusRing}`}
+                  className={`rounded px-4 py-2 text-sm font-semibold sx-v3-confirm-no ${focusRing}`}
                 >
                   Cancelar descarga confidencial
                 </button>

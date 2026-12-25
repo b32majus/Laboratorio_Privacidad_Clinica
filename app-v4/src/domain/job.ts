@@ -196,6 +196,8 @@ export type JobModelErrorCode =
   | "unsupported-file-type"
   | "extraction-failed"
   | "pdf-no-text-layer"
+  | "pdf-partial-text-coverage"
+  | "unsupported-encoding"
   | "input-too-large"
   | "invalid-policy"
   | "invalid-step"
@@ -360,7 +362,7 @@ function describeFiles(files: readonly JobSourceFile[]): string {
 }
 
 function nextJobId(): string {
-  return `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return `job-${globalThis.crypto.randomUUID()}`;
 }
 
 /**
@@ -375,6 +377,10 @@ function jobErrorCodeFor(extractionCode: string): JobModelErrorCode {
       return "unsupported-file-type";
     case "pdf-no-text-layer":
       return "pdf-no-text-layer";
+    case "pdf-partial-text-coverage":
+      return "pdf-partial-text-coverage";
+    case "unsupported-encoding":
+      return "unsupported-encoding";
     case "input-too-large":
       return "input-too-large";
     default:
@@ -1303,6 +1309,26 @@ export function beginProcessing(job: Job): Job {
     );
   }
   return freezeDeep({ ...job, processing: "running" as ProcessingState });
+}
+
+/** Explicit structured cell reprocessing invalidates the old review/output.
+ * Other material kinds keep the original one-attempt contract.
+ */
+export function beginStructuredCellProcessing(job: Job): Job {
+  if (job.kind !== "structured")
+    throw new JobModelError(
+      "invalid-processing-transition",
+      "Solo se pueden reprocesar celdas en un trabajo estructurado."
+    );
+  if (job.processing === "running") return job;
+  return beginProcessing(
+    freezeDeep({
+      ...job,
+      processing: "idle" as const,
+      review: { ...job.review, complete: false },
+      outputs: { safeOutputReady: false, confidentialAuditReady: false },
+    })
+  );
 }
 
 /**

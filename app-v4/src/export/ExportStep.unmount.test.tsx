@@ -1,3 +1,8 @@
+import {
+  bindSingleOutputAvailability,
+  bindStructuredOutputAvailability,
+} from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 /**
  * Unmount-disposal witnesses for the async guards of <ExportStep>:
  *
@@ -130,17 +135,14 @@ function completedSession(): ReviewSession {
 }
 
 function bridgeJob(review: ReviewSession): Job {
-  const safeOutputReady = canFinalize(review);
-  const availability: OutputAvailability = {
-    safeOutputReady,
-    confidentialAuditReady: true,
-  };
-  return Object.freeze({
-    ...withReviewState(createJob({ type: "pasted-text", text: SOURCE }), {
-      complete: safeOutputReady,
-    }),
-    outputs: Object.freeze(availability),
-  }) as Job;
+  const base = withReviewState(
+    completeProcessing(
+      beginProcessing(createJob({ type: "pasted-text", text: review.originalText }))
+    ),
+    { complete: canFinalize(review) }
+  );
+  const availability: OutputAvailability = bindSingleOutputAvailability(base, review);
+  return Object.freeze({ ...base, outputs: availability });
 }
 
 // Download capture (same seam as ExportStep.test.tsx).
@@ -241,7 +243,7 @@ const STRUCTURED_GRID = {
   ],
 };
 
-function structuredReadyInput() {
+function structuredReadyInput(seed = "job-1") {
   let configuration = createStructuredConfiguration(STRUCTURED_GRID, {
     selectedPatientIdColumn: "Paciente",
   });
@@ -249,19 +251,27 @@ function structuredReadyInput() {
   configuration = setStructuredDateRole(configuration, 2, "birth");
   const plan = buildStructuredTransformPlan(configuration, {
     policyId: "standard",
-    jobSeed: "unmount-witness-structured",
+    jobSeed: seed,
   });
   return { configuration, plan, preparation: prepareStructuredOutput(configuration, plan) };
 }
 
-function structuredJobFor(id: string, ready: boolean): Job {
-  return {
-    kind: "structured",
+function structuredJobFor(
+  id: string,
+  ready: boolean,
+  input: ReturnType<typeof structuredReadyInput>
+): Job {
+  const base = Object.freeze({
+    ...createJob({ type: "files", files: [{ name: "fixture.csv", extension: "csv" }] }),
     id,
-    policyId: "standard",
-    outputs: { safeOutputReady: ready, confidentialAuditReady: ready },
-    errors: [],
-  } as unknown as Job;
+    review: Object.freeze({ complete: ready }),
+  });
+  return Object.freeze({
+    ...base,
+    outputs: ready
+      ? bindStructuredOutputAvailability(base, { kind: "structured", ...input })
+      : Object.freeze({ safeOutputReady: false, confidentialAuditReady: false }),
+  });
 }
 
 describe("REC-07 prefactor #79 — Structured export unmount disposal", () => {
@@ -270,12 +280,9 @@ describe("REC-07 prefactor #79 — Structured export unmount disposal", () => {
 
   it("produces ZERO download when the surface unmounts during the awaited Safe XLSX generation", async () => {
     const captured = captureDownloads();
+    const input = structuredReadyInput("job-1");
     const view = render(
-      <ExportStep
-        job={structuredJobFor("job-1", true)}
-        review={null}
-        structured={structuredReadyInput()}
-      />
+      <ExportStep job={structuredJobFor("job-1", true, input)} review={null} structured={input} />
     );
     try {
       // Suspend the awaited XLSX lazy-load at its first await.
@@ -305,12 +312,9 @@ describe("REC-07 prefactor #79 — Structured export unmount disposal", () => {
 
   it("produces ZERO download when the surface unmounts during the awaited Confidential XLSX generation", async () => {
     const captured = captureDownloads();
+    const input = structuredReadyInput("job-1");
     const view = render(
-      <ExportStep
-        job={structuredJobFor("job-1", true)}
-        review={null}
-        structured={structuredReadyInput()}
-      />
+      <ExportStep job={structuredJobFor("job-1", true, input)} review={null} structured={input} />
     );
     try {
       let resolveLoader!: (lib: XlsxLib) => void;
@@ -339,12 +343,9 @@ describe("REC-07 prefactor #79 — Structured export unmount disposal", () => {
     // Pre-seed the loader so the real lazy load resolves synchronously
     // (no script injection); the builders are stubbed, the lib is unused.
     window.XLSX = { version: "unmount-witness" } as unknown as XlsxLib;
+    const input = structuredReadyInput("job-1");
     render(
-      <ExportStep
-        job={structuredJobFor("job-1", true)}
-        review={null}
-        structured={structuredReadyInput()}
-      />
+      <ExportStep job={structuredJobFor("job-1", true, input)} review={null} structured={input} />
     );
     try {
       fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
@@ -361,12 +362,9 @@ describe("REC-07 prefactor #79 — Structured export unmount disposal", () => {
   it("still downloads normally when the surface stays mounted through the awaited Confidential XLSX generation", async () => {
     const captured = captureDownloads();
     window.XLSX = { version: "unmount-witness" } as unknown as XlsxLib;
+    const input = structuredReadyInput("job-1");
     render(
-      <ExportStep
-        job={structuredJobFor("job-1", true)}
-        review={null}
-        structured={structuredReadyInput()}
-      />
+      <ExportStep job={structuredJobFor("job-1", true, input)} review={null} structured={input} />
     );
     try {
       fireEvent.click(screen.getByRole("button", { name: CONF_XLSX_BUTTON }));
@@ -380,4 +378,62 @@ describe("REC-07 prefactor #79 — Structured export unmount disposal", () => {
       delete window.XLSX;
     }
   });
+});
+
+// REC-12 R2-01 — designer-owned adversarial contract (Sil GO, 21/11/2026).
+// Unlike expected typed errors, a writable Error.name/message may contain
+// arbitrary text. Neither Safe nor Confidential XLSX may echo it in the DOM.
+describe("REC-12 R2-01 — unexpected XLSX exceptions never enter the visible DOM", () => {
+  const cases = [
+    {
+      name: "Safe",
+      request: "Descargar salida estructurada segura (.xlsx)",
+      publicMessage:
+        "No se pudo generar la salida segura en XLSX a partir del resultado preparado.",
+    },
+    {
+      name: "Confidential",
+      request: "Descargar auditoría confidencial estructurada (.xlsx)",
+      publicMessage:
+        "No se pudo generar la auditoría confidencial en XLSX a partir del resultado preparado.",
+    },
+  ] as const;
+
+  for (const scenario of cases) {
+    it(`${scenario.name} XLSX refuses a planted unexpected exception without bytes or source text in DOM`, async () => {
+      const captured = captureDownloads();
+      const sentinelName = "NOMBRE_SINTETICO_XLSX_ERROR";
+      const sentinelMessage = "NHC_FICTICIO_928164_ERROR_EN_XLSX";
+      const rejected = Object.assign(new Error(sentinelMessage), { name: sentinelName });
+      // Rejection is deliberately before any XLSX bytes are constructed.
+      xlsxGate.suspend = () => Promise.reject(rejected);
+      const input = structuredReadyInput("r2-adversarial");
+      render(
+        <ExportStep
+          job={structuredJobFor("r2-adversarial", true, input)}
+          review={null}
+          structured={input}
+        />
+      );
+
+      try {
+        fireEvent.click(screen.getByRole("button", { name: scenario.request }));
+        if (scenario.name === "Confidential") {
+          // The first click is only a warning; the failure happens after confirmation.
+          expect(captured.downloads).toHaveLength(0);
+          fireEvent.click(
+            screen.getByRole("button", { name: "Confirmar descarga confidencial (.xlsx)" })
+          );
+        }
+        await flushAsyncWork();
+        expect(captured.downloads).toHaveLength(0);
+        expect(screen.getByRole("alert")).toHaveTextContent(scenario.publicMessage);
+        const wholeDom = document.documentElement.outerHTML;
+        expect(wholeDom).not.toContain(sentinelName);
+        expect(wholeDom).not.toContain(sentinelMessage);
+      } finally {
+        captured.restore();
+      }
+    });
+  }
 });

@@ -1,3 +1,8 @@
+import {
+  manualKeepConfirmed,
+  type ManualKeepKind,
+} from "./structured/manual-keep-confirmation.d026";
+import { deriveOutputAuthorization } from "./privacy-gate/output-authorization.d026";
 /**
  * V4 application shell (SPEC_V4_APP_AND_REVIEW.md §2/§8, D-001).
  *
@@ -10,7 +15,7 @@
  * Sensitive job data stays memory-only (D-013); "Borrar sesión" discards it.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import type { ChangeEvent, ReactElement } from "react";
+import type { ChangeEvent, KeyboardEvent, ReactElement } from "react";
 import { flushSync } from "react-dom";
 
 import {
@@ -18,7 +23,6 @@ import {
   type FlowStep,
   type Job,
   type JobInput,
-  type JobKind,
   JobModelError,
   type JobModelErrorCode,
   type JobSourceFile,
@@ -50,12 +54,16 @@ import { deriveStructuredSummary } from "./structured/transformed-dataset";
 import { readStructuredFile, readStructuredSheet } from "./structured/intake";
 import {
   buildPolicyGuidance,
+  entryPolicySummary,
   isPolicySelectableForJobKind,
   NO_JOB_AVAILABILITY_NOTE,
   POLICY_AVAILABILITY_LABELS,
   POLICY_IDS,
 } from "./policy-guidance";
-import { localizeDomainErrorMessage } from "./presentation/domain-message-labels";
+import {
+  ENCODING_REFUSAL_ES,
+  localizeDomainErrorMessage,
+} from "./presentation/domain-message-labels";
 import { useJobSession } from "./useJobSession";
 
 const STEP_LABELS: Record<FlowStep, string> = {
@@ -111,6 +119,12 @@ const focusRing =
 type StartSurfaceRefusal = {
   readonly code: JobModelErrorCode | ExtractionErrorCode;
   readonly fileName?: string;
+  /**
+   * RC-B 01 (F-001): 1-based page numbers the adapter could verify as
+   * unverifiable visual content. Structural information only — never any page
+   * content — so the Spanish copy can say WHERE the gap is.
+   */
+  readonly pages?: readonly number[];
 };
 
 /**
@@ -156,14 +170,36 @@ function presentStartSurfaceRefusal(refusal: StartSurfaceRefusal): string {
     }
     case "pdf-no-text-layer":
       return quoted === null
-        ? "El PDF no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR o usa un PDF con capa de texto e inténtalo de nuevo."
-        : `El PDF ${quoted} no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR o usa un PDF con capa de texto e inténtalo de nuevo.`;
+        ? "El PDF no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR en tu equipo (localmente) o usa un PDF con capa de texto e inténtalo de nuevo."
+        : `El PDF ${quoted} no contiene texto extraíble: probablemente sea un escaneo. Aplica OCR en tu equipo (localmente) o usa un PDF con capa de texto e inténtalo de nuevo.`;
+    case "pdf-partial-text-coverage": {
+      // RC-B 01 (F-001): the document is refused because part of it cannot be
+      // verified, not because it is empty. The copy names the pages (when the
+      // adapter verified them), offers the two local remedies and never invites
+      // sending the document to a remote OCR service.
+      const pages = refusal.pages ?? [];
+      const where =
+        pages.length === 0
+          ? ""
+          : pages.length === 1
+            ? ` en la página ${pages[0]}`
+            : ` en las páginas ${pages.join(", ")}`;
+      const subject = quoted === null ? "El PDF" : `El PDF ${quoted}`;
+      return `${subject} combina texto extraíble con contenido visual que no se puede verificar${where}: puede haber información clínica fuera de la capa de texto. Usa el original con una capa de texto completa o conviértelo a texto en tu equipo antes de crear el trabajo.`;
+    }
     case "extraction-failed":
       return quoted === null
         ? "No se pudo leer el documento; puede estar dañado o no ser un archivo válido. Comprueba el archivo o conviértelo e inténtalo de nuevo."
         : `No se pudo leer el documento ${quoted}; puede estar dañado o no ser un archivo válido. Comprueba el archivo o conviértelo e inténtalo de nuevo.`;
     case "input-too-large":
       return "La entrada supera el tamaño admitido para procesarla en este dispositivo. Divídela en partes más pequeñas y crea un trabajo por cada parte.";
+    case "unsupported-encoding":
+      // RC-B 01 (F-002): the remedy is local, concrete and never a guess about
+      // which legacy encoding the file used. The same sentence is reused for
+      // CSV through `localizeDomainErrorMessage`.
+      return quoted === null
+        ? ENCODING_REFUSAL_ES
+        : `El archivo ${quoted} no usa una codificación de texto admitida. ${ENCODING_REFUSAL_ES}`;
     default:
       return "La entrada no se pudo usar para crear un trabajo. Revisa el texto o los archivos e inténtalo de nuevo.";
   }
@@ -183,6 +219,15 @@ export function App() {
   const startReview = session.startReview;
   const [draftText, setDraftText] = useState("");
   const [draftFiles, setDraftFiles] = useState<File[]>([]);
+  /**
+   * D-025 tramo A: the policy chosen in Entrada for the job that is ABOUT to
+   * be created. It is a draft fact only — choosing or applying it in the modal
+   * never touches the current Job or its processing state. The chosen value is
+   * handed to the single creation authority and belongs atomically to the new
+   * Job from its first attempt (see `useJobSession.create`). Cleared by
+   * "Nuevo trabajo" / "Borrar sesión", never before a creation completes.
+   */
+  const [draftPolicy, setDraftPolicy] = useState<PrivacyPolicyId>("standard");
   const [inputError, setInputError] = useState<InputAlert | null>(null);
   const [isExtracting, setIsExtracting] = useState(false);
   const [reviewError, setReviewError] = useState<string | null>(null);
@@ -280,13 +325,25 @@ export function App() {
    * carries the already-visible source name of a refused file (captured by the
    * intake caller); no classification or refusal decision happens here.
    */
-  const handleCreateJob = (input: JobInput, refusalContext?: { readonly fileName?: string }) => {
+  const handleCreateJob = (
+    input: JobInput,
+    refusalContext?: { readonly fileName?: string; readonly pages?: readonly number[] }
+  ) => {
     try {
-      session.create(input);
+      // D-025: the draft policy is applied to the new Job inside the SAME
+      // creation write, before any processing attempt exists.
+      session.create(input, draftPolicy);
     } catch (error) {
       setInputError(
         error instanceof JobModelError
-          ? { kind: "refusal", refusal: { code: error.code, fileName: refusalContext?.fileName } }
+          ? {
+              kind: "refusal",
+              refusal: {
+                code: error.code,
+                fileName: refusalContext?.fileName,
+                pages: refusalContext?.pages,
+              },
+            }
           : { kind: "text", message: "La entrada no se pudo usar para crear un trabajo." }
       );
       return false;
@@ -343,13 +400,14 @@ export function App() {
                 error: { code: result.error.code, message: result.error.message },
               },
       }));
-      // REC-08 F1: carry the first refused file's already-visible name so the
-      // Spanish presentation can name it; the domain still owns the refusal.
+      // REC-08 F1: carry the first refused file's already-visible name (and,
+      // for a PDF coverage refusal, the pages the adapter verified) so the
+      // Spanish presentation can name them; the domain still owns the refusal.
       const firstFailure = results.find((result) => result.status === "failed");
       handleCreateJob(
         { type: "files", files: jobFiles },
         firstFailure !== undefined && firstFailure.status === "failed"
-          ? { fileName: firstFailure.sourceName }
+          ? { fileName: firstFailure.sourceName, pages: firstFailure.error.pages }
           : undefined
       );
     } finally {
@@ -427,7 +485,7 @@ export function App() {
       // mutual-exclusion message is authored in Spanish directly.
       setInputError({
         kind: "text",
-        message: "Use una sola entrada por trabajo: texto pegado o archivos, no ambos.",
+        message: "Usa una sola entrada por trabajo: texto pegado o archivos, no ambos.",
       });
       return;
     }
@@ -525,6 +583,7 @@ export function App() {
   const handleClearSession = () => {
     session.clear();
     resetDraft();
+    setDraftPolicy("standard");
     setReviewError(null);
   };
 
@@ -564,6 +623,12 @@ export function App() {
   const handleGoToStep = async (step: FlowStep) => {
     try {
       if (
+        step !== job?.currentStep &&
+        !window.dispatchEvent(new Event("lab:before-step-navigation", { cancelable: true }))
+      )
+        return;
+      setHistoryNotice(null);
+      if (
         step === "review" &&
         job &&
         !review &&
@@ -592,12 +657,27 @@ export function App() {
       // Issue #85 §3.6: refuse a structured Result navigation whose readiness
       // was later invalidated. `withDerivedStructuredState` derives the
       // structured `review.complete` from the CURRENT preparation status, so
-      // this is the same fail-closed gate the disabled button above exposes —
+      // Safe readiness additionally requires the residual check; the transition
       // the transition is refused, not merely visually disabled. No structured
       // provenance exception exists (batches are decoupled, REC-07 #87;
       // structured work records none).
-      if (step === "export" && job !== null && job.kind === "structured" && !job.review.complete) {
+      if (
+        step === "export" &&
+        job !== null &&
+        job.kind === "structured" &&
+        !job.outputs.safeOutputReady
+      ) {
         return;
+      }
+      if (
+        step === "export" &&
+        job?.currentStep === "review" &&
+        job.review.complete &&
+        job.outputs.safeOutputReady &&
+        !isStepAccessible(job, "export") &&
+        isStepAccessible(job, "privacy-gate")
+      ) {
+        session.navigate("privacy-gate");
       }
       session.navigate(step);
       // Provenance recording (issue #84 correction, journey A): a SUCCESSFUL
@@ -645,6 +725,88 @@ export function App() {
   };
 
   const currentStep: FlowStep = job ? job.currentStep : "input";
+  const [historyNotice, setHistoryNotice] = useState<string | null>(null);
+  const historyBindingRef = useRef<{
+    jobId: string | null;
+    policyId: PrivacyPolicyId | null;
+    epoch: string;
+    step: FlowStep;
+  } | null>(null);
+  const historyPopRef = useRef(false);
+  useLayoutEffect(() => {
+    const previous = historyBindingRef.current;
+    const jobId = job?.id ?? null,
+      policyId = job?.policyId ?? null;
+    const newEpoch = !previous || previous.jobId !== jobId || previous.policyId !== policyId;
+    if (newEpoch) {
+      const epoch = globalThis.crypto.randomUUID();
+      // First creation: preserve Entrada as the preceding location of THIS job.
+      if (previous?.jobId === null && previous.step === "input" && job && currentStep !== "input") {
+        window.history.replaceState({ labNavigation: epoch, step: "input" }, "");
+        window.history.pushState({ labNavigation: epoch, step: currentStep }, "");
+      } else {
+        window.history.replaceState({ labNavigation: epoch, step: currentStep }, "");
+      }
+      historyBindingRef.current = { jobId, policyId, epoch, step: currentStep };
+    } else if (previous.step !== currentStep) {
+      const marker = { labNavigation: previous.epoch, step: currentStep };
+      if (historyPopRef.current) window.history.replaceState(marker, "");
+      else window.history.pushState(marker, "");
+      historyBindingRef.current = { ...previous, step: currentStep };
+    }
+    historyPopRef.current = false;
+  }, [job, currentStep]);
+
+  useEffect(() => {
+    function onPop(event: PopStateEvent) {
+      const binding = historyBindingRef.current;
+      if (!binding) return;
+      const marker = event.state as { labNavigation?: unknown; step?: unknown } | null;
+      const target = marker?.step;
+      const valid =
+        marker?.labNavigation === binding.epoch &&
+        (target === "input" ||
+          target === "configure" ||
+          target === "review" ||
+          target === "privacy-gate" ||
+          target === "export");
+      const restore = () =>
+        window.history.replaceState({ labNavigation: binding.epoch, step: currentStep }, "");
+      if (!valid || !job || job.id !== binding.jobId || job.policyId !== binding.policyId) {
+        restore();
+        if (job)
+          setHistoryNotice(
+            "Ese paso pertenece a una navegación anterior. El trabajo actual se conserva."
+          );
+        return;
+      }
+      if (target === currentStep) return;
+      if (
+        !job.visitedSteps.includes(target) ||
+        !isStepAccessible(job, target) ||
+        (target === "export" &&
+          (job.kind === "structured"
+            ? !job.outputs.safeOutputReady
+            : job.kind !== "document-batch" &&
+              !job.review.complete &&
+              !singleResultRevisitAuthorized))
+      ) {
+        restore();
+        setHistoryNotice("Ese resultado ya no está disponible. Revisa los datos pendientes.");
+        return;
+      }
+      if (!window.dispatchEvent(new Event("lab:before-step-navigation", { cancelable: true }))) {
+        restore();
+        return;
+      }
+      setHistoryNotice(null);
+      historyPopRef.current = true;
+      flushSync(() => navigate(target));
+    }
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [job, currentStep, singleResultRevisitAuthorized, navigate]);
+
   /**
    * Step landing anchor (issue #84 PR #114 CI, review-export 1280px): the app
    * is ONE scrolling document, so a step transition otherwise carries the
@@ -683,12 +845,75 @@ export function App() {
     session.structured !== null && job !== null && session.structured.jobId === job.id
       ? session.structured.preparation
       : null;
+  const structuredAuthorization =
+    job?.kind === "structured" && session.structured?.jobId === job.id
+      ? deriveOutputAuthorization(job, { kind: "structured", ...session.structured })
+      : null;
   /**
    * Job-scoped structured output options for the CURRENT structured job
    * (REC-04 WU-B): values and callbacks come from the single bridge options
    * authority; the summary is derived from the canonical configuration.
    * Memory-only; nothing here persists.
    */
+  const manualKeepScope =
+    job?.kind === "structured" ? { jobId: job.id, policyId: job.policyId } : null;
+  // Summary, advanced filter, row status and next-pending navigation
+  // must use the same set. Clinical confirmations have their own controls.
+  const currentPlan = structuredConfiguration ? session.structured?.plan : null;
+  const reviewIndices =
+    structuredConfiguration && currentPlan
+      ? Array.from(
+          new Set([
+            ...structuredConfiguration.columnsRequiringReview,
+            ...currentPlan.blockingColumns,
+          ])
+        ).filter((index) => {
+          const kind = currentPlan.columns[index]?.disposition.kind;
+          return kind !== "preserve-clinical-pending" && kind !== "preserve-exact-pending";
+        })
+      : undefined;
+  const pendingKeeps =
+    structuredConfiguration && session.structured
+      ? session.structured.plan.columns
+          .filter(
+            (c) =>
+              c.disposition.kind === "unsupported" &&
+              c.disposition.reason === "manual-keep-confirmation-required"
+          )
+          .map((c) => c.columnIndex)
+      : [];
+  const hasManualKeeps =
+    !!structuredConfiguration &&
+    !!manualKeepScope &&
+    structuredConfiguration.columns.some((c) =>
+      manualKeepConfirmed(structuredConfiguration, c.columnIndex, manualKeepScope)
+    );
+  const confirmManualKeep = (
+    columns: readonly { index: number; header: string; kind: ManualKeepKind }[]
+  ) =>
+    window.confirm(
+      "Confirmar conservación de valores originales\n\n" +
+        columns
+          .map(
+            (c) =>
+              c.header +
+              ": " +
+              (c.kind === "episode"
+                ? "Confirma que es un código clínico que no permite localizar al paciente en el sistema de origen."
+                : c.kind === "generic-signal"
+                  ? "El sistema ha encontrado señales potencialmente identificativas; revisa que los valores puedan conservarse."
+                  : "El sistema no ha podido determinar con certeza la naturaleza de estos datos.")
+          )
+          .join("\n") +
+        "\n\nLos valores originales se conservarán si la comprobación de privacidad lo permite. ¿Confirmas que no contienen identificadores que deban protegerse?"
+    );
+  const hasClinicalConfirmations =
+    session.clinicalPreservation !== null || session.exactStructuredDecisions.length > 0;
+  const confirmStructuredChange = () =>
+    !hasClinicalConfirmations ||
+    window.confirm(
+      "Este cambio invalida las confirmaciones clínicas y de fechas exactas. Si la fuente, identidad y finalidad siguen iguales, las elecciones compatibles se guardarán como borrador para reconfirmarlas juntas. ¿Aplicar el cambio?"
+    );
   const structuredOutputOptions =
     structuredConfiguration === null || session.structuredOptions === null
       ? null
@@ -702,8 +927,12 @@ export function App() {
           addVisitNumber: session.structuredOptions.addVisitNumber,
           visitAvailable: structuredConfiguration.patientId.status === "resolved",
           summary: deriveStructuredSummary(structuredConfiguration),
-          onPrefixChange: session.setStructuredStudyIdPrefix,
-          onToggleVisitNumber: session.setStructuredAddVisitNumber,
+          onPrefixChange: (raw: string) => {
+            if (confirmStructuredChange()) session.setStructuredStudyIdPrefix(raw);
+          },
+          onToggleVisitNumber: (enabled: boolean) => {
+            if (confirmStructuredChange()) session.setStructuredAddVisitNumber(enabled);
+          },
         };
   const structuredGateInput =
     session.structured !== null && job !== null && session.structured.jobId === job.id
@@ -743,7 +972,7 @@ export function App() {
    * renders — no new ad-hoc `goToStep` rule, no altered domain gate. Both
    * moves are immediate-next canonical transitions and cannot throw.
    */
-  const handleStructuredConfigureToGate = () => {
+  const handleStructuredConfigureToGate = (directResult = false) => {
     // Issue #85 F1 (CORA-85-01 correction 2): without a resolved structured
     // configuration the Privacy Gate is not a reachable state — no sheet has
     // been loaded and no header row confirmed yet. The guard makes the
@@ -752,6 +981,8 @@ export function App() {
     if (structuredConfiguration === null) return;
     session.navigate("review");
     session.navigate("privacy-gate");
+    if (directResult && job?.review.complete && job.outputs.safeOutputReady)
+      session.navigate("export");
   };
 
   /**
@@ -944,6 +1175,25 @@ export function App() {
     void handleGoToStep("review").finally(() => setReviewStartInFlight(false));
   };
 
+  const inlineCellActions =
+    currentStep === "review" &&
+    job?.kind === "structured" &&
+    hasFreeTextColumns &&
+    structuredConfiguration !== null;
+  const taskActions = (
+    <TaskActionBar
+      job={job}
+      structuredNoFreeText={structuredNoFreeText}
+      exportResultHasOwnReturn={isBatch || activeReview !== null}
+      reviewActive={review !== null}
+      singleResultRevisitAuthorized={singleResultRevisitAuthorized}
+      reviewStartInFlight={reviewStartInFlight}
+      onStartReview={handleStartReview}
+      onProceedToPrivacyGate={handleStructuredConfigureToGate}
+      structuredConfigurationExists={structuredConfiguration !== null}
+      onGoToStep={handleGoToStep}
+    />
+  );
   return (
     <div className="sophilux-shell min-h-screen font-sans text-neutral-800" data-step={currentStep}>
       <a
@@ -958,18 +1208,7 @@ export function App() {
           select, local-only processing fact) with the same accessible names,
           titles, help ids and control order; presentation only. */}
       <header className="sx-sitebar">
-        <div
-          className={`mx-auto px-4 ${
-            currentStep === "input" ||
-            (currentStep === "review" && (isBatch || review !== null)) ||
-            (currentStep === "configure" && job?.kind === "structured") ||
-            (currentStep === "review" && job?.kind === "structured" && hasFreeTextColumns) ||
-            currentStep === "privacy-gate" ||
-            currentStep === "export"
-              ? "max-w-[1350px]"
-              : "max-w-5xl"
-          }`}
-        >
+        <div className="mx-auto max-w-[1350px] px-4">
           <div className="sx-sitebar-row">
             <div className="sx-brand">
               <span className="sx-brand-mark" aria-hidden="true">
@@ -1002,6 +1241,7 @@ export function App() {
                 onClick={() => {
                   session.clear();
                   resetDraft();
+                  setDraftPolicy("standard");
                 }}
                 title="Inicia un trabajo nuevo. Sustituye el trabajo actual y borra sus borradores."
                 aria-describedby="session-actions-help"
@@ -1020,13 +1260,17 @@ export function App() {
               </button>
             </div>
           </div>
-          <div className="sx-sitebar-context">
+        </div>
+      </header>
+      <section aria-label="Contexto del trabajo" className="sx-sitebar-context sx-work-context">
+        {job ? (
+          <>
             <p>
               <span className="sx-fact-label">Trabajo:</span>{" "}
-              {job === null
-                ? "Aún no hay trabajo"
-                : job.source.type === "pasted-text"
-                  ? "Texto pegado"
+              {job.source.type === "pasted-text"
+                ? "Texto pegado"
+                : job.kind === "document-batch"
+                  ? `${job.source.files.length} archivos`
                   : job.name}
             </p>
             {/* Issue #84 correction (spec F): the internal job kind is not
@@ -1037,18 +1281,40 @@ export function App() {
             <label className="flex items-center gap-2">
               <span className="sx-fact-label">Política de privacidad:</span>
               <select
-                value={job ? job.policyId : "standard"}
-                disabled={!job}
+                value={job?.policyId ?? draftPolicy}
                 onChange={(event) => {
                   // POLICY-01 (#56): the option is disabled AND this handler
                   // guards the same derived availability, so a change event for
                   // an unavailable policy is a no-op and the controlled select
                   // keeps showing the job's policy.
                   const next = event.target.value as PrivacyPolicyId;
-                  if (job === null || !isPolicySelectableForJobKind(next, job.kind)) return;
+                  if (
+                    job === null ||
+                    next === job.policyId ||
+                    !isPolicySelectableForJobKind(next, job.kind)
+                  )
+                    return;
+                  const hasReviewed = (r: NonNullable<typeof review>) =>
+                    Object.values(r.decisions).some((d) => d.status !== "pending") ||
+                    r.detections.some((d) => d.source === "manual") ||
+                    !!r.identityGroups?.length;
+                  const previousWork =
+                    hasClinicalConfirmations ||
+                    hasManualKeeps ||
+                    session.clinicalReconfirmationChoices.length > 0 ||
+                    (review !== null && hasReviewed(review)) ||
+                    (batchSessions !== null &&
+                      Object.values(batchSessions).some((r) => r && hasReviewed(r))) ||
+                    structuredFreeText !== null;
+                  if (
+                    previousWork &&
+                    !window.confirm(
+                      "Cambiar la finalidad invalida la revisión y las confirmaciones realizadas bajo la política actual. Tendrás que revisar de nuevo con la nueva finalidad. ¿Cambiar la política?"
+                    )
+                  )
+                    return;
                   session.updatePolicy(next);
                 }}
-                title={job ? undefined : "Crea primero un trabajo"}
                 className={`sx-select ${focusRing}`}
               >
                 {(Object.keys(POLICY_LABELS) as PrivacyPolicyId[]).map((policyId) => (
@@ -1062,21 +1328,29 @@ export function App() {
                 ))}
               </select>
             </label>
-            <p>
-              El procesamiento se ejecuta localmente en su navegador; el contenido del trabajo
-              permanece en este dispositivo.
-            </p>
-            <details className="sx-session-help">
-              <summary>Ayuda sobre las acciones de sesión</summary>
-              <p id="session-actions-help">
-                Nuevo trabajo inicia un trabajo nuevo y sustituye al actual. Borrar sesión descarta
-                de forma deliberada todos los datos del trabajo en memoria, el estado de revisión y
-                los borradores de esta sesión del navegador.
-              </p>
-            </details>
-          </div>
-        </div>
-      </header>
+          </>
+        ) : (
+          <p className="sr-only" role="status">
+            Aún no hay trabajo
+          </p>
+        )}
+        {job && (
+          <p>
+            El procesamiento se ejecuta localmente en tu navegador; el contenido del trabajo
+            permanece en este dispositivo.
+          </p>
+        )}
+        <details className="sx-session-help">
+          <summary>Ayuda sobre las acciones de sesión</summary>
+          <p id="session-actions-help">
+            Nuevo trabajo inicia un trabajo nuevo y sustituye al actual. Borrar sesión descarta de
+            forma deliberada todos los datos del trabajo en memoria, el estado de revisión y los
+            borradores de esta sesión del navegador. Recargar o cerrar la pestaña también supone
+            perder la revisión. Los archivos originales, las descargas y el portapapeles del sistema
+            no se eliminan con esta acción.
+          </p>
+        </details>
+      </section>
 
       <main
         id="main-content"
@@ -1091,10 +1365,70 @@ export function App() {
             : "max-w-5xl"
         }`}
       >
-        {currentStep === "input" ? (
+        {historyNotice && (
+          <p
+            role="status"
+            className="mb-3 rounded border border-primary bg-surface-light p-3 text-sm"
+          >
+            {historyNotice}
+          </p>
+        )}
+        {job && currentStep !== "input" && (
+          <button
+            type="button"
+            onClick={() => void handleGoToStep("input")}
+            className="mb-3 text-sm font-semibold text-primary-dark underline"
+          >
+            Volver a Entrada
+          </button>
+        )}
+        {currentStep === "input" && job ? (
+          <section
+            aria-label="Entrada del trabajo activo"
+            className="rounded-xl border border-primary bg-white p-5 space-y-3"
+          >
+            <h2 className="font-display text-2xl font-bold text-primary-dark">
+              Entrada del trabajo activo
+            </h2>
+            <p className="text-sm">
+              Tu revisión se conserva. Para sustituir estos datos, utiliza Nuevo trabajo.
+            </p>
+            {job.source.type === "pasted-text" ? (
+              <textarea
+                aria-label="Texto original del trabajo"
+                readOnly
+                value={job.source.text}
+                rows={12}
+                className="w-full rounded border border-primary p-3 text-sm"
+              />
+            ) : (
+              <ul aria-label="Archivos del trabajo">
+                {job.source.files.map((f, i) => (
+                  <li key={i}>{f.name}</li>
+                ))}
+              </ul>
+            )}
+            <button
+              type="button"
+              className="rounded bg-primary-dark px-4 py-2 text-white font-semibold"
+              onClick={() => {
+                const target = job.kind === "structured" ? "configure" : "review";
+                // A resume is navigation, never an implicit new processing attempt.
+                if (isStepAccessible(job, target)) {
+                  setHistoryNotice(null);
+                  session.navigate(target);
+                }
+              }}
+            >
+              Continuar trabajo
+            </button>
+          </section>
+        ) : currentStep === "input" ? (
           <InputStep
             draftText={draftText}
             draftFiles={draftFiles}
+            draftPolicy={draftPolicy}
+            onDraftPolicyChange={setDraftPolicy}
             inputError={presentInputAlert(inputError)}
             isExtracting={isExtracting}
             batchRead={batchRead}
@@ -1106,24 +1440,112 @@ export function App() {
           />
         ) : currentStep === "configure" && job && job.kind === "structured" ? (
           <div className="sx-structured-task">
+            {pendingKeeps.length > 0 && structuredConfiguration && (
+              <section
+                className="sx-d026-card"
+                aria-label="Conservaciones pendientes de confirmación"
+              >
+                <h3>Confirma las conservaciones manuales</h3>
+                <p>
+                  Estas elecciones todavía no autorizan la salida. Confirma su conservación bajo la
+                  finalidad actual.
+                </p>
+                <ul>
+                  {pendingKeeps.map((index) => (
+                    <li key={index}>
+                      {structuredConfiguration.grid.headers[index] || "(columna sin nombre)"}
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  type="button"
+                  className="sx-d026-button"
+                  onClick={() => {
+                    if (confirmStructuredChange()) session.reconfirmManualKeeps(confirmManualKeep);
+                  }}
+                >
+                  Confirmar conservaciones indicadas
+                </button>
+              </section>
+            )}
             <StructuredConfigureWorkspace
               key={job.id}
+              clinicalExceptions
+              freeText={structuredFreeText}
+              policyId={job.policyId}
               configuration={structuredConfiguration}
               errorMessage={structuredError}
               sheetNames={structuredSheet?.jobId === job.id ? structuredSheet.sheetNames : null}
               headerRow={structuredHeader?.jobId === job.id ? structuredHeader : null}
-              onSelectSheet={handleSelectStructuredSheet}
-              onSelectHeaderRow={handleSelectStructuredHeaderRow}
-              onOverrideClass={session.overrideStructuredColumn}
-              onOverrideAction={session.overrideStructuredColumnAction}
-              onSelectPatientId={session.selectStructuredPatientId}
-              onSetDateRole={session.setStructuredColumnDateRole}
+              onSelectSheet={(name) => {
+                if (confirmStructuredChange()) handleSelectStructuredSheet(name);
+              }}
+              onSelectHeaderRow={(row) => {
+                if (confirmStructuredChange()) handleSelectStructuredHeaderRow(row);
+              }}
+              onOverrideClass={(index, value) => {
+                if (confirmStructuredChange())
+                  session.overrideStructuredColumn(index, value, confirmManualKeep);
+              }}
+              onOverrideAction={(index, value) => {
+                if (confirmStructuredChange())
+                  session.overrideStructuredColumnAction(index, value, confirmManualKeep);
+              }}
+              onExceptionTreatment={(index, value) => {
+                if (confirmStructuredChange())
+                  session.chooseStructuredExceptionTreatment(index, value);
+              }}
+              onBulkExceptionTreatment={(expected, indices, value) => {
+                if (confirmStructuredChange())
+                  session.chooseBulkStructuredExceptionTreatment(expected, indices, value);
+              }}
+              clinicalPreservation={
+                session.structured && session.structured.jobId === job.id
+                  ? {
+                      scope: session.structured,
+                      decision: session.clinicalPreservation,
+                      onConfirm: session.confirmClinicalPreservation,
+                      onApplyRecommendations: session.applyRecommendedClinicalTreatments,
+                      reconfirmationChoices: session.clinicalReconfirmationChoices,
+                      onInvalidate: session.invalidateClinicalPreservation,
+                      onUndoClinical: session.undoClinicalPreservation,
+                      exactDecisions: session.exactStructuredDecisions,
+                      onConfirmExact: session.confirmExactStructuredClinical,
+                      onUndoExact: session.undoExactStructuredClinical,
+                    }
+                  : undefined
+              }
+              onApplyBulkActions={(indices, value) => {
+                if (confirmStructuredChange())
+                  session.applyStructuredBulkActions(indices, value, confirmManualKeep);
+              }}
+              onApplyBulkClasses={(indices, value) => {
+                if (confirmStructuredChange()) session.applyStructuredGroupClasses(indices, value);
+              }}
+              onUndoBulkClasses={(entries) => {
+                if (confirmStructuredChange()) session.undoStructuredGroupClasses(entries);
+              }}
+              onSelectPatientId={(header) => {
+                if (confirmStructuredChange()) session.selectStructuredPatientId(header);
+              }}
+              onSetDateRole={(index, role) => {
+                if (confirmStructuredChange()) session.setStructuredColumnDateRole(index, role);
+              }}
               exportReadiness={
                 structuredPreparation === null
                   ? null
                   : {
-                      ready: structuredPreparation.status === "ready",
-                      reasons: structuredPreparation.reasons,
+                      ready: structuredAuthorization?.authorized === true,
+                      pendingManualKeepIndices: pendingKeeps,
+                      pendingColumns: reviewIndices?.length,
+                      reviewIndices,
+                      reasons: structuredPreparation.reasons.length
+                        ? structuredPreparation.reasons
+                        : structuredAuthorization?.authorized === false
+                          ? [
+                              "La comprobación de privacidad requiere resolver hallazgos del resultado.",
+                            ]
+                          : [],
                     }
               }
               outputOptions={structuredOutputOptions}
@@ -1139,6 +1561,16 @@ export function App() {
               readProgress={batchRead}
               retryContextAvailable={batchRetryContextAvailable}
               onSelectDocument={session.selectDocument}
+              clinicalTreatments={{
+                onConfirmAgeBand: session.confirmNarrativeAgeBand,
+                onConfirmExactClinical: session.confirmNarrativeExactClinical,
+                onConfirmFalsePositive: session.confirmTextFalsePositive,
+                onConfirmLocationTreatment: session.confirmNarrativeLocationTreatment,
+                onConfirmDirectDeletions: session.confirmTextDirectDeletions,
+                onSetDeletionMarker: session.setNarrativeDeletionMarker,
+                onResetDecision: session.resetTextDecision,
+              }}
+
               onDecide={session.decide}
               onAddManual={session.addManual}
               onRetryBatchItem={(index, options) =>
@@ -1157,6 +1589,60 @@ export function App() {
           <div className="sx-review-task">
             <ReviewWorkspace
               session={review}
+              clinicalExceptions={job?.kind === "text" || job?.kind === "document"}
+              policyId={job?.kind === "text" || job?.kind === "document" ? job.policyId : undefined}
+              onConfirmAgeBand={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeAgeBand
+                  : undefined
+              }
+              onConfirmFalsePositive={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmTextFalsePositive
+                  : undefined
+              }
+              onConfirmExactClinical={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeExactClinical
+                  : undefined
+              }
+              onConfirmLocationTreatment={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeLocationTreatment
+                  : undefined
+              }
+              onSetDeletionMarker={session.setNarrativeDeletionMarker}
+              onSetVisitNumbering={session.setNarrativeVisitNumbering}
+              onConfirmDirectDeletions={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmTextDirectDeletions
+                  : undefined
+              }
+              onConfirmSelectedProposals={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmTextSelectedProposals
+                  : undefined
+              }
+              onConfirmReferencePlan={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeReferencePlan
+                  : undefined
+              }
+              onConfirmIdentity={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.confirmNarrativeIdentity
+                  : undefined
+              }
+              onUndoIdentity={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.undoNarrativeIdentity
+                  : undefined
+              }
+              onResetDecision={
+                job?.kind === "text" || job?.kind === "document"
+                  ? session.resetTextDecision
+                  : undefined
+              }
               onDecide={session.decide}
               onAddManual={session.addManual}
             />
@@ -1176,6 +1662,18 @@ export function App() {
                 }
                 onRun={runStructuredFreeText}
                 onSelectFreeTextCell={session.selectFreeTextCell}
+                policyId={job.policyId}
+                safeAuthorized={structuredAuthorization?.authorized === true}
+                taskActions={taskActions}
+                clinicalTreatments={{
+                  onConfirmAgeBand: session.confirmNarrativeAgeBand,
+                  onConfirmExactClinical: session.confirmNarrativeExactClinical,
+                  onConfirmFalsePositive: session.confirmTextFalsePositive,
+                  onConfirmLocationTreatment: session.confirmNarrativeLocationTreatment,
+                  onConfirmDirectDeletions: session.confirmTextDirectDeletions,
+                  onResetDecision: session.resetTextDecision,
+                }}
+
                 onDecide={session.decide}
                 onAddManual={session.addManual}
                 onGoToStep={handleGoToStep}
@@ -1232,18 +1730,7 @@ export function App() {
          * so the visible navigation can never widen or narrow the supported
          * states (PRODUCT_FIDELITY_GATES_V1 Gate 2).
          */}
-        <TaskActionBar
-          job={job}
-          structuredNoFreeText={structuredNoFreeText}
-          exportResultHasOwnReturn={isBatch || activeReview !== null}
-          reviewActive={review !== null}
-          singleResultRevisitAuthorized={singleResultRevisitAuthorized}
-          reviewStartInFlight={reviewStartInFlight}
-          onStartReview={handleStartReview}
-          onProceedToPrivacyGate={handleStructuredConfigureToGate}
-          structuredConfigurationExists={structuredConfiguration !== null}
-          onGoToStep={handleGoToStep}
-        />
+        {!inlineCellActions && taskActions}
       </main>
 
       {/*
@@ -1255,8 +1742,67 @@ export function App() {
        * current-policy line and the patient-ID qualification stay derived from
        * the same `buildPolicyGuidance` authorities and never vanish.
        */}
-      <PolicyGuidance job={job} />
+      {currentStep === "input" ? <LocalPrivacyNotice /> : <PolicyGuidance job={job} />}
     </div>
+  );
+}
+
+/** B1: explain the product's local data handling, not the work's treatment policy. */
+function LocalPrivacyNotice() {
+  const items = [
+    {
+      title: "Procesamiento íntegramente local",
+      description:
+        "El procesamiento se ejecuta localmente en tu navegador. La detección y transformación de los datos se realizan en este dispositivo. El contenido introducido no se envía a servidores ni a servicios externos de inteligencia artificial.",
+      icon: "M3 4h18v12H3zM8 20h8M12 16v4",
+    },
+    {
+      title: "Sin almacenamiento permanente por la aplicación",
+      description:
+        "Los datos del trabajo se gestionan temporalmente en memoria. Puedes borrar la sesión en cualquier momento. Los archivos originales, las descargas y el portapapeles quedan bajo tu control.",
+      icon: "M4 6c0-4 16-4 16 0s-16 4-16 0v12c0 4 16 4 16 0V6M4 12c0 4 16 4 16 0",
+    },
+    {
+      title: "Uso responsable de la información",
+      description:
+        "Debes disponer de autorización para tratar los datos, revisar los resultados y garantizar que su uso posterior sea adecuado a la finalidad prevista y a las obligaciones aplicables.",
+      icon: "M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8ZM4 21v-3a5 5 0 0 1 5-5h4M16 18l2 2 4-5",
+    },
+  ];
+  return (
+    <section aria-labelledby="local-privacy-heading" className="sx-local-privacy">
+      <div className="sx-local-privacy-inner">
+        <h2 id="local-privacy-heading">Privacidad y responsabilidad de uso</h2>
+        <ul className="sx-local-privacy-list">
+          {items.map((item) => (
+            <li key={item.title}>
+              <svg
+                aria-hidden="true"
+                focusable="false"
+                width="24"
+                height="24"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d={item.icon} />
+              </svg>
+              <div>
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="sx-local-privacy-limit">
+          La herramienta facilita la protección de la información clínica, pero no garantiza por sí
+          sola su anonimización ni autoriza su comunicación a terceros.
+        </p>
+      </div>
+    </section>
   );
 }
 
@@ -1323,7 +1869,7 @@ function PolicyGuidance({ job }: { job: Job | null }) {
           aria-expanded={detailsExpanded}
           aria-controls="privacy-policy-guidance-details"
           onClick={() => setDetailsExpanded((expanded) => !expanded)}
-          className={`mt-3 rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white ${focusRing}`}
+          className={`mt-3 rounded border border-primary-dark px-3 py-1.5 text-sm font-semibold text-[#80554d] hover:bg-surface-dark hover:text-white ${focusRing}`}
         >
           Guía detallada de políticas
         </button>
@@ -1409,7 +1955,7 @@ function TaskActionBar(props: {
    * free-text cells (performs the canonical internal transitions within one
    * intentional navigation; see `handleStructuredConfigureToGate`).
    */
-  onProceedToPrivacyGate: () => void;
+  onProceedToPrivacyGate: (directResult?: boolean) => void;
   /**
    * Issue #85 F1 (CORA-85-01 correction 2): true exactly when a resolved
    * structured configuration exists (sheet loaded AND header row confirmed).
@@ -1434,7 +1980,7 @@ function TaskActionBar(props: {
   } = props;
   if (job === null) return null;
   const step = job.currentStep;
-  const primaryAction = `rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-primary disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
+  const primaryAction = `rounded bg-primary-dark px-4 py-2 text-sm font-semibold text-white hover:bg-[var(--sx-rose-deep)] disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
   const secondaryAction = `rounded border border-primary-dark px-4 py-2 text-sm font-semibold text-primary-dark hover:bg-surface-dark hover:text-white disabled:cursor-not-allowed disabled:opacity-70 ${focusRing}`;
   const actions: ReactElement[] = [];
 
@@ -1497,8 +2043,9 @@ function TaskActionBar(props: {
     // artifact authorization (REC-07 #87), so the batch action keeps the
     // plain `isStepAccessible` authority.
     const batchResultAccessDecoupled = job.kind === "document-batch";
+    const readyDirect = job.review.complete && job.outputs.safeOutputReady;
     if (
-      isStepAccessible(job, "export") &&
+      (isStepAccessible(job, "export") || (readyDirect && isStepAccessible(job, "privacy-gate"))) &&
       (batchResultAccessDecoupled || job.review.complete || singleResultRevisitAuthorized)
     ) {
       actions.push(
@@ -1512,15 +2059,10 @@ function TaskActionBar(props: {
         </button>
       );
     }
-    // The Privacy Gate stays an optional, visitable destination from Review
-    // for EVERY kind — including a structured job whose export gate is still
-    // closed (the gate reports the factual blockers; G-HP2: never hidden,
-    // deleted or disabled — D-023/D-024). Issue #90: the visible step label is
-    // the accepted Spanish product term `Comprobación de privacidad`
-    // (SOPHILUX_B_V1_FUNCTIONAL_RECONCILIATION §90-91); the internal
-    // `privacy-gate` step id is unchanged.
+    // Ready work takes the direct path. The canonical diagnostic remains
+    // available by disclosure; blocked work keeps its visible gate action.
     if (isStepAccessible(job, "privacy-gate")) {
-      actions.push(
+      const diagnostic = (
         <button
           key="gate"
           type="button"
@@ -1529,6 +2071,18 @@ function TaskActionBar(props: {
         >
           Comprobación de privacidad
         </button>
+      );
+      actions.push(
+        readyDirect ? (
+          <details key="gate-details" className="sx-privacy-diagnostic">
+            <summary className="cursor-pointer text-sm font-medium text-neutral-700">
+              Detalles de privacidad
+            </summary>
+            {diagnostic}
+          </details>
+        ) : (
+          diagnostic
+        )
       );
     }
   }
@@ -1557,7 +2111,7 @@ function TaskActionBar(props: {
           // the current structured output gate — no second readiness source is
           // consulted here. Historical Result visits never authorize a stale
           // one (no structured provenance exception exists).
-          (job.kind === "structured" && !job.review.complete)
+          (job.kind === "structured" && !job.outputs.safeOutputReady)
         }
         className={primaryAction}
       >
@@ -1657,11 +2211,32 @@ function TaskActionBar(props: {
       // the canonical internal configure → review → privacy-gate transitions
       // within ONE intentional navigation. The offer authority is the same
       // `isStepAccessible(job, "review")` the former review action used.
+      const readyDirect = job.review.complete && job.outputs.safeOutputReady;
       actions.push(
-        <button key="gate" type="button" onClick={onProceedToPrivacyGate} className={primaryAction}>
-          Comprobación de privacidad
+        <button
+          key="gate"
+          type="button"
+          onClick={() => onProceedToPrivacyGate(readyDirect)}
+          className={primaryAction}
+        >
+          {readyDirect ? "Ver resultado" : "Comprobación de privacidad"}
         </button>
       );
+      if (readyDirect)
+        actions.push(
+          <details key="gate-details" className="sx-privacy-diagnostic">
+            <summary className="cursor-pointer text-sm font-medium text-neutral-700">
+              Detalles de privacidad
+            </summary>
+            <button
+              type="button"
+              onClick={() => onProceedToPrivacyGate()}
+              className={secondaryAction}
+            >
+              Comprobación de privacidad
+            </button>
+          </details>
+        );
     } else {
       // Free-text cells exist: Review is the REAL next task (the existing
       // `StructuredFreeTextReview`, unchanged).
@@ -1778,68 +2353,27 @@ function selectedFileFamilyLabel(fileName: string): string {
 const POLICY_PURPOSE_ES: Readonly<Record<PrivacyPolicyId, { name: string; purpose: string }>> = {
   standard: {
     name: "Estándar",
-    purpose:
-      "Uso general: prepara la información para compartirla protegiendo nombres, identificadores directos, fechas, lugares y edades.",
+    purpose: "Uso general. Protege identificadores, lugares y fechas.",
   },
   "external-ai": {
     name: "IA externa",
-    purpose:
-      "Preparación local para usar el resultado con una IA externa: reduce la precisión de las fechas. Nada sale de este dispositivo.",
+    purpose: "Reduce la precisión de las fechas. Nada sale de este dispositivo.",
   },
   "longitudinal-research": {
     name: "Investigación longitudinal",
-    purpose:
-      "Preparación local para el seguimiento en el tiempo: desplaza las fechas de forma coherente. No concede aprobación de investigación.",
+    purpose: "Desplaza fechas vinculadas. No concede aprobación de investigación.",
   },
   strict: {
     name: "Estricta",
-    purpose:
-      "Protección reforzada: como el uso general, con generalización más estricta de lugares y cuasi-identificadores.",
+    purpose: "Mayor protección de lugares y datos indirectos.",
   },
 };
-
-function IntendedUseGuidance({ jobKind }: { jobKind: JobKind | null }) {
-  const entries = buildPolicyGuidance(jobKind);
-  return (
-    <section aria-label="Uso previsto" className="sx-intended-use">
-      <details className="sx-intended-use-disclosure">
-        <summary>Uso previsto y política de privacidad</summary>
-        <div className="sx-intended-use-content">
-          <p className="text-sm leading-relaxed text-neutral-700">
-            El resultado se prepara según el uso que vaya a darle. La disponibilidad exacta depende
-            del tipo de información y se confirma al crear el trabajo.
-          </p>
-          <ul
-            aria-label="Usos previstos"
-            className="mt-3 grid gap-2 text-sm text-neutral-700 sm:grid-cols-2"
-          >
-            {POLICY_IDS.map((policyId) => {
-              const entry = entries.find((candidate) => candidate.policyId === policyId);
-              const copy = POLICY_PURPOSE_ES[policyId];
-              return (
-                <li key={policyId}>
-                  <span className="font-semibold text-neutral-800">{copy.name}</span>
-                  {entry && entry.availability !== "unknown" && (
-                    <span className="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold tracking-wide text-neutral-700">
-                      {entry.availability === "available"
-                        ? "Disponible"
-                        : "No disponible para este tipo de trabajo"}
-                    </span>
-                  )}
-                  <span className="block">{copy.purpose}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      </details>
-    </section>
-  );
-}
 
 function InputStep(props: {
   draftText: string;
   draftFiles: File[];
+  draftPolicy: PrivacyPolicyId;
+  onDraftPolicyChange: (policyId: PrivacyPolicyId) => void;
   inputError: string | null;
   isExtracting: boolean;
   batchRead: { readonly total: number; readonly done: number } | null;
@@ -1860,6 +2394,107 @@ function InputStep(props: {
   const [pasteBusy, setPasteBusy] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
   const [intakeMode, setIntakeMode] = useState<"text" | "files">("text");
+
+  /**
+   * D-025 tramo A: the policy dialog is LOCAL UI state only. `policyDraft` is
+   * its pending choice — applying commits it to the Entry draft, cancelling
+   * never does; neither touches the current Job, its policy or processing.
+   */
+  const [policyDialogOpen, setPolicyDialogOpen] = useState(false);
+  const [policyDraft, setPolicyDraft] = useState<PrivacyPolicyId>(props.draftPolicy);
+  const policyDialogRef = useRef<HTMLDivElement | null>(null);
+  const policyTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const policyRadioRefs = useRef<Array<HTMLButtonElement | null>>([]);
+
+  /**
+   * The policy copy is DERIVED from the same presentation seam as the Policy
+   * guidance workspace (no second policy table). Before a Job exists the
+   * pending draft is for the first text vertical, so no job-kind availability
+   * is claimed here.
+   */
+  const policyEntries = buildPolicyGuidance("text");
+  const structuredPolicyEntries = buildPolicyGuidance("structured");
+
+  const openPolicyDialog = () => {
+    setPolicyDraft(props.draftPolicy);
+    setPolicyDialogOpen(true);
+  };
+
+  const closePolicyDialog = () => {
+    setPolicyDialogOpen(false);
+    policyTriggerRef.current?.focus();
+  };
+
+  const applyPolicyDraft = () => {
+    props.onDraftPolicyChange(policyDraft);
+    setPolicyDialogOpen(false);
+    policyTriggerRef.current?.focus();
+  };
+
+  /** Move focus into the dialog when it opens (checked option, else dialog). */
+  useEffect(() => {
+    if (!policyDialogOpen) return;
+    const dialog = policyDialogRef.current;
+    if (dialog === null) return;
+    const checked = dialog.querySelector<HTMLElement>('[role="radio"][aria-checked="true"]');
+    (checked ?? dialog).focus();
+  }, [policyDialogOpen]);
+
+  /** Escape closes without applying; Tab cycles inside the dialog. */
+  const handlePolicyDialogKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closePolicyDialog();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const dialog = policyDialogRef.current;
+    if (dialog === null) return;
+    const focusable = Array.from(
+      dialog.querySelectorAll<HTMLElement>(
+        'button:not([disabled]):not([tabindex="-1"]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary'
+      )
+    );
+    if (focusable.length === 0) return;
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  };
+
+  /**
+   * Radiogroup keyboard model: one tab stop (the selected option), arrows move
+   * and select, Home/End jump to the ends.
+   */
+  const handlePolicyOptionsKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const moves: Record<string, number> = {
+      ArrowRight: 1,
+      ArrowDown: 1,
+      ArrowLeft: -1,
+      ArrowUp: -1,
+    };
+    let nextIndex: number;
+    if (event.key in moves) {
+      nextIndex =
+        (POLICY_IDS.indexOf(policyDraft) + moves[event.key] + POLICY_IDS.length) %
+        POLICY_IDS.length;
+    } else if (event.key === "Home") {
+      nextIndex = 0;
+    } else if (event.key === "End") {
+      nextIndex = POLICY_IDS.length - 1;
+    } else {
+      return;
+    }
+    event.preventDefault();
+    setPolicyDraft(POLICY_IDS[nextIndex]);
+    policyRadioRefs.current[nextIndex]?.focus();
+  };
 
   /**
    * CORA-80-01 draft-authority guard. A pending clipboard read may fill the
@@ -1921,7 +2556,7 @@ function InputStep(props: {
       setPasteError(null);
     } catch {
       setPasteError(
-        "No se pudo leer el portapapeles en este navegador. Pegue con Ctrl+V directamente en el campo de texto."
+        "No se pudo leer el portapapeles en este navegador. Pega con Ctrl+V directamente en el campo de texto."
       );
     } finally {
       setPasteBusy(false);
@@ -1929,57 +2564,194 @@ function InputStep(props: {
   };
   return (
     <section aria-labelledby="input-step-heading">
-      {/* U1 (#91) Sophilux B V1 Entrada (VF-01 + VF-08): approved editorial
-          identity/story beside the immediate real intake — no extra landing
-          step, no mock controls. Every real control below keeps its existing
-          id, accessible name, action and order; presentation only. */}
-      <div className="sx-entry-grid">
-        <div className="sx-story">
-          <p className="sx-eyebrow">Trabaja con tranquilidad</p>
-          <p className="sx-display-title">
-            Protege los datos.
-            <br />
-            <em>Conserva el sentido.</em>
-          </p>
-          <p className="sx-intro-copy">
-            La información clínica merece un tratamiento cuidadoso. Revisa textos, documentos y
-            tablas antes de compartirlos con herramientas de IA, sin perder el contexto que importa.
-          </p>
-          <ul className="sx-assurance">
-            <li>
-              <span className="sx-check" aria-hidden="true">
-                ✓
-              </span>{" "}
-              Revisión humana
-            </li>
-            <li>
-              <span className="sx-check" aria-hidden="true">
-                ✓
-              </span>{" "}
-              Trabajo local
-            </li>
-            <li>
-              <span className="sx-check" aria-hidden="true">
-                ✓
-              </span>{" "}
-              Control sobre la salida
-            </li>
-          </ul>
-          <div className="sx-intro-art" aria-hidden="true">
-            <p>La privacidad también puede ser elegante.</p>
-          </div>
-        </div>
-
-        <div className="sx-card">
-          <div className="sx-card-head">
-            <div>
-              <p className="sx-smallcaps">Nuevo trabajo</p>
-              <h2 id="input-step-heading" className="sx-card-title">
-                ¿Qué vamos a revisar?
-              </h2>
-            </div>
+      {/* D-025 tramo B: the approved V3 Entrada composition — a left column of
+          real synthetic examples beside the protagonist editor. Every control
+          below keeps its existing id, accessible name, handler and order; this
+          block only re-composes presentation (no new route, no mock state). */}
+      <div className={`sx-v3-entry ${intakeMode === "files" ? "sx-v3-entry--files" : ""}`}>
+        <div className="sx-v3-entry-main">
+          <div className="sx-v3-entry-heading">
+            <p className="sx-smallcaps">Nuevo trabajo</p>
+            <h2 id="input-step-heading" className="sx-v3-entry-title">
+              {intakeMode === "text" ? "Entrada de texto" : "Entrada de archivos"}
+            </h2>
+            <p className="sx-v3-entry-lead">
+              Pega un informe o elige un ejemplo. Antes de procesarlo, indica para qué utilizarás el
+              resultado.
+            </p>
           </div>
           <div className="sx-card-body">
+            {/* D-025 tramo A: the policy for the job about to be created is
+                chosen BEFORE processing, next to the intake it governs. */}
+            <section className="sx-v3-policy" aria-labelledby="input-policy-heading">
+              <div className="sx-v3-policy-line">
+                <span className="sx-v3-policy-icon" aria-hidden="true">
+                  <svg
+                    viewBox="0 0 24 24"
+                    width="21"
+                    height="21"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    focusable="false"
+                  >
+                    <path d="M12 3 19 6v5.5c0 4.3-2.9 7.4-7 9.5-4.1-2.1-7-5.2-7-9.5V6l7-3Z" />
+                    <path d="M9.2 12.1l2 2 3.6-4" />
+                  </svg>
+                </span>
+                <div className="sx-v3-policy-summary">
+                  <p className="sx-v3-policy-label" id="input-policy-heading">
+                    Política para este trabajo
+                  </p>
+                  <strong className="sx-v3-policy-name">{POLICY_LABELS[props.draftPolicy]}</strong>
+                  <p className="sx-v3-policy-desc">{entryPolicySummary(props.draftPolicy)}</p>
+                </div>
+                <button
+                  ref={policyTriggerRef}
+                  type="button"
+                  onClick={openPolicyDialog}
+                  className={`sx-v3-policy-trigger ${focusRing}`}
+                >
+                  Elegir política
+                </button>
+              </div>
+              <p className="sx-v3-policy-tip">
+                La política se elige antes del procesamiento. Si la cambias después, habrá que
+                repetir la revisión.
+              </p>
+            </section>
+
+            {policyDialogOpen && (
+              <div
+                className="sx-v3-policy-overlay"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget) closePolicyDialog();
+                }}
+              >
+                <div
+                  ref={policyDialogRef}
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="policy-dialog-title"
+                  aria-describedby="policy-dialog-description"
+                  tabIndex={-1}
+                  onKeyDown={handlePolicyDialogKeyDown}
+                  className="sx-v3-policy-dialog"
+                >
+                  <div className="sx-v3-policy-dialog-body">
+                    <div className="sx-v3-policy-dialog-heading">
+                      <div>
+                        <p className="sx-v3-policy-eyebrow">Antes de procesar</p>
+                        <h2 id="policy-dialog-title" className="sx-v3-policy-dialog-title">
+                          ¿Cómo utilizarás el resultado?
+                        </h2>
+                        <p id="policy-dialog-description" className="sx-v3-policy-dialog-desc">
+                          Selecciona la política del trabajo que vas a crear. La elección se aplica
+                          al crear el trabajo y no cambia la del trabajo actual. La disponibilidad y
+                          los tratamientos concretos dependen del tipo de información.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={closePolicyDialog}
+                        aria-label="Cerrar"
+                        className={`sx-v3-policy-close ${focusRing}`}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    <div
+                      role="radiogroup"
+                      aria-labelledby="policy-dialog-title"
+                      className="sx-v3-policy-options"
+                      onKeyDown={handlePolicyOptionsKeyDown}
+                    >
+                      {policyEntries.map((entry, index) => {
+                        const checked = entry.policyId === policyDraft;
+                        return (
+                          <button
+                            key={entry.policyId}
+                            ref={(node) => {
+                              policyRadioRefs.current[index] = node;
+                            }}
+                            type="button"
+                            role="radio"
+                            aria-checked={checked}
+                            aria-labelledby={`policy-option-name-${entry.policyId}`}
+                            aria-describedby={`policy-option-desc-${entry.policyId}`}
+                            tabIndex={checked ? 0 : -1}
+                            onClick={() => setPolicyDraft(entry.policyId)}
+                            className={`sx-v3-policy-choice ${focusRing}`}
+                          >
+                            <span
+                              className="sx-v3-policy-choice-name"
+                              id={`policy-option-name-${entry.policyId}`}
+                            >
+                              <span className="sx-v3-policy-radio" aria-hidden="true" />
+                              {POLICY_LABELS[entry.policyId]}
+                            </span>
+                            <span
+                              className="sx-v3-policy-choice-desc"
+                              id={`policy-option-desc-${entry.policyId}`}
+                            >
+                              {POLICY_PURPOSE_ES[entry.policyId].purpose}{" "}
+                              {entryPolicySummary(entry.policyId)}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <details className="sx-policy-full-rules">
+                      <summary>Ver las reglas completas de cada finalidad</summary>
+                      {policyEntries.map((entry) => (
+                        <div key={entry.policyId}>
+                          <strong>{POLICY_LABELS[entry.policyId]}</strong>
+                          <p>
+                            <b>Texto y documentos:</b> {entry.guidance}
+                          </p>
+                          <p>
+                            <b>Tablas y Excel:</b>{" "}
+                            {
+                              structuredPolicyEntries.find((e) => e.policyId === entry.policyId)
+                                ?.guidance
+                            }
+                          </p>
+                          {structuredPolicyEntries.find((e) => e.policyId === entry.policyId)
+                            ?.requiresPatientIdColumn && (
+                            <p>
+                              En tablas requiere una columna explícita de identificador de paciente.
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </details>
+                    <p className="sx-v3-policy-dialog-foot">
+                      Esta selección solo fija la política del trabajo que vas a crear. El
+                      procesamiento se ejecuta localmente en tu navegador.
+                    </p>
+                  </div>
+                  <div className="sx-v3-policy-dialog-actions">
+                    <button
+                      type="button"
+                      onClick={closePolicyDialog}
+                      className={`sx-v3-policy-cancel ${focusRing}`}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={applyPolicyDraft}
+                      className={`sx-v3-policy-apply ${focusRing}`}
+                    >
+                      Usar esta política
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="sx-intake-switch" role="group" aria-label="Tipo de entrada">
               <button
                 type="button"
@@ -2040,43 +2812,41 @@ function InputStep(props: {
                     rows={7}
                     className={`sx-textarea ${focusRing}`}
                   />
+                  <p className="sx-entry-clipboard-hint">
+                    Lee el contenido actual del portapapeles con el botón Pegar. También puedes usar
+                    Ctrl+V directamente.
+                  </p>
                   <details className="sx-intake-extras">
-                    <summary>Ejemplos sintéticos y ayuda para pegar</summary>
-
-                    <section aria-labelledby="synthetic-examples-heading" className="mt-3">
-                      <h4
-                        id="synthetic-examples-heading"
-                        className="text-sm font-bold text-neutral-800"
-                      >
-                        Ejemplos sintéticos
-                      </h4>
-                      <p className="mt-1 text-sm leading-relaxed sx-muted">
-                        Casos sintéticos sin datos reales. Elegir un ejemplo solo rellena el
-                        borrador; no crea ningún trabajo.
+                    <summary>Ver ejemplos de uso</summary>
+                    <section aria-label="Ejemplos de uso" className="sx-entry-examples-expanded">
+                      <div className="sx-v3-entry-examples-card">
+                        <h3 className="sx-v3-entry-examples-title">Ejemplos de uso</h3>
+                        <p className="sx-v3-entry-examples-lede">
+                          Casos sintéticos sin datos reales. Elegir un ejemplo solo rellena el
+                          borrador; no crea ningún trabajo.
+                        </p>
+                        <ul className="sx-v3-entry-example-list">
+                          {SYNTHETIC_EXAMPLES.map((example) => (
+                            <li key={example.id}>
+                              <button
+                                type="button"
+                                onClick={() => handleExample(example.text)}
+                                className={`sx-v3-entry-example ${focusRing}`}
+                              >
+                                <span className="sx-v3-entry-example-label">{example.label}</span>{" "}
+                                <span className="sx-v3-entry-example-desc">
+                                  {example.description}
+                                </span>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                      <p className="sx-v3-entry-examples-note">
+                        Los ejemplos de esta pantalla son ficticios: no contienen datos de pacientes
+                        reales.
                       </p>
-                      <ul
-                        aria-labelledby="synthetic-examples-heading"
-                        className="mt-2 flex flex-wrap gap-2"
-                      >
-                        {SYNTHETIC_EXAMPLES.map((example) => (
-                          <li key={example.id}>
-                            <button
-                              type="button"
-                              onClick={() => handleExample(example.text)}
-                              title={example.description}
-                              className={`sx-pill ${focusRing}`}
-                            >
-                              {example.label}
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
                     </section>
-
-                    <p className="mt-2 text-sm leading-relaxed sx-muted">
-                      Lee el contenido actual del portapapeles en este navegador. También puede usar
-                      Ctrl+V directamente en el campo de texto.
-                    </p>
                   </details>
                 </section>
               )}
@@ -2181,8 +2951,6 @@ function InputStep(props: {
                 </section>
               )}
             </div>
-
-            <IntendedUseGuidance jobKind={props.batchJob ? props.batchJob.kind : null} />
           </div>
 
           <div className="sx-card-foot">
@@ -2265,7 +3033,7 @@ function StepUnavailableState({
         </p>
       )}
       <p className="mt-2 max-w-2xl text-base leading-relaxed">
-        Este paso no está disponible para el estado actual del trabajo. Vuelva a un paso disponible
+        Este paso no está disponible para el estado actual del trabajo. Vuelve a un paso disponible
         con las acciones de tarea o los controles de sesión de arriba.
       </p>
     </section>

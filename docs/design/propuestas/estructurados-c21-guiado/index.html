@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratorio · Revisión guiada · D-025 C2.1</title>
+<style>
+@font-face{font-family:Inter;src:url("../../../../fonts/inter-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Inter;src:url("../../../../fonts/inter-latin-600-normal.woff2") format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Cormorant;src:url("../../../../fonts/cormorant-garamond-latin-600-normal.woff2") format("woff2");font-weight:600;font-display:swap}
+:root{--bg:#FAF8F5;--white:#fff;--text:#2D2926;--muted:#746b65;--primary:#B88A7F;--primary-dark:#966a60;--line:#E3D9D4;--soft:#F7F2EF;--ok:#E7F0E8;--ok-text:#355c40;--pending:#FFF8E8;--pending-text:#725a2c;--foc:#6D4E46}
+*{box-sizing:border-box}body{font:14px/1.55 Inter,Arial,sans-serif;background:var(--bg);color:var(--text);margin:0}button,input{font:inherit}button{cursor:pointer}button:disabled{opacity:.5;cursor:not-allowed}button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--foc);outline-offset:3px}
+header{background:white;border-bottom:1px solid var(--line)}.head{max-width:1150px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:15px;min-height:78px;padding:14px 22px}.brand{font:600 28px/.95 Cormorant,Georgia,serif}.subhead{color:var(--muted);font-size:11px;letter-spacing:.3px;margin-top:6px}.chip{font-size:11px;font-weight:600;color:#734b45;background:#F8EDE8;padding:5px 10px;border-radius:7px;white-space:nowrap}
+.banner{padding:9px 16px;background:#FFF7F3;border-bottom:1px solid #E9D8D2;text-align:center;color:#79534a;font-size:12px}main{max-width:1100px;margin:27px auto;padding:0 20px 85px}.eyebrow{font-weight:600;color:var(--primary-dark);text-transform:uppercase;font-size:11px;letter-spacing:.9px}h1,h2,h3{font-family:Cormorant,Georgia,serif;font-weight:600;line-height:1.16}h1{font-size:38px;margin:8px 0 7px}h2{font-size:29px;margin:0 0 10px}h3{font-size:24px;margin:0 0 10px}p{margin:6px 0 12px}.muted{color:var(--muted)}.small{font-size:12px}
+.crumbs{display:flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-bottom:22px}.crumbs span:last-child{font-weight:600;color:var(--primary-dark)}.panel{border:1px solid var(--line);background:var(--white);border-radius:12px;padding:22px;min-width:0}
+.progress-panel{display:flex;justify-content:space-between;gap:24px;align-items:center;margin:22px 0 19px}.progress-copy{flex:1}.progress-line{width:100%;height:8px;background:#EAE2DE;border-radius:6px;overflow:hidden;margin-top:11px}.progress-fill{height:100%;background:var(--primary);width:0;transition:width .18s}.progress-count{font-size:28px;font-weight:600;color:var(--primary-dark);white-space:nowrap}.progress-count span{font-size:12px;color:var(--muted);font-weight:400}
+.workarea{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(265px,.9fr);gap:18px;align-items:start}.status{display:inline-block;font-size:11px;font-weight:600;border-radius:6px;padding:4px 9px;white-space:nowrap}.status.pending{background:var(--pending);color:var(--pending-text)}.status.confirmed{background:var(--ok);color:var(--ok-text)}.status.rule{background:#F3ECE8;color:#6c5148}
+.column-head{display:flex;justify-content:space-between;gap:12px;align-items:start}.column-head h2{margin-top:4px;font-size:32px;word-break:break-word}.column-no{color:var(--muted);font-size:12px}.explain{background:#FAF8F5;border:1px solid var(--line);border-radius:9px;padding:12px 15px;margin:14px 0 20px}.explain p:last-child{margin-bottom:0}
+.section-label{font-size:14px;font-weight:600;margin-bottom:7px}.choice-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:12px 0 18px;border:0;padding:0;min-width:0}.choice{border:1px solid #D9CDC8;border-radius:9px;display:flex;align-items:flex-start;gap:9px;padding:11px;background:white;min-width:0;cursor:pointer}.choice:hover{background:#FCF8F6}.choice:has(input:checked){background:#F9EEE9;border-color:var(--primary-dark);box-shadow:inset 0 0 0 1px var(--primary-dark)}.choice input{margin:3px 2px 0 0;accent-color:var(--primary-dark);flex-shrink:0}.choice span{min-width:0;display:block}.choice strong{display:block;font-size:13px;line-height:1.4}.choice small{color:var(--muted);font-size:11px;line-height:1.5;display:block;margin-top:4px}
+.divider{border-top:1px solid var(--line);margin:19px 0}.help{margin-top:5px;border:1px solid var(--line);padding:10px 12px;border-radius:9px;background:#FAF8F5}.help summary{font-size:12px;font-weight:600;color:#75584d;cursor:pointer}.help p{font-size:12px;color:var(--muted);margin-top:8px}.info{background:#FAF8F5;border:1px solid var(--line);padding:13px;border-radius:9px;margin:10px 0}.info strong{font-size:13px}.info p{font-size:12px;color:var(--muted);margin:5px 0}.note{color:var(--muted);font-size:12px}.warn{background:#FFF8E8;color:#65512b;border:1px solid #E9D9AE;border-radius:8px;padding:10px 12px;font-size:12px}.success{background:var(--ok);color:var(--ok-text);border:1px solid #B9D2BD;border-radius:8px;padding:10px 12px;font-size:12px}
+.actions{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:18px}.btn{border:1px solid #D8C4BE;border-radius:8px;padding:10px 15px;background:#fff;color:var(--primary-dark);font-weight:600;font-size:13px}.btn.primary{background:var(--primary-dark);color:white;border-color:var(--primary-dark)}.btn:hover:not(:disabled){filter:brightness(.97)}
+.sidebar .panel+.panel{margin-top:16px}.sidebar h3{font-size:23px}.step-list{padding-left:21px;margin:12px 0 0}.step-list li{margin:9px 0}.step-list li::marker{font-weight:600;color:var(--primary-dark)}.sidebar-stat{display:flex;justify-content:space-between;gap:9px;padding:8px 0;border-bottom:1px solid var(--line);font-size:12px}.sidebar-stat:last-child{border-bottom:0}
+.overview{margin-top:18px}.overview-header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.overview-body[hidden]{display:none}.table-scroll{overflow:auto;max-width:100%;border:1px solid var(--line);border-radius:8px;margin-top:12px}table{border-collapse:collapse;width:100%;min-width:570px}th{background:#FAF8F5;text-align:left;color:#7F5B51;text-transform:uppercase;letter-spacing:.2px;font-size:11px;padding:10px}td{padding:11px 10px;border-top:1px solid var(--line);font-size:12px;vertical-align:middle}td button{background:none;border:0;padding:2px 0;color:var(--primary-dark);font-weight:600;text-align:left}tr.active{background:#F9EEE9}tr:hover{background:#FCF8F6}
+.finish{text-align:center;padding:28px 16px}.finish h2{font-size:35px}.finish .actions{justify-content:center}.footer{margin:26px 0;text-align:center;color:var(--muted);font-size:11px}.hide{display:none!important}
+@media(max-width:750px){.head{min-height:65px;padding:10px 16px}.brand{font-size:23px}main{padding:0 14px;margin-top:18px}h1{font-size:31px}.workarea{grid-template-columns:1fr}.sidebar{display:grid;grid-template-columns:1fr;gap:12px}.sidebar .panel+.panel{margin:0}.choice-grid{grid-template-columns:1fr}.panel{padding:16px}.progress-panel{gap:10px;margin:16px 0}.progress-count{font-size:23px}.column-head h2{font-size:28px}.actions .btn.primary{width:100%}.actions .btn{flex:1}.progress-count{font-size:17px}.progress-count span{display:block;font-size:11px;text-align:right}.actions .btn.primary{flex:1 0 100%;order:1}.actions .btn:not(.primary){flex:1 1 40%}}
+@media(prefers-reduced-motion:reduce){.progress-fill{transition:none}}
+</style></head><body>
+<header><div class="head"><div><div class="brand">Laboratorio de Privacidad Clínica</div><div class="subhead">Datos estructurados · Revisión guiada</div></div><div class="chip">Propuesta C2.1</div></div></header>
+<div class="banner">MAQUETA INTERACTIVA · Solo nombres y estados sintéticos · No abre Excel, no procesa datos y no genera archivos</div>
+<main><div class="crumbs"><span>Datos estructurados</span><span>›</span><span>Preparación</span><span>›</span><span>Revisión de columnas</span></div>
+<div class="eyebrow">Paso 2 de 3 · Antes del resultado</div><h1>Revisa lo que contiene tu archivo</h1>
+<p class="muted">La aplicación ha identificado algunas columnas. Las que no reconoce con suficiente seguridad necesitan tu decisión antes de preparar una salida compartible.</p>
+<section class="panel progress-panel" aria-label="Progreso de revisión"><div class="progress-copy"><strong id="progress-title">7 columnas necesitan revisión</strong><div class="note" id="progress-description">Puedes dejar una columna pendiente y volver después.</div><div class="progress-line"><div class="progress-fill" id="progress-fill"></div></div></div><div class="progress-count"><span id="progress-done">0</span> <span>de <b id="progress-total">7</b> revisadas</span></div></section>
+<div class="workarea"><section class="panel" id="review-panel" aria-labelledby="col-title">
+<div class="column-head"><div><div id="column-number" class="column-no">Columna pendiente</div><h2 id="col-title" tabindex="-1">SEXO</h2></div><span id="column-status" class="status pending">Pendiente</span></div>
+<div class="explain"><strong id="detected-intro">No hay suficiente información para clasificar esta columna automáticamente.</strong><p class="note" id="detected-text">Verifica qué contiene y qué tratamiento necesita. No se muestran valores de pacientes.</p></div>
+<div id="read-only" class="hide"><div class="info" id="read-only-note"></div></div>
+<div id="decision-section"><div class="section-label">1 · ¿Qué contiene esta columna?</div><p class="note">Elige según sus valores reales y su contexto. El nombre de la columna no basta.</p>
+<fieldset id="class-choices" class="choice-grid" aria-label="Clasificación de columna"></fieldset>
+<details class="help"><summary>Ayuda para decidir la clasificación</summary><p><b>Identificador:</b> nombre, DNI, NHC o CIP. <b>Cuasi-identificador:</b> podría contribuir a reconocer a alguien combinado con otras variables. <b>Sensible:</b> información clínica u otra especialmente delicada. <b>No sensible:</b> solo si no identifica ni revela información sensible en este contexto. <b>No lo sé:</b> dejar pendiente.</p></details>
+<div class="divider"></div>
+<div id="date-section" class="hide"><div class="section-label">2 · ¿Esta columna representa una fecha específica?</div><p class="note">Esta decisión solo aparece en columnas candidatas a fecha, nunca para el identificador de paciente.</p><fieldset id="date-choices" class="choice-grid" aria-label="Función de fecha"></fieldset><div class="divider"></div></div>
+<div class="section-label" id="action-heading">2 · ¿Qué debe ocurrir con sus datos?</div><p class="note" id="action-intro">Selecciona primero qué contiene.</p>
+<fieldset id="action-choices" class="choice-grid" aria-label="Tratamiento de columna"></fieldset>
+<div id="action-derived" class="info hide" role="status"><strong>Tratamiento de fecha automático</strong><p>Se aplica la política de fechas correspondiente al rol seleccionado. No es una acción libre ni implica que Safe esté listo.</p></div>
+<div id="decision-feedback" class="warn" aria-live="polite">Sin clasificación y tratamiento válidos, la columna permanece pendiente.</div></div>
+<div class="actions"><button class="btn" id="previous" type="button">Anterior</button><button class="btn" id="skip" type="button">Dejar pendiente y seguir</button><button class="btn primary" id="confirm" type="button" disabled>Confirmar columna y siguiente</button></div></section>
+<div class="sidebar"><section class="panel"><h3>Cómo funciona</h3><ol class="step-list"><li>Identifica el tipo de información.</li><li>Elige qué debe ocurrir con los datos, entre las opciones permitidas.</li><li>Confirma tu decisión y avanza a la siguiente pendiente.</li></ol><div class="info"><strong>Una decisión no es una exportación.</strong><p>V4 comprobará el trabajo completo antes de permitir Safe o Confidential.</p></div></section>
+<section class="panel"><h3>Estado de este ejemplo</h3><div class="sidebar-stat"><span>Columnas totales</span><strong id="n-all">9</strong></div><div class="sidebar-stat"><span>Preparadas por reglas</span><strong id="n-rule">2</strong></div><div class="sidebar-stat"><span>Confirmadas por ti</span><strong id="n-confirmed">0</strong></div><div class="sidebar-stat"><span>Pendientes</span><strong id="n-pending">7</strong></div><p class="note">«Preparada por regla» no equivale a «revisada por ti».</p></section></div></div>
+<section id="done-panel" class="panel finish hide"><span class="status confirmed">Revisión completada en la simulación</span><h2>Todas las columnas del ejemplo están revisadas</h2><p>Has confirmado las decisiones que faltaban. En la aplicación real todavía debe verificarse el control de privacidad y cualquier revisión textual pendiente.</p><div class="actions"><button type="button" class="btn" id="finish-table">Consultar el resumen</button><button type="button" class="btn primary" id="finish-reset">Reiniciar ejemplo</button></div><p class="note">Esta maqueta no genera Safe ni Confidential.</p></section>
+<section class="panel overview" aria-labelledby="summary-title"><div class="overview-header"><div><h3 id="summary-title">Resumen de todas las columnas</h3><p class="note">Puedes revisar cualquier decisión o volver a una pendiente. La tabla es una visión general, no la tarea principal.</p></div><button id="overview-toggle" type="button" class="btn" aria-expanded="false" aria-controls="overview-body">Mostrar tabla</button></div>
+<div id="overview-body" class="overview-body" hidden><div class="table-scroll" role="region" tabindex="0" aria-label="Resumen de columnas con desplazamiento interno"><table><thead><tr><th>Columna</th><th>Clasificación</th><th>Tratamiento</th><th>Estado</th></tr></thead><tbody id="table-rows"></tbody></table></div></div></section>
+<div class="footer">D-025 · Propuesta visual C2.1 pendiente de aprobación · Sin datos clínicos ni procesamiento real</div></main>
+<script>
+(function(){
+"use strict";
+const LABELS={identifier:"Identificador",quasi:"Cuasi-identificador",sensitive:"Sensible",insensitive:"No sensible",unknown:"No lo sé"};
+const EXPLAIN={identifier:"Reconoce directamente a alguien.",quasi:"Puede identificar combinado con otras variables.",sensitive:"Información clínica o especialmente delicada.",insensitive:"No identifica ni revela información sensible en este contexto.",unknown:"Sin decisión: se mantiene pendiente."};
+const ACTIONS={remove:["Eliminar","No incluir la columna original en Safe."],pseudonymize:["Seudonimizar","Transformar su valor según las reglas de V4."],keep:["Conservar","Mantener los valores si la política de privacidad lo permite."],text:["Revisar el texto de las celdas","Para observaciones o comentarios. Las menciones identificativas pasan a revisión."],date:["Aplicar política de fechas","Derivada del rol de fecha confirmado."]};
+const COLUMNS=[
+{name:"ID_PACIENTE",state:"rule",cls:"identifier",action:"study-id",kind:"patient",type:"Identificador",note:"El ID del paciente genera ID_ESTUDIO y nunca recibe un rol de fecha."},
+{name:"NOMBRE_COMPLETO",state:"rule",cls:"identifier",action:"remove",kind:"identifier",type:"Identificador",note:"La regla de este ejemplo suprime la columna de Safe."},
+{name:"SEXO",state:"pending",cls:"unknown",action:null,kind:"categorical",type:"Valor categórico",note:"El nombre de la columna no permite decidir si puede contribuir a reidentificar."},
+{name:"FECHA_VISITA",state:"pending",cls:"unknown",action:null,kind:"date",dateRole:"none",type:"Candidata a fecha",note:"Podría contener fechas de visita. Debes confirmar explícitamente su significado."},
+{name:"HLA_B27",state:"pending",cls:"unknown",action:null,kind:"clinical",type:"Dato clínico codificado",note:"Es un encabezado técnico. No selecciones No sensible para quitar pendientes."},
+{name:"OBSERVACIONES",state:"pending",cls:"unknown",action:null,kind:"text",type:"Posible texto libre",note:"Puede contener narraciones con datos identificativos. V4 permite una revisión textual."},
+{name:"CENTRO",state:"pending",cls:"unknown",action:null,kind:"categorical",type:"Centro asistencial",note:"El centro puede contribuir a reidentificar en combinación con otras columnas."},
+{name:"DIAGNOSTICO_SECUNDARIO",state:"pending",cls:"unknown",action:null,kind:"clinical",type:"Posible dato clínico",note:"No se muestran valores de pacientes. Clasifica según su contenido."},
+{name:"CATEGORIA",state:"pending",cls:"unknown",action:null,kind:"categorical",type:"Categoría no determinada",note:"Sin ver los valores, esta cabecera no permite decidir con certeza."}
+];
+const $=id=>document.getElementById(id);
+let active=2;let history=[];
+const initialCount=COLUMNS.filter(c=>c.state==="pending").length;
+function choices(fieldset,items,value,onSelect){
+ fieldset.replaceChildren();
+ items.forEach(item=>{
+  const code=item[0],label=item[1],desc=item[2];
+  const el=document.createElement("label");el.className="choice";
+  const radio=document.createElement("input");radio.type="radio";radio.name=fieldset.id;radio.value=code;radio.checked=code===value;radio.addEventListener("change",()=>onSelect(code));
+  const txt=document.createElement("span"),b=document.createElement("strong"),s=document.createElement("small");
+  b.textContent=label;s.textContent=desc;txt.append(b,s);el.append(radio,txt);fieldset.append(el);
+ });
+}
+function allowed(c){
+ if(c.cls==="unknown")return c.kind==="text"?[["text",ACTIONS.text[0],ACTIONS.text[1]]]:[];
+ if(c.cls==="identifier")return [["remove",ACTIONS.remove[0],ACTIONS.remove[1]]];
+ if(c.cls==="insensitive")return [["keep",ACTIONS.keep[0],ACTIONS.keep[1]]];
+ if(c.cls==="sensitive")return c.kind==="text"?[["keep",ACTIONS.keep[0],ACTIONS.keep[1]],["text",ACTIONS.text[0],ACTIONS.text[1]]]:[["keep",ACTIONS.keep[0],ACTIONS.keep[1]]];
+ if(c.cls==="quasi")return c.kind==="text"?[["pseudonymize",ACTIONS.pseudonymize[0],ACTIONS.pseudonymize[1]],["keep",ACTIONS.keep[0],ACTIONS.keep[1]],["text",ACTIONS.text[0],ACTIONS.text[1]]]:[["pseudonymize",ACTIONS.pseudonymize[0],ACTIONS.pseudonymize[1]],["keep",ACTIONS.keep[0],ACTIONS.keep[1]]];
+ return [];
+}
+function ready(c){
+ if(c.state==="rule")return false;
+ if(c.kind==="date"&&c.dateRole!=="none")return c.cls!=="unknown";
+ if(c.cls==="unknown")return c.kind==="text"&&c.action==="text";
+ return c.action!==null&&allowed(c).some(a=>a[0]===c.action);
+}
+function pending(){return COLUMNS.filter(c=>c.state==="pending").length}
+function nextPending(from){for(let n=1;n<=COLUMNS.length;n++){const i=(from+n)%COLUMNS.length;if(COLUMNS[i].state==="pending")return i}return -1}
+function navigate(i){active=i;render();$("col-title").focus();window.scrollTo({top:0,behavior:"instant"})}
+function decideClass(v){const c=COLUMNS[active];c.cls=v;c.action=null;if(c.state==="confirmed")c.state="pending";render()}
+function decideAction(v){const c=COLUMNS[active];c.action=v;if(c.state==="confirmed")c.state="pending";render()}
+function decideDate(v){const c=COLUMNS[active];c.dateRole=v;c.action=null;if(c.state==="confirmed")c.state="pending";render()}
+function renderTable(){
+ $("table-rows").replaceChildren();
+ COLUMNS.forEach((c,i)=>{
+  const tr=document.createElement("tr");if(i===active)tr.className="active";
+  const a=document.createElement("td"),btn=document.createElement("button");btn.type="button";btn.textContent=(i+1)+". "+c.name;btn.onclick=()=>navigate(i);a.append(btn);
+  const b=document.createElement("td");b.textContent=LABELS[c.cls]||"—";
+  const x=document.createElement("td");x.textContent=c.action==="study-id"?"ID_ESTUDIO (derivado)":c.kind==="date"&&c.dateRole!=="none"?"Política de fechas (derivado)":c.action?ACTIONS[c.action][0]:"Sin decidir";
+  const y=document.createElement("td"),tag=document.createElement("span");tag.className="status "+c.state;tag.textContent=c.state==="rule"?"Preparada por regla":c.state==="confirmed"?"Confirmada por ti":"Pendiente";y.append(tag);tr.append(a,b,x,y);$("table-rows").append(tr);
+ });
+}
+function render(){
+ const c=COLUMNS[active],p=pending(),confirmed=COLUMNS.filter(x=>x.state==="confirmed").length;
+ $("progress-title").textContent=p===0?"Ninguna columna pendiente":p+" columnas necesitan revisión";
+ $("progress-done").textContent=String(confirmed);$("progress-total").textContent=String(initialCount);
+ $("progress-description").textContent=p===0?"La simulación ha terminado.":"De "+COLUMNS.length+" columnas, "+confirmed+" confirmadas por ti y "+p+" pendientes.";
+ $("progress-fill").style.width=(confirmed/initialCount*100)+"%";
+ $("n-pending").textContent=String(p);$("n-confirmed").textContent=String(confirmed);
+ $("column-number").textContent="Columna "+(active+1)+" de "+COLUMNS.length+" · "+c.type;
+ $("col-title").textContent=c.name;
+ const st=$("column-status");st.className="status "+c.state;st.textContent=c.state==="rule"?"Preparada por regla":c.state==="confirmed"?"Confirmada por ti":"Pendiente";
+ $("detected-intro").textContent=c.state==="rule"?"Esta columna ya tiene una regla de tratamiento.":c.cls==="unknown"?"No hay una clasificación segura para esta columna.":"Revisa y confirma qué ocurrirá con esta columna.";
+ $("detected-text").textContent=c.note;
+ $("read-only").classList.toggle("hide",c.state!=="rule");$("decision-section").classList.toggle("hide",c.state==="rule");
+ if(c.state==="rule"){
+   $("read-only-note").replaceChildren();const title=document.createElement("strong"),note=document.createElement("p");title.textContent=c.kind==="patient"?"Generar ID_ESTUDIO — derivado de V4":"Eliminar de Safe";note.textContent="Preparada por regla. No significa que la hayas revisado. La columna identificadora nunca puede ser fecha."; $("read-only-note").append(title,note);
+ }else{
+   choices($("class-choices"),Object.keys(LABELS).map(k=>[k,LABELS[k],EXPLAIN[k]]),c.cls,decideClass);
+   $("date-section").classList.toggle("hide",c.kind!=="date");
+   $("action-heading").textContent=c.kind==="date"?"3 · ¿Qué debe ocurrir con sus datos?":"2 · ¿Qué debe ocurrir con sus datos?";
+   if(c.kind==="date")choices($("date-choices"),[["none","No asignar rol de fecha","La columna queda sin función temporal específica."],["visit","Fecha de visita","Aplicar la política de fecha de visita."],["birth","Fecha de nacimiento","Aplicar la política de fecha de nacimiento."]],c.dateRole||"none",decideDate);
+   const derived=c.kind==="date"&&c.dateRole!=="none";
+   $("action-choices").classList.toggle("hide",derived);$("action-derived").classList.toggle("hide",!derived);
+   if(!derived)choices($("action-choices"),allowed(c),c.action,decideAction);
+   $("action-intro").textContent=derived?"La elección temporal determina el tratamiento según V4.":allowed(c).length?"Elige una acción permitida para esta clasificación.":"Todavía no hay tratamiento que puedas confirmar. Revisa la clasificación o deja pendiente.";
+   const valid=ready(c),feedback=$("decision-feedback");feedback.className=valid?"success":"warn";
+   feedback.textContent=valid?"Decisión completa en esta simulación. Puedes confirmar y avanzar. V4 debe validar el trabajo real.":c.cls==="unknown"?"Sin clasificación suficiente. Puedes dejar pendiente; las columnas narrativas pueden revisarse como texto cuando proceda.":"Selecciona tratamiento o una función de fecha compatible antes de confirmar.";
+   $("confirm").disabled=!valid;
+ }
+ $("confirm").classList.toggle("hide",c.state==="rule");$("skip").textContent=c.state==="rule"?"Ir a siguiente pendiente":"Dejar pendiente y seguir";$("previous").disabled=history.length===0;
+ renderTable();
+ if(p===0){$("review-panel").classList.add("hide");$("done-panel").classList.remove("hide")}else{$("review-panel").classList.remove("hide");$("done-panel").classList.add("hide")}
+}
+$("confirm").onclick=()=>{const c=COLUMNS[active];if(!ready(c))return;c.state="confirmed";history.push(active);const next=nextPending(active);if(next<0){render();$("done-panel").scrollIntoView({block:"start"})}else navigate(next)};
+$("skip").onclick=()=>{history.push(active);const next=nextPending(active);if(next<0)render();else if(next===active){render();$("decision-feedback").textContent="Esta es la única pendiente. Puedes mantenerla así o consultar el resumen."}else navigate(next)};
+$("previous").onclick=()=>{if(history.length)navigate(history.pop())};
+$("overview-toggle").onclick=()=>{const hidden=!$("overview-body").hidden;$("overview-body").hidden=hidden;$("overview-toggle").setAttribute("aria-expanded",String(!hidden));$("overview-toggle").textContent=hidden?"Mostrar tabla":"Ocultar tabla"};
+$("finish-table").onclick=()=>{$("overview-body").hidden=false;$("overview-toggle").textContent="Ocultar tabla";$("overview-toggle").setAttribute("aria-expanded","true");$("summary-title").scrollIntoView({block:"start"})};
+$("finish-reset").onclick=()=>location.reload();
+render();
+})();
+</script></body></html>

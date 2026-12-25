@@ -1,3 +1,6 @@
+import { plainBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
+import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactElement } from "react";
@@ -121,18 +124,20 @@ function unsupportedPdfSession(): ReviewSession {
  */
 function bridgeJobOn(base: Job, review: ReviewSession): Job {
   const safeOutputReady = canFinalize(review);
-  const availability: OutputAvailability = {
-    safeOutputReady,
-    confidentialAuditReady: true,
-  };
-  return Object.freeze({
-    ...withReviewState(base, { complete: safeOutputReady }),
-    outputs: Object.freeze(availability),
-  }) as Job;
+  const processed =
+    base.kind === "text" || base.kind === "document"
+      ? completeProcessing(beginProcessing(base))
+      : base;
+  const current = withReviewState(processed, { complete: safeOutputReady });
+  const availability: OutputAvailability =
+    base.kind === "text" || base.kind === "document"
+      ? bindSingleOutputAvailability(current, review)
+      : Object.freeze({ safeOutputReady, confidentialAuditReady: true });
+  return Object.freeze({ ...current, outputs: availability });
 }
 
 function bridgeJob(review: ReviewSession): Job {
-  return bridgeJobOn(createJob({ type: "pasted-text", text: SOURCE }), review);
+  return bridgeJobOn(createJob({ type: "pasted-text", text: review.originalText }), review);
 }
 
 function documentBridgeJob(review: ReviewSession): Job {
@@ -143,7 +148,7 @@ function documentBridgeJob(review: ReviewSession): Job {
         {
           name: "informe-clinico.txt",
           extension: "txt",
-          extraction: { status: "extracted", extractedText: SOURCE },
+          extraction: { status: "extracted", extractedText: review.originalText },
         },
       ],
     }),
@@ -257,7 +262,9 @@ describe("REC-05 WU-B single-item Result — ready state", () => {
 
     expect(RESULT_STATE("ready")).not.toBeNull();
     expect(screen.getByRole("region", { name: "Listo para usar" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // Copy is the single primary action.
     const copy = screen.getByRole("button", { name: "Copiar texto preparado" });
@@ -382,7 +389,7 @@ describe("REC-05 WU-B single-item Result — needs attention and blocked", () =>
   });
 
   it.each([bridgeJob, documentBridgeJob])(
-    "renders the factual kept-original warning and the kept original in the Safe text (%#)",
+    "renders factual kept-original warning but denies Safe output (%#)",
     (jobForSession) => {
       const session = restoredSession();
       const kept = getProgress(session).restoredDetections[0];
@@ -399,8 +406,29 @@ describe("REC-05 WU-B single-item Result — needs attention and blocked", () =>
       expect(
         warning.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
-      // The canonical Safe text keeps the deliberately restored original exactly.
+      // Both narrative materials deny Safe when a direct identifier is retained.
       expect(getFinalText(session)).toContain("612345678");
+      expect(screen.getByRole("region", { name: "Bloqueado" })).toBeInTheDocument();
+      expect(
+        screen.queryByRole("region", { name: "Vista previa de salida Safe" })
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("button", {
+          name:
+            jobForSession === bridgeJob
+              ? "Copiar texto preparado"
+              : "Descargar documento preparado (.docx)",
+        })
+      ).toBeDisabled();
+      for (const name of [
+        "Descargar como TXT (.txt)",
+        "Descargar documento preparado (.docx)",
+        "Descargar como PDF (.pdf)",
+      ]) {
+        const action = screen.queryByRole("button", { name });
+        if (action) expect(action).toBeDisabled();
+      }
+      expect(view.container.textContent).not.toContain("612345678");
     }
   );
 });
@@ -473,11 +501,13 @@ describe("REC-05 WU-B single-item Result — action feedback", () => {
     const session = unsupportedPdfSession();
     render(<ExportStep job={bridgeJob(session)} review={session} />);
     try {
-      clickButton("Descargar como PDF (.pdf)");
+      const pdf = screen.getByRole("button", { name: "Descargar como PDF (.pdf)" });
+      expect(pdf).toBeDisabled();
+      expect(screen.getByText(/U\+03B1/)).toHaveTextContent(/TXT.*DOCX/);
+      fireEvent.click(pdf);
       await flushAsyncWork();
 
-      // Deterministic refusal message, zero PDF download.
-      expect(screen.getByRole("alert")).toHaveTextContent(/U\+03B1/i);
+      // Preflight refuses before building any PDF.
       expect(captured.downloads).toHaveLength(0);
 
       // TXT still works...
@@ -632,7 +662,7 @@ describe("REC-05 truthful copy feedback — stale-at-write window", () => {
 // ---------------------------------------------------------------------------
 // REC-05 WU-C single-item Confidential confirmation (H-42 single slice, D-024)
 // ---------------------------------------------------------------------------
-const CONF_BUTTON = "Descargar auditoría confidencial (.txt)";
+const CONF_BUTTON = "Descargar informe de auditoría";
 const CONF_CONFIRM = "Confirmar descarga confidencial";
 const CONF_CANCEL = "Cancelar descarga confidencial";
 const CONF_GROUP = "Confirmación de descarga confidencial";
@@ -649,9 +679,9 @@ describe("REC-05 WU-C single-item Confidential confirmation", () => {
       // First action: zero bytes, only the clearly marked Spanish warning.
       expect(captured.downloads).toHaveLength(0);
       const confirmation = screen.getByRole("group", { name: CONF_GROUP });
-      expect(confirmation).toHaveTextContent(/identificable/i);
-      expect(confirmation).toHaveTextContent(/reversible/i);
-      expect(confirmation).toHaveTextContent(/manejo interno autorizado/i);
+      expect(confirmation).toHaveTextContent(/valores identificativos originales/i);
+      expect(confirmation).toHaveTextContent(/no permiten una reversión automática inequívoca/i);
+      expect(confirmation).toHaveTextContent(/restringe su acceso/i);
 
       clickButton(CONF_CANCEL);
       expect(captured.downloads).toHaveLength(0);
@@ -674,6 +704,7 @@ describe("REC-05 WU-C single-item Confidential confirmation", () => {
     try {
       clickButton(CONF_BUTTON);
       expect(captured.downloads).toHaveLength(0);
+      fireEvent.change(screen.getByLabelText("Formato de informe"), { target: { value: "txt" } });
       clickButton(CONF_CONFIRM);
       expect(captured.downloads).toHaveLength(1);
       expect(captured.downloads[0].fileName).toBe("auditoria-confidencial.txt");
@@ -983,8 +1014,11 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       expect(warning).toHaveTextContent("IDENTIFICADOR: 1");
       expect(warning).not.toHaveTextContent("612345678");
       expect(warning).not.toHaveTextContent("Carmen Sánchez");
-      const primary = screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" });
-      expect(primary).toBeEnabled();
+      const primary = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      expect(primary).toBeDisabled();
+      expect(
+        screen.queryByRole("button", { name: "Descargar documentos seguros (.zip)" })
+      ).toBeNull();
       expect(
         warning.compareDocumentPosition(primary) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
@@ -1091,7 +1125,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("enables exactly one Safe CSV download when the batch is ready", async () => {
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={completedBatchJob()} review={null} />);
+      render(<ExportStep {...plainBatchFixture(completedBatchJob())} review={null} />);
 
       expect(RESULT_STATE("ready")).not.toBeNull();
       expect(screen.getByRole("heading", { name: "Listo para usar" })).toBeInTheDocument();
@@ -1113,7 +1147,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("becomes ready after an accepted removal while the manifest keeps the error history", async () => {
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={removedBatchJob()} review={null} />);
+      render(<ExportStep {...plainBatchFixture(removedBatchJob())} review={null} />);
 
       expect(RESULT_STATE("ready")).not.toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
@@ -1162,7 +1196,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
 
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={job} review={null} />);
+      render(<ExportStep {...plainBatchFixture(job)} review={null} />);
 
       // Hierarchy: Resultado heading, primary state, exactly one primary action.
       expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();

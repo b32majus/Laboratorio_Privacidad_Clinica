@@ -14,6 +14,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    testTimeout: 20_000, // allow explicit 10–15 s UI waits plus setup; no retries
     // Vitest resolves include patterns against the Vite root (app-v4/).
     include: ["src/**/*.test.{ts,tsx}"]
   }

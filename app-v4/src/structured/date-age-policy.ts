@@ -20,7 +20,7 @@
  * | policy                  | visit/event date      | birth date      |
  * |-------------------------|-----------------------|-----------------|
  * | standard / strict       | generalize (month)    | generalize (month) |
- * | external-ai             | shift (per patient)   | band (age at event) |
+ * | external-ai             | month/year            | band (age at event) |
  * | longitudinal-research   | shift (per patient)   | band (age at event) |
  *
  * Grounds, per row of the table:
@@ -136,7 +136,7 @@ const POLICY_ACTIONS: Readonly<Record<PrivacyPolicyId, StructuredDateAgePolicyPr
     }),
     "external-ai": Object.freeze({
       policyId: "external-ai",
-      actions: Object.freeze({ "visit-date": SHIFT_PER_PATIENT, "birth-date": AGE_BAND }),
+      actions: Object.freeze({ "visit-date": GENERALIZE_MONTH, "birth-date": AGE_BAND }),
     }),
     "longitudinal-research": Object.freeze({
       policyId: "longitudinal-research",

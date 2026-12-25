@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Writer-phase UI evidence for the REC-07 #89 batch Confidential Audit.
  *
@@ -191,7 +192,7 @@ function realisticBatch(): { job: Job; sessions: Record<number, ReviewSession> }
           : plainSession(index);
   }
   job = removeBatchItem(job, 5);
-  return { job: derivedBatch(job), sessions };
+  return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
 }
 
 // ---------------------------------------------------------------------------
@@ -257,23 +258,22 @@ afterEach(() => {
 });
 
 describe("batch Confidential journey at realistic density (PROOF 9)", () => {
-  it("first action downloads zero; Confirm downloads exactly one audit; Safe deliverables stay intact", async () => {
+  it("first action downloads zero; Confirm downloads exactly one audit even when restored originals block Safe", async () => {
     const { job, sessions } = realisticBatch();
     const captured = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} batchSessions={sessions} />);
-      expect(RESULT_STATE("ready")).not.toBeNull();
+      expect(RESULT_STATE("blocked")).not.toBeNull();
 
       // PROOF 8: the Safe ZIP is still the ONE primary action and the
       // Confidential zone stays outside "Otros formatos".
       const primary = document.querySelectorAll('[data-variant="primary"]');
       expect(primary).toHaveLength(1);
-      expect(primary[0]).toHaveTextContent("Descargar documentos seguros (.zip)");
+      expect(primary[0]).toHaveTextContent("Descargar resumen seguro (.csv)");
+      expect(primary[0]).toBeDisabled();
       const confidential = screen.getByRole("button", { name: CONF_BUTTON });
       expect(confidential).toBeEnabled();
-      expect(screen.getByRole("group", { name: "Otros formatos del lote" })).not.toContainElement(
-        confidential
-      );
+      expect(screen.queryByRole("group", { name: "Otros formatos del lote" })).toBeNull();
 
       // First action: warning only, ZERO downloads.
       fireEvent.click(confidential);
@@ -313,15 +313,12 @@ describe("batch Confidential journey at realistic density (PROOF 9)", () => {
       expect(text).not.toContain(".txt");
       expect(text).not.toContain(SAFE_ONLY_SENTINEL);
 
-      // The #87 Safe manifest is untouched: the removed failure stays
-      // `error,retirado` and completed rows stay `completado`.
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
-      expect(captured.downloads).toHaveLength(2);
-      expect(captured.downloads[1].fileName).toBe("resumen-lote-seguro.csv");
-      const csv = await blobText(captured.downloads[1]);
-      expect(csv).toContain("1,completado,");
-      expect(csv).toContain("6,error,retirado");
-      expect(csv).toContain("12,completado,");
+      // The restored identifier is an independent Safe blocker, not a
+      // Confidential restriction. No clinical or manifest UI export.
+      const csv = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      expect(csv).toBeDisabled();
+      fireEvent.click(csv);
+      expect(captured.downloads).toHaveLength(1);
     } finally {
       captured.restore();
     }
@@ -364,7 +361,7 @@ describe("missing/non-finalizable session authority keeps the Confidential zone 
       delete incomplete[3]; // a completed item loses its exact current session
 
       render(<ExportStep job={job} review={null} batchSessions={incomplete} />);
-      expect(RESULT_STATE("ready")).not.toBeNull(); // the batch itself is still ready
+      expect(RESULT_STATE("blocked")).not.toBeNull(); // exact session authority missing
 
       const confidential = screen.getByRole("button", { name: CONF_BUTTON });
       expect(confidential).toBeDisabled();
@@ -386,7 +383,7 @@ describe("missing/non-finalizable session authority keeps the Confidential zone 
       const stale = { ...sessions, 2: nonFinalizableSession() };
 
       render(<ExportStep job={job} review={null} batchSessions={stale} />);
-      expect(RESULT_STATE("ready")).not.toBeNull();
+      expect(RESULT_STATE("blocked")).not.toBeNull();
 
       const confidential = screen.getByRole("button", { name: CONF_BUTTON });
       expect(confidential).toBeDisabled();

@@ -1,3 +1,5 @@
+import { openPrivacyGate } from "./harness/flows";
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * Structured Unknown review gate E2E (Work Order T21 #25; SPEC_V4_QUALITY_
  * SECURITY_DEPLOY.md §1 E2E list, D-009/D-012).
@@ -30,8 +32,12 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // header fact is the job's own file identity, never a "Structured job"
   // label. The Unknown classification facts below remain the structured
   // surface's authority (handoff §B.3; reconcile ONLY this selector).
-  await expect(page.locator("header")).toContainText("Trabajo: structured-unknown.csv");
-  await expect(page.locator("header")).not.toContainText("Structured job");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Trabajo: structured-unknown.csv"
+  );
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).not.toContainText(
+    "Structured job"
+  );
   // The structured comparative Configure workspace IS the structured review
   // surface (issue #85): the four-field comparison table carries the facts.
   const summary = page.getByRole("status", { name: "Datos de la configuración estructurada" });
@@ -39,6 +45,7 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   await expect(summary).toContainText("Columnas que requieren revisión: 1");
   await expect(summary).toContainText("Exportación estructurada preparada: No");
 
+  await openAdvancedColumns(page);
   const table = page.getByRole("table", { name: "Lista de clasificación de columnas" });
   const freeRow = table.locator("tbody tr").filter({ hasText: "CampoLibre1" });
   await expect(freeRow).toContainText("Requiere revisión");
@@ -48,7 +55,7 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // fact, not merely that it exists in collapsed DOM content.
   await freeRow.getByRole("button", { name: "CampoLibre1" }).click();
   const inspector = page.getByRole("complementary", { name: "Inspector de columna" });
-  await inspector.locator("summary").click();
+  await inspector.getByText(/Evidencia y detalles detectados de CampoLibre1/).click();
   await expect(inspector).toContainText("Acción propuesta:Requiere revisión");
 
   // Fail-closed gate message: unknown is never kept or exported as-is.
@@ -57,6 +64,10 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   ).toContainText("La salida estructurada está bloqueada mientras 1 columna requiere revisión.");
 
   // Explicit reviewer classification through the domain override control.
+  page.once("dialog", async (d) => {
+    expect(d.message()).toContain("Confirmar conservación");
+    await d.accept();
+  });
   await page.getByLabel("Clasificación del revisor para CampoLibre1").selectOption("insensitive");
   await expect(summary).toContainText("Columnas que requieren revisión: 0");
   await expect(summary).toContainText("Exportación estructurada preparada: Sí");
@@ -68,7 +79,7 @@ test("a structured Unknown column keeps the export gate closed until explicitly 
   // and no rendered no-op Review; the factual privacy check is the onward
   // destination from Configure.
   await expect(page.getByRole("button", { name: "Continuar a la revisión" })).toHaveCount(0);
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("status", { name: "Datos de la salida estructurada" })).toContainText(
     "Columnas no compatibles: 0"
   );

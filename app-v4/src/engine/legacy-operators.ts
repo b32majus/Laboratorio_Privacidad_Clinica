@@ -56,6 +56,7 @@ import { AsignadorSustitutos } from "../../../js/core/managers/AsignadorSustitut
 import { FechasManager } from "../../../js/core/managers/FechasManager.js";
 import { UbicacionesManager } from "../../../js/core/managers/UbicacionesManager.js";
 import { AgeGeneralizeOperator } from "./age-operator";
+import { generalizedLocationLabel } from "./location-generalization";
 import {
   DateGeneralizeOperator,
   DateShiftOperator,
@@ -197,8 +198,7 @@ class LegacyGeneralizeOperator implements Operator {
 
     if (observation.type === "UBICACION") {
       if (context.strictMode) {
-        if (observation.subtype === "hospital") return "Centro Sanitario";
-        return "Zona Geografica";
+        return generalizedLocationLabel(observation.subtype === "hospital" ? "center" : "locality");
       }
       const source = originalOrText(observation);
       if (observation.subtype === "hospital") {

@@ -98,7 +98,7 @@
   letter-spacing: 0.2em;
   text-transform: uppercase;
   margin: 6px 0 0;
-  color: #a9837e;
+  color: #875e59;
 }
 
 .sx-sitebar-actions {
@@ -1047,10 +1047,13 @@
 }
 .sophilux-shell .sx-structured-task .sx-structured-configuration,
 .sophilux-shell .sx-structured-task .sx-structured-grid > *,
-.sophilux-shell .sx-structured-task .sx-structured-status-band > * {
+.sophilux-shell .sx-structured-task .sx-structured-summary,
+.sophilux-shell .sx-structured-task .sx-structured-patient,
+.sophilux-shell .sx-structured-task .sx-structured-filter {
   min-width: 0;
 }
-.sophilux-shell .sx-structured-task .sx-structured-status-band,
+.sophilux-shell .sx-structured-task .sx-structured-summary,
+.sophilux-shell .sx-structured-task .sx-structured-patient,
 .sophilux-shell .sx-structured-task .sx-structured-table,
 .sophilux-shell .sx-structured-task .sx-structured-inspector,
 .sophilux-shell .sx-structured-task .sx-structured-workspace > section[aria-label] {
@@ -1059,10 +1062,39 @@
   background: var(--sx-paper);
   box-shadow: var(--sx-shadow);
 }
+/* Issue #92 R6: one grid parent, decision-first mobile reading order. */
 .sophilux-shell .sx-structured-task .sx-structured-grid {
-  grid-template-columns: minmax(0, 1.85fr) minmax(310px, 0.9fr);
+  grid-template-columns: minmax(0, 1fr);
   align-items: start;
   gap: 14px;
+}
+/* The long intro is desktop prose; narrow screens keep it in the disclosure. */
+.sophilux-shell .sx-structured-task .sx-structured-intro {
+  display: none;
+}
+.sophilux-shell .sx-structured-task .sx-structured-intro-compact {
+  display: block;
+}
+/* Presentation-only row filter (never a second domain state). */
+.sophilux-shell .sx-structured-task .sx-structured-filter {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.sophilux-shell .sx-structured-task .sx-structured-filter button {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 99px;
+  background: var(--sx-paper);
+  color: var(--sx-rose-deep);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 10px;
+}
+.sophilux-shell .sx-structured-task .sx-structured-filter button[aria-pressed="true"] {
+  background: var(--sx-rose-deep);
+  border-color: var(--sx-rose-deep);
+  color: var(--sx-paper);
 }
 .sophilux-shell .sx-structured-task .sx-structured-table [aria-pressed="true"] {
   outline: 2px solid var(--sx-rose-deep);
@@ -1073,9 +1105,199 @@
   min-width: 0;
 }
 @media (max-width: 1023px) {
-  .sophilux-shell .sx-structured-task .sx-structured-grid,
-  .sophilux-shell .sx-structured-task .sx-structured-status-band {
-    grid-template-columns: minmax(0, 1fr);
+  .sophilux-shell .sx-structured-task .sx-structured-workspace > h2 {
+    font-size: clamp(20px, 6.4vw, 30px);
+  }
+  /* Decision-first density on narrow screens; every fact and reason stays. */
+  .sophilux-shell .sx-structured-task .sx-structured-summary,
+  .sophilux-shell .sx-structured-task .sx-structured-patient {
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-summary h3,
+  .sophilux-shell .sx-structured-task .sx-structured-patient h3,
+  .sophilux-shell .sx-structured-task .sx-structured-inspector h3 {
+    font-size: 14px;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-summary dl {
+    font-size: 12px;
+    gap: 1px 12px;
+  }
+  /*
+   * Issue #92 R6: the real block reasons stay rendered and accessible, but the
+   * alert box scrolls inside a capped height so the active decision and its
+   * first class selector stay inside the initial mobile viewport.
+   */
+  .sophilux-shell .sx-structured-task .sx-structured-summary ul[role="alert"] {
+    max-height: 52px;
+    overflow-y: auto;
+    font-size: 12px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-inspector dl {
+    font-size: 12.5px;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-inspector label {
+    font-size: 12px;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-inspector details {
+    font-size: 12px;
+  }
+}
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-structured-task .sx-structured-intro {
+    display: block;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-intro-compact,
+  .sophilux-shell .sx-structured-task .sx-structured-filter {
+    display: none;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-grid {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: 14px;
+    row-gap: 14px;
+  }
+  /* Top band: summary and the single patient-ID authority as adjacent halves. */
+  .sophilux-shell .sx-structured-task .sx-structured-grid > .sx-structured-summary {
+    grid-column: 1 / span 6;
+    grid-row: 1;
+    align-self: stretch;
+    margin-right: -7px;
+    padding-right: calc(0.75rem + 7px);
+    border-right: 0;
+    border-radius: 13px 0 0 13px;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-grid > .sx-structured-patient {
+    grid-column: 7 / span 6;
+    grid-row: 1;
+    align-self: stretch;
+    margin-left: -7px;
+    padding-left: calc(1rem + 7px);
+    border-radius: 0 13px 13px 0;
+  }
+  /* Accepted desktop arrangement: table left, inspector right, same row. */
+  .sophilux-shell .sx-structured-task .sx-structured-grid > .sx-structured-table {
+    grid-column: 1 / span 8;
+    grid-row: 2;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-grid > .sx-structured-inspector {
+    grid-column: 9 / span 4;
+    grid-row: 2;
+  }
+  .sophilux-shell .sx-structured-task .sx-structured-grid > .sx-structured-output {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+}
+
+/* D-025 C2: approved V3 structured identity/numbering panel and composition. */
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas:
+    "summary"
+    "identity"
+    "inspector"
+    "table";
+  gap: 14px;
+  align-items: start;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-summary {
+  grid-area: summary;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-identity {
+  grid-area: identity;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-inspector {
+  grid-area: inspector;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-table {
+  grid-area: table;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-panel-title,
+.sophilux-shell .sx-structured-task .sx-v3-structured-card-title {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-panel-title {
+  font-size: clamp(20px, 2vw, 25px);
+  line-height: 1.15;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-step-label {
+  color: var(--sx-rose-deep);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-option-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-option-card {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 12px;
+  background: var(--sx-paper-muted);
+  padding: 12px 14px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-card-title {
+  font-size: 15px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-example,
+.sophilux-shell .sx-structured-task .sx-v3-structured-legend {
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-paper);
+  padding: 10px 12px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-example-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-example-items code {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 8px;
+  background: var(--sx-rose-soft);
+  color: var(--sx-rose-deep);
+  font-family: var(--sx-sans);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 4px 8px;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-help > summary {
+  color: var(--sx-rose-deep);
+  font-family: var(--sx-sans);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sophilux-shell .sx-structured-task .sx-v3-structured-help dd {
+  margin: 0;
+}
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-structured-task .sx-v3-structured-grid {
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
+    grid-template-areas:
+      "summary summary"
+      "identity identity"
+      "table inspector";
+  }
+  .sophilux-shell .sx-structured-task .sx-v3-structured-option-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-summary {
+    margin-right: 0;
+    padding-right: 0.75rem;
+    border-right: 1px solid var(--sx-line);
+    border-radius: 13px;
+  }
+  .sophilux-shell .sx-structured-task .sx-v3-structured-grid > .sx-v3-structured-identity {
+    margin-left: 0;
+    padding-left: 0.75rem;
+    border-radius: 13px;
   }
 }
 
@@ -1188,14 +1410,16 @@
   grid-column: 1 / -1;
   min-width: 0;
 }
-.sophilux-shell .sx-result-task .sx-result-workspace > header {
+.sophilux-shell .sx-result-task .sx-result-workspace > header,
+.sophilux-shell .sx-result-task .sx-r3-single-overview > header {
   grid-column: 1;
   padding: 22px;
   border: 1px solid var(--sx-rose-line);
   border-radius: 14px;
   background: linear-gradient(125deg, var(--sx-paper), var(--sx-rose-soft));
 }
-.sophilux-shell .sx-result-task .sx-result-workspace > header h2 {
+.sophilux-shell .sx-result-task .sx-result-workspace > header h2,
+.sophilux-shell .sx-result-task .sx-r3-single-overview > header h2 {
   font-family: var(--sx-serif);
   font-size: clamp(38px, 3.5vw, 50px);
   line-height: 1.03;
@@ -1236,4 +1460,3652 @@
   .sophilux-shell .sx-result-task .sx-result-workspace > section:first-of-type {
     grid-column: 1;
   }
+}
+
+/* ------------------------------------------------------------------ */
+/* REC-12 #92 R3: approved Sophilux B V1 hierarchy for the real        */
+/* Review, processed cells and Result. Presentation only: no review,   */
+/* output or privacy authority is introduced here.                     */
+/* ------------------------------------------------------------------ */
+
+/* Review: compact progress/filters in a secondary zone, findings first. */
+.sophilux-shell .sx-review-task .sx-r3-review-tools {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools > section {
+  border: 1px solid var(--sx-line);
+  border-radius: 13px;
+  background: var(--sx-paper);
+  box-shadow: var(--sx-shadow);
+  padding: 12px;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools h3 {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: 15px;
+  line-height: 1.2;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 6px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools dl > div {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools dl dt {
+  color: var(--sx-ink-soft);
+  font-weight: 650;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools dl dd {
+  margin: 0;
+  color: var(--sx-ink);
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools dl > dt {
+  flex: 1 1 100%;
+  margin-top: 2px;
+  color: var(--sx-ink-soft);
+  font-weight: 650;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools [role="group"] button {
+  padding: 3px 7px;
+  font-size: 11px;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-review-tools select {
+  padding: 4px 6px;
+  font-size: 12px;
+}
+
+.sophilux-shell .sx-review-task .sx-r3-findings-first ul[aria-label="Hallazgos"] {
+  max-height: 510px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/*
+ * Approved R3 composition at the two-column breakpoint: progress and filters
+ * form one compact strip above the three review areas (as in the accepted
+ * mock), so both long cards stop pushing the findings list out of the
+ * first viewport. Every progress fact and every filter control stays
+ * rendered, visible and operable; nothing collapses behind a disclosure.
+ */
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-review-task .sx-review-grid {
+    grid-template-areas:
+      "tools tools tools"
+      "document findings inspector";
+  }
+
+  .sophilux-shell .sx-review-task .sx-review-findings {
+    display: contents;
+  }
+
+  .sophilux-shell .sx-review-task .sx-review-findings > .sx-r3-review-tools {
+    grid-area: tools;
+    grid-template-columns: minmax(0, 1.3fr) minmax(420px, 1fr);
+    gap: 12px;
+    align-items: start;
+  }
+
+  .sophilux-shell .sx-review-task .sx-review-findings > .sx-r3-findings-first {
+    grid-area: findings;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  /* One compact strip: the type filter sits beside its label instead of
+     adding two more stacked rows, so the strip never grows needlessly. */
+  .sophilux-shell .sx-review-task .sx-r3-review-tools > section {
+    padding: 10px 12px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-r3-review-tools dl {
+    gap: 2px 10px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-r3-review-tools [aria-label="Filtros de hallazgos"] {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    column-gap: 10px;
+    align-content: start;
+  }
+
+  .sophilux-shell .sx-review-task .sx-r3-review-tools [aria-label="Filtros de hallazgos"] h3,
+  .sophilux-shell
+    .sx-review-task
+    .sx-r3-review-tools
+    [aria-label="Filtros de hallazgos"]
+    [role="group"] {
+    grid-column: 1 / -1;
+  }
+
+  .sophilux-shell .sx-review-task .sx-r3-review-tools [aria-label="Filtros de hallazgos"] label {
+    display: flex;
+    align-items: center;
+    margin-top: 6px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-r3-review-tools [aria-label="Filtros de hallazgos"] select {
+    margin-top: 6px;
+    padding: 2px 6px;
+    height: 30px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 C1: approved V3 single Review composition — findings aside    */
+/* 288px, document + decision inspector in the main column, and the    */
+/* mobile Documento/Hallazgos tabs from the frozen mock. Presentation  */
+/* only: these rules apply to layout === "single" (sx-v3-review-grid). */
+/* Batch, cells and every review decision stay untouched.              */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-review-task .sx-review-grid.sx-v3-review-grid {
+  display: block;
+}
+
+/* Tabs are the small-screen alternative to hidden content, never desktop. */
+.sophilux-shell .sx-review-task .sx-v3-review-tabs {
+  display: none;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-layout {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-paper);
+  overflow: hidden;
+  min-height: 560px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-aside {
+  min-width: 0;
+  border-right: 1px solid var(--sx-line);
+  background: var(--sx-paper-muted);
+}
+
+/* The accepted R3 desktop strip turns the findings column into
+   display:contents; inside the V3 aside it is a normal column again. */
+.sophilux-shell .sx-review-task .sx-v3-review-aside > .sx-review-findings {
+  display: block;
+  min-width: 0;
+  padding: 12px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-aside .sx-r3-review-tools {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+/* Flex removes inherited grid-area named-placement from V4 review panes:
+   document MUST precede the decision inspector in both DOM and pixels. */
+.sophilux-shell .sx-review-task .sx-v3-review-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-content: start;
+  min-width: 0;
+  padding: 18px clamp(16px, 3vw, 32px) 24px;
+  background: #fff;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-main .sx-review-inspector {
+  /* The inherited self-start class narrows flex items to intrinsic width. */
+  align-self: stretch;
+  width: 100%;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-main
+  .sx-review-document
+  > section[aria-label="Documento"] {
+  background: #fff;
+  box-shadow: none;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-main
+  .sx-review-document
+  [role="group"][aria-label="Texto del documento con hallazgos"] {
+  max-height: none;
+  font-size: 17px;
+  line-height: 1.9;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+/* 721-1023px: preserve readable width without over-squeezed columns. */
+@media (min-width: 721px) and (max-width: 1023px) {
+  .sophilux-shell .sx-review-task .sx-v3-review-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-review-task .sx-v3-review-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--sx-line);
+  }
+}
+
+@media (max-width: 720px) {
+  .sophilux-shell .sx-review-task .sx-v3-review-tabs {
+    display: flex;
+    border: 1px solid var(--sx-line);
+    border-bottom: 0;
+    border-radius: 10px 10px 0 0;
+    overflow: hidden;
+    background: #fff;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-tabs button {
+    width: 50%;
+    min-height: 44px;
+    padding: 13px 10px;
+    border: 0;
+    background: #fff;
+    color: var(--sx-ink-soft);
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-tabs button[aria-pressed="true"] {
+    color: var(--sx-rose-deep);
+    background: var(--sx-paper-muted);
+    box-shadow: inset 0 -3px 0 var(--sx-rose);
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-layout {
+    display: block;
+    border-radius: 0 0 12px 12px;
+    min-height: 0;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-aside {
+    border-right: 0;
+    border-bottom: 1px solid var(--sx-line);
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-review-main {
+    padding: 16px 12px 20px;
+  }
+
+  /* Only one accepted pane at a time; the tabs above are the alternative. */
+  .sophilux-shell
+    .sx-review-task
+    .sx-v3-review-layout[data-mobile-view="document"]
+    > .sx-v3-review-aside,
+  .sophilux-shell
+    .sx-review-task
+    .sx-v3-review-layout[data-mobile-view="findings"]
+    > .sx-v3-review-main {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 C3: contextual manual classifier over the original document.  */
+/* Presentation only: it offers a category, never adds or accepts data. */
+/* Fixed placement keeps it out of the document flow and out of the     */
+/* source group that owns the offsets; it wraps instead of overflowing. */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-review-task .sx-v3-manual-popover {
+  position: fixed;
+  z-index: 40;
+  box-sizing: border-box;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  width: max-content;
+  max-width: min(340px, calc(100vw - 24px));
+  padding: 9px 10px;
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 28px rgba(45, 41, 38, 0.16);
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-title {
+  flex-basis: 100%;
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-option {
+  min-height: 32px;
+  padding: 6px 10px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-option:hover {
+  border-color: var(--sx-rose);
+  background: var(--sx-rose-soft);
+  color: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-review-task .sx-v3-manual-popover-hint {
+  flex-basis: 100%;
+  color: var(--sx-ink-faint);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+@media (max-width: 640px) {
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover {
+    gap: 5px;
+    max-width: calc(100vw - 20px);
+    padding: 8px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover-title,
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover-hint {
+    font-size: 10px;
+  }
+
+  .sophilux-shell .sx-review-task .sx-v3-manual-popover-option {
+    min-height: 36px;
+    padding: 7px 8px;
+    font-size: 11px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 UX-F01: visible per-word decision state and an unambiguous    */
+/* single-Review completion notice. Presentation only; every rule is   */
+/* scoped under the V3 single review grid so batch/cells are untouched.*/
+/* Color is never the only cue: underline style and the textual label  */
+/* change too. No gradients, thin borders, approved sage/rose palette. */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--pending {
+  background: #fff8e1;
+  text-decoration-line: underline;
+  text-decoration-style: dashed;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--accepted {
+  background: color-mix(in srgb, var(--sx-sage) 12%, var(--sx-paper));
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--modified {
+  background: #e0f2fe;
+  text-decoration-line: underline;
+  text-decoration-style: double;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-source-status--restored {
+  background: #fdf0dc;
+  text-decoration-line: underline;
+  text-decoration-style: dotted;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-legend-label {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 4px;
+  font-weight: 600;
+}
+
+/* Selected findings keep their accepted dark selection: tint only the
+   unselected rows, so aria-current=true is never repainted. */
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--pending:not([aria-current="true"]) {
+  background: #fffaf0;
+  border-color: #d9b26a;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--accepted:not([aria-current="true"]) {
+  background: color-mix(in srgb, var(--sx-sage) 8%, #fff);
+  border-color: var(--sx-sage);
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--modified:not([aria-current="true"]) {
+  background: #eef6fd;
+  border-color: #4a7fa5;
+}
+
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  .sx-v3-finding-status--restored:not([aria-current="true"]) {
+  background: #fdf5e8;
+  border-color: #b8863f;
+}
+
+/* Preserve a visible hover affordance even where the decision tint
+   overrides Tailwind's less-specific hover background. */
+.sophilux-shell
+  .sx-review-task
+  .sx-v3-review-grid
+  button[class*="sx-v3-finding-status--"]:not([aria-current="true"]):hover {
+  filter: brightness(0.96);
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-finished {
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--sx-sage) 35%, var(--sx-line));
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--sx-sage) 8%, var(--sx-paper));
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-finished strong {
+  display: block;
+  color: var(--sx-sage);
+  font-size: 14px;
+}
+
+.sophilux-shell .sx-review-task .sx-v3-review-grid .sx-v3-review-finished p {
+  margin: 4px 0 0;
+  color: var(--sx-ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* Cells: processed summary beside reprocessing; active work before prose. */
+.sophilux-shell .sx-cells-task .sx-r3-cells-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.sophilux-shell .sx-cells-task .sx-r3-cells-compact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  margin-top: 0;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.sophilux-shell .sx-cells-task .sx-r3-cells-compact > div {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-cells-task .sx-r3-cells-compact dt {
+  color: var(--sx-ink-soft);
+  font-weight: 650;
+}
+
+.sophilux-shell .sx-cells-task .sx-r3-cells-compact dd {
+  margin: 0;
+  color: var(--sx-ink);
+}
+
+/* Result: the authorized prepared Safe payload, complete and scrollable. */
+.sophilux-shell .sx-result-task .sx-r3-safe-preview {
+  min-width: 0;
+  margin-top: 16px;
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 13px;
+  background: var(--sx-paper-muted);
+  padding: 14px 16px;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-safe-preview h4 {
+  color: var(--sx-rose-deep);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-safe-preview pre {
+  margin: 10px 0 0;
+  max-height: 320px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--sx-ink);
+  font-family: var(--sx-sans);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * Approved R3 Result composition: the hero and the single factual state block
+ * share one full-width overview (title left, state right, never an empty
+ * column); below it the material body composes the real warnings full-width,
+ * the primary action full-width, the Safe preview as the main left panel, the
+ * alternative formats as the secondary right panel, and the return action last.
+ */
+.sophilux-shell .sx-result-task .sx-result-workspace.sx-r3-single-workspace {
+  display: block;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-overview {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.85fr);
+  gap: 16px;
+  align-items: stretch;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-r3-single-workspace
+  > section.sx-r3-single-content {
+  margin-top: 18px;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-overview > header p:last-child {
+  max-width: 46ch;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-state {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 22px;
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--sx-sage) 9%, var(--sx-paper));
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-state h3 {
+  color: var(--sx-ink);
+  font-size: clamp(24px, 2.2vw, 30px);
+  line-height: 1.15;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-state span {
+  background: transparent;
+  color: var(--sx-rose-deep);
+  padding: 0;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(320px, 0.8fr);
+  grid-auto-flow: row dense;
+  gap: 16px 20px;
+  align-items: start;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-body > * {
+  min-width: 0;
+  margin-top: 0;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-note,
+.sophilux-shell .sx-result-task .sx-r3-single-kept,
+.sophilux-shell .sx-result-task .sx-r3-single-primary,
+.sophilux-shell .sx-result-task .sx-r3-single-feedback,
+.sophilux-shell .sx-result-task .sx-r3-single-return {
+  grid-column: 1 / -1;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-return {
+  justify-self: start;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-primary > div {
+  margin-top: 10px;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-formats {
+  grid-column: 2;
+  border: 1px solid var(--sx-line);
+  border-radius: 13px;
+  background: var(--sx-paper);
+  padding: 14px 16px;
+}
+
+.sophilux-shell .sx-result-task .sx-r3-single-body > .sx-r3-safe-preview {
+  grid-column: 1;
+  margin-top: 0;
+}
+
+/* R3 Result at the accepted stacked breakpoint: the full-width hero, the state
+   block, the factual Keep warning and the primary action stay inside the first
+   viewport; the body becomes one column in the documented DOM order. */
+@media (max-width: 1023px) {
+  .sophilux-shell .sx-result-task .sx-result-workspace {
+    gap: 12px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-overview > header.sx-r3-result-hero {
+    padding: 14px 16px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-overview > header.sx-r3-result-hero h2 {
+    font-size: clamp(30px, 8vw, 38px);
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-overview > header.sx-r3-result-hero p:last-child {
+    margin-top: 6px;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-state {
+    padding: 14px 16px;
+    gap: 6px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-state h3 {
+    font-size: 22px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-r3-single-formats,
+  .sophilux-shell .sx-result-task .sx-r3-single-body > .sx-r3-safe-preview {
+    grid-column: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 tramo A: Entry policy summary + accessible policy dialog.     */
+/* Approved reference: docs/design/propuestas/primer-vertical. Scoped   */
+/* to the new sx-v3-policy-* classes so no other surface is recoded.    */
+/* ------------------------------------------------------------------ */
+
+.sophilux-shell .sx-v3-policy {
+  border: 1px solid #dfd1cb;
+  border-radius: 12px;
+  background: #fffdfa;
+  overflow: hidden;
+  margin-bottom: 16px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-v3-policy-line {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 13px 16px;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-v3-policy-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border-radius: 10px;
+  background: #f4e9e4;
+  color: #835852;
+}
+
+.sophilux-shell .sx-v3-policy-summary {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.sophilux-shell .sx-v3-policy-label {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-name {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--sx-sans);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
+  color: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-v3-policy-desc {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-trigger {
+  flex-shrink: 0;
+  border: 1px solid #d9c0b9;
+  border-radius: 9px;
+  background: #fff;
+  color: #835852;
+  padding: 9px 14px;
+  min-height: 38px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.sophilux-shell .sx-v3-policy-trigger:hover {
+  background: #fffaf8;
+  border-color: #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-tip {
+  margin: 0;
+  border-top: 1px solid #eae0da;
+  background: #fffdfc;
+  padding: 7px 16px 9px 70px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: #7d6b64;
+}
+
+/* Dialog */
+
+.sophilux-shell .sx-v3-policy-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(45, 41, 38, 0.42);
+  overflow-y: auto;
+}
+
+.sophilux-shell .sx-v3-policy-dialog {
+  width: 100%;
+  max-width: 620px;
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  padding: 22px 24px 20px;
+  border: 1px solid #dfd1cb;
+  border-radius: 12px;
+  background: #faf8f5;
+  box-shadow: 0 22px 60px rgba(45, 41, 38, 0.22);
+}
+
+.sophilux-shell .sx-v3-policy-dialog:focus {
+  outline: none;
+}
+
+.sophilux-shell .sx-v3-policy-dialog:focus-visible {
+  outline: 2px solid #8f6257;
+  outline-offset: 2px;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.sophilux-shell .sx-v3-policy-eyebrow {
+  margin: 0 0 5px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #835852;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-title {
+  margin: 0;
+  font-family: var(--sx-serif);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.015em;
+  color: #252b30;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-desc {
+  margin: 7px 0 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-close {
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #766b65;
+  font-size: 24px;
+  line-height: 1;
+  padding: 2px 7px;
+}
+
+.sophilux-shell .sx-v3-policy-close:hover {
+  background: #f2eae5;
+  color: #514a45;
+}
+
+.sophilux-shell .sx-v3-policy-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 17px 0 12px;
+}
+
+.sophilux-shell .sx-v3-policy-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 118px;
+  padding: 14px;
+  border: 1px solid #e8e4e0;
+  border-radius: 12px;
+  background: #fff;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+}
+
+.sophilux-shell .sx-v3-policy-choice:hover {
+  border-color: #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-choice[aria-checked="true"] {
+  border: 2px solid #b88a7f;
+  background: #fffaf8;
+  padding: 13px;
+}
+
+.sophilux-shell .sx-v3-policy-choice-name {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: #252b30;
+}
+
+.sophilux-shell .sx-v3-policy-radio {
+  flex-shrink: 0;
+  width: 16px;
+  height: 16px;
+  border: 2px solid #bdb6b0;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.sophilux-shell .sx-v3-policy-choice[aria-checked="true"] .sx-v3-policy-radio {
+  border: 5px solid #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-choice-desc {
+  font-size: 12px;
+  line-height: 1.55;
+  color: #6b635d;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-foot {
+  margin: 12px 0 0;
+  font-size: 11px;
+  line-height: 1.55;
+  color: #6e655f;
+}
+
+.sophilux-shell .sx-v3-policy-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.sophilux-shell .sx-v3-policy-cancel {
+  border: 1px solid #d9c0b9;
+  border-radius: 9px;
+  background: #fff;
+  color: #835852;
+  padding: 10px 16px;
+  min-height: 39px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sophilux-shell .sx-v3-policy-cancel:hover {
+  background: #fffaf8;
+  border-color: #b88a7f;
+}
+
+.sophilux-shell .sx-v3-policy-apply {
+  border: 1px solid var(--sx-rose-deep);
+  border-radius: 9px;
+  background: var(--sx-rose-deep);
+  color: #fff;
+  padding: 10px 16px;
+  min-height: 39px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sophilux-shell .sx-v3-policy-apply:hover {
+  background: #714945;
+  border-color: #714945;
+}
+
+@media (max-width: 600px) {
+  .sophilux-shell .sx-v3-policy-line {
+    display: grid;
+    grid-template-columns: 34px minmax(0, 1fr);
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-v3-policy-icon {
+    width: 34px;
+    height: 34px;
+  }
+
+  .sophilux-shell .sx-v3-policy-name {
+    font-size: 16px;
+  }
+
+  .sophilux-shell .sx-v3-policy-trigger {
+    grid-column: 2;
+    justify-self: start;
+  }
+
+  .sophilux-shell .sx-v3-policy-tip {
+    padding: 8px 12px;
+  }
+
+  .sophilux-shell .sx-v3-policy-overlay {
+    padding: 10px;
+  }
+
+  .sophilux-shell .sx-v3-policy-dialog {
+    max-height: calc(100vh - 20px);
+    padding: 18px 16px 16px;
+  }
+
+  .sophilux-shell .sx-v3-policy-dialog-title {
+    font-size: 24px;
+  }
+
+  .sophilux-shell .sx-v3-policy-options {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+  }
+
+  .sophilux-shell .sx-v3-policy-choice {
+    min-height: 0;
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-v3-policy-choice[aria-checked="true"] {
+    padding: 11px;
+  }
+
+  .sophilux-shell .sx-v3-policy-dialog-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 tramo B — Entrada fiel a la maqueta V3 aprobada.              */
+/* Bounded to the Entrada step and the new .sx-v3-entry-* wrappers, so  */
+/* no other workspace is recoded. Composition only: every real control  */
+/* keeps its id, accessible name, handler and order.                    */
+/* ------------------------------------------------------------------ */
+
+.sophilux-shell[data-step="input"] .sx-v3-entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  min-width: 0;
+}
+
+/* File mode is a full-width work area: no text-only example actions. */
+.sophilux-shell[data-step="input"] .sx-v3-entry--files {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-examples {
+  padding-top: 35px;
+  min-width: 0;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-examples-card {
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-paper);
+  padding: 16px;
+  box-shadow: 0 1px 2px rgb(45 41 38 / 2.5%);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-examples-title {
+  margin: 0 0 13px;
+  font-family: var(--sx-sans);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--sx-ink);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-examples-lede {
+  margin: 0 0 12px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--sx-ink-soft);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-example-list {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-example {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0;
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid var(--sx-line);
+  border-radius: 9px;
+  background: #fff;
+  padding: 12px;
+  text-align: left;
+  transition:
+    border-color 0.15s ease,
+    background 0.15s ease;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-example:hover {
+  border-color: var(--sx-rose);
+  background: #fffaf8;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-example-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--sx-ink);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-example-desc {
+  display: block;
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--sx-ink-soft);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-examples-note {
+  margin: 0;
+  padding: 14px 5px;
+  font-size: 11px;
+  line-height: 1.6;
+  color: #706862;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main {
+  min-width: 0;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-heading {
+  margin-bottom: 18px;
+  min-width: 0;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-heading .sx-smallcaps {
+  margin: 0 0 6px;
+  letter-spacing: 0.14em;
+  color: var(--sx-rose-deep);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-title {
+  margin: 0 0 8px;
+  font-family: var(--sx-sans);
+  font-size: 29px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+  color: var(--sx-ink);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-lead {
+  max-width: 720px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--sx-ink-soft);
+}
+
+/* The protagonist editor: full column width, generous height, soft paper. */
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-body {
+  padding: 0;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-text-entry-label {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-textarea {
+  min-height: 263px;
+  margin-top: 8px;
+  border: 1px solid #ddd7d1;
+  border-radius: 12px;
+  background: var(--sx-paper);
+  padding: 18px 20px;
+  font-size: 15px;
+  line-height: 1.7;
+  box-shadow: 0 4px 14px rgb(45 41 38 / 6%);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-textarea:focus {
+  border-color: var(--sx-rose);
+  box-shadow: 0 0 0 2px rgb(184 138 127 / 20%);
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-textarea::placeholder {
+  color: #a8a29e;
+}
+
+/* CTA: full column width, 54px tall, help note under it (V3 order). */
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot {
+  margin-top: 16px;
+  padding: 0;
+  border-top: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-actions {
+  flex-direction: column-reverse;
+  align-items: stretch;
+  gap: 9px;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-actions > .sx-btn-primary {
+  align-self: stretch;
+  width: 100%;
+  height: 54px;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-note {
+  max-width: none;
+  text-align: center;
+  font-size: 11px;
+  color: #70645c;
+}
+
+@media (max-width: 1023px) {
+  .sophilux-shell[data-step="input"] .sx-v3-entry {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 28px;
+  }
+
+  .sophilux-shell[data-step="input"] .sx-v3-entry-examples {
+    padding-top: 0;
+  }
+}
+
+@media (max-width: 600px) {
+  .sophilux-shell[data-step="input"] .sx-v3-entry {
+    gap: 20px;
+  }
+
+  /* Entrada mobile: editor and CTA first, examples card after (CSS order). */
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main {
+    order: 1;
+  }
+
+  .sophilux-shell[data-step="input"] .sx-v3-entry-examples {
+    order: 2;
+    width: 100%;
+  }
+
+  .sophilux-shell[data-step="input"] .sx-v3-entry-heading {
+    margin-bottom: 14px;
+  }
+
+  .sophilux-shell[data-step="input"] .sx-v3-entry-title {
+    font-size: 26px;
+  }
+
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-textarea {
+    min-height: 240px;
+    padding: 14px;
+    font-size: 14px;
+  }
+
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-actions > .sx-btn-primary {
+    height: 51px;
+  }
+}
+
+/* Mobile Entrada: retain policy before processing, but avoid pushing both
+   the source editor and its only primary CTA beyond the initial task view. */
+@media (max-width: 600px) {
+  .sophilux-shell[data-step="input"] .sx-brand-sub {
+    display: none;
+  }
+  .sophilux-shell[data-step="input"] .sx-sitebar-row {
+    gap: 4px;
+    padding-block: 6px;
+  }
+  .sophilux-shell[data-step="input"] .sx-sitebar-context {
+    padding-block: 3px;
+    gap: 3px;
+  }
+  .sophilux-shell[data-step="input"] .sx-sitebar-context .sx-select {
+    padding-block: 2px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-heading .sx-smallcaps {
+    margin-bottom: 2px;
+  }
+  .sophilux-shell[data-step="input"] .sx-intake-switch {
+    padding: 3px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot-actions > .sx-btn-primary {
+    min-height: 44px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-heading {
+    margin-bottom: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-title {
+    font-size: 24px;
+    margin-bottom: 4px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-lead {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy {
+    margin-bottom: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-line {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 8px;
+    padding: 6px 10px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-icon {
+    display: none;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-summary {
+    display: contents;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-label {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-name {
+    grid-column: 1;
+    grid-row: 2;
+    margin: 0;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-desc {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    line-height: 1.35;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-trigger {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    padding: 6px 10px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-tip {
+    padding: 3px 10px;
+    line-height: 1.35;
+  }
+  .sophilux-shell[data-step="input"] .sx-intake-sections {
+    margin-top: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-text-intake {
+    padding: 0;
+  }
+  .sophilux-shell[data-step="input"] .sx-text-intake-top {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-text-intake-top > .sx-btn-outline {
+    max-width: 50%;
+    white-space: normal;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-textarea {
+    height: 104px;
+    min-height: 104px;
+    padding: 10px;
+  }
+  .sophilux-shell[data-step="input"] .sx-intake-extras {
+    margin-top: 6px;
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-entry-main .sx-card-foot {
+    margin-top: 8px;
+  }
+  .sophilux-shell[data-step="input"] .sx-file-intake.sx-file-dropzone {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+  .sophilux-shell[data-step="input"] .sx-file-intake .sx-file-drop-icon {
+    display: none;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 tramo D1: approved V3 Result composition over the real V4     */
+/* single-item Result. Presentational only: the Safe/Confidential      */
+/* separation, readiness, canonical payload and every handler stay     */
+/* authoritative in V4. Scoped to .sx-v3-result-layout and the new     */
+/* .sx-v3-result-*, .sx-v3-safe-*, .sx-v3-confidential-* classes.      */
+/* ------------------------------------------------------------------ */
+
+/* Two real columns: Safe ~65% left, Confidential ~35% right, with the  */
+/* factual state card running above both. Overrides the older R3 block  */
+/* composition only inside this layout (no display:contents).           */
+.sophilux-shell .sx-result-task .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.88fr) minmax(300px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.sophilux-shell .sx-result-task .sx-result-workspace.sx-v3-result-layout > .sx-r3-single-overview {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-top: 0;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-v3-result-layout
+  > .sx-r3-single-overview
+  > header.sx-v3-result-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-heading-text {
+  min-width: 0;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-eyebrow {
+  margin: 0 0 4px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout
+  > .sx-r3-single-overview
+  > header.sx-v3-result-heading
+  h2 {
+  margin-top: 0;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: clamp(31px, 3vw, 40px);
+  font-weight: 600;
+  line-height: 1.04;
+  letter-spacing: -0.02em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-lead {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: var(--sx-ink-soft);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-result-return {
+  margin-top: 0;
+  align-self: flex-start;
+  white-space: nowrap;
+}
+
+/* The one factual readiness card, running full width above both panels. */
+.sophilux-shell .sx-result-task .sx-v3-result-layout .sx-r3-single-state {
+  border-radius: 13px;
+  padding: 16px 20px;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout[data-result-state="ready"]
+  .sx-r3-single-state {
+  border-color: #a7dcc2;
+  background: #f0faf5;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout[data-result-state="needs-attention"]
+  .sx-r3-single-state {
+  border-color: #edd9b7;
+  background: #fffaf0;
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-v3-result-layout[data-result-state="blocked"]
+  .sx-r3-single-state {
+  border-color: #e6c3c7;
+  background: #fdf2f3;
+}
+
+/* The two real panels: Safe left, Confidential right, same row. */
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+  > section.sx-v3-safe-panel {
+  grid-column: 1;
+  grid-row: 2;
+  min-width: 0;
+  margin-top: 0;
+  border: 1px solid var(--sx-line-strong);
+  background: #fff;
+  box-shadow: var(--sx-shadow);
+}
+
+.sophilux-shell
+  .sx-result-task
+  .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+  > section.sx-v3-confidential-panel {
+  grid-column: 2;
+  grid-row: 2;
+  min-width: 0;
+  margin-top: 0;
+  border: 1px solid var(--sx-line-strong);
+  border-top: 3px solid #cbb0a6;
+  border-radius: 14px;
+  background: var(--sx-paper);
+  box-shadow: var(--sx-shadow);
+}
+
+/* Safe interior: one column (preview, actions, formats), never a grid  */
+/* inside the parent grid.                                              */
+.sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-single-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-heading {
+  min-width: 0;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-eyebrow {
+  margin: 0 0 4px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-title {
+  margin: 0;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: clamp(24px, 2.2vw, 29px);
+  font-weight: 600;
+  line-height: 1.08;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-safe-preview {
+  margin-top: 0;
+  background: #faf8f5;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-single-formats {
+  grid-column: auto;
+  margin-top: 0;
+  padding: 12px 0 0;
+  border: 0;
+  border-top: 1px solid var(--sx-line);
+  border-radius: 0;
+  background: transparent;
+}
+
+/* Confidential: a distinct, restrained rose/neutral material, never a */
+/* black band and never mixed with the Safe payload.                   */
+.sophilux-shell .sx-result-task .sx-v3-confidential-head {
+  padding: 18px 20px 14px;
+  border-bottom: 1px solid #ecdfd9;
+  background: #f7efec;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-eyebrow {
+  margin: 0 0 7px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--sx-rose-deep);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-heading {
+  margin: 0;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-title {
+  margin: 6px 0 0;
+  color: #6d574f;
+  font-family: var(--sx-sans);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-notice {
+  background: #fff8f3;
+  border: 1px solid #ead3c5;
+  border-radius: 9px;
+  padding: 10px 12px;
+  color: #7c4c3c;
+  line-height: 1.5;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-cta {
+  margin-top: 12px;
+  border: 1px solid var(--sx-rose-deep);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-cta:hover:not(:disabled) {
+  background: #f9f1ee;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confidential-confirm {
+  border: 1px solid #e2c8bd;
+  background: #fff8f3;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-yes {
+  background: var(--sx-rose-deep);
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-yes:hover {
+  background: #6f4843;
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-no {
+  border: 1px solid var(--sx-line-strong);
+  background: #fff;
+  color: var(--sx-ink);
+}
+
+.sophilux-shell .sx-result-task .sx-v3-confirm-no:hover {
+  background: #f5eeea;
+}
+
+/* Under 1024px: one column, Safe first, Confidential second, no overflow. */
+@media (max-width: 1023px) {
+  .sophilux-shell .sx-result-task .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .sophilux-shell
+    .sx-result-task
+    .sx-result-workspace.sx-v3-result-layout
+    > .sx-r3-single-overview {
+    grid-column: 1;
+  }
+
+  .sophilux-shell
+    .sx-result-task
+    .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+    > section.sx-v3-safe-panel,
+  .sophilux-shell
+    .sx-result-task
+    .sx-result-workspace.sx-r3-single-workspace.sx-v3-result-layout
+    > section.sx-v3-confidential-panel {
+    grid-column: 1;
+    grid-row: auto;
+  }
+}
+
+@media (max-width: 600px) {
+  .sophilux-shell
+    .sx-result-task
+    .sx-v3-result-layout
+    > .sx-r3-single-overview
+    > header.sx-v3-result-heading {
+    align-items: flex-start;
+  }
+
+  .sophilux-shell
+    .sx-result-task
+    .sx-v3-result-layout
+    > .sx-r3-single-overview
+    > header.sx-v3-result-heading
+    h2 {
+    font-size: 29px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-v3-safe-panel .sx-r3-single-body {
+    padding: 12px;
+  }
+
+  .sophilux-shell .sx-result-task .sx-v3-confidential-head {
+    padding: 14px 16px 12px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 C2.2 exception-first structured workspace                     */
+/* Encapsulated under .sophilux-shell .sx-structured-task .sx-c22-*    */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-structured-task .sx-c22-workspace,
+.sophilux-shell .sx-structured-task .sx-c22-layout > *,
+.sophilux-shell .sx-structured-task .sx-c22-identity {
+  min-width: 0;
+  max-width: 100%;
+}
+.sophilux-shell .sx-structured-task .sx-c22-intro {
+  color: var(--sx-ink-soft);
+  max-width: 78ch;
+}
+.sophilux-shell .sx-structured-task .sx-c22-stats {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-stat {
+  border: 1px solid var(--sx-line);
+  border-radius: 12px;
+  background: var(--sx-paper);
+  box-shadow: var(--sx-shadow);
+  min-width: 0;
+  padding: 10px 13px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-stat-total {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: 20px;
+  line-height: 1.2;
+  margin: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c22-stat-number {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.1;
+  margin: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c22-stat-desc {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  margin: 3px 0 0;
+}
+.sophilux-shell .sx-structured-task .sx-c22-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 14px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-table-panel,
+.sophilux-shell .sx-structured-task .sx-c22-inspector,
+.sophilux-shell .sx-structured-task .sx-c22-plan {
+  border: 1px solid var(--sx-line);
+  border-radius: 13px;
+  background: var(--sx-paper);
+  box-shadow: var(--sx-shadow);
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c22-section-title,
+.sophilux-shell .sx-structured-task .sx-c22-inspector-title {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  margin: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c22-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-filter {
+  border-radius: 99px;
+  font-family: var(--sx-sans);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-filter[aria-pressed="true"] {
+  background: var(--sx-rose-deep);
+  border-color: var(--sx-rose-deep);
+  color: var(--sx-paper);
+}
+.sophilux-shell .sx-structured-task .sx-c22-search {
+  border-color: var(--sx-line-strong);
+  font-family: var(--sx-sans);
+}
+/* Tailwind Forms uses appearance:none + currentColor for checked/indeterminate
+   boxes, so accent-color alone leaves them blue. Preserve native input events
+   and the existing check/dash icons; set their actual paint color instead. */
+.sophilux-shell .sx-structured-task .sx-c22-workspace input[type="checkbox"] {
+  color: var(--sx-rose-deep);
+  accent-color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-structured-task .sx-c22-table-region {
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  max-width: 100%;
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c22-table {
+  min-width: 42rem;
+}
+.sophilux-shell .sx-structured-task .sx-c22-th {
+  background: var(--sx-paper-muted);
+  border-bottom: 1px solid var(--sx-line);
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  padding: 9px 8px;
+  text-align: left;
+  text-transform: uppercase;
+  vertical-align: middle;
+}
+.sophilux-shell .sx-structured-task .sx-c22-td {
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  padding: 8px;
+  vertical-align: top;
+}
+.sophilux-shell .sx-structured-task .sx-c22-row-selected .sx-c22-td {
+  background: var(--sx-rose-soft);
+}
+.sophilux-shell .sx-structured-task .sx-c22-column-button {
+  background: transparent;
+  border: 0;
+  color: var(--sx-rose-deep);
+  cursor: pointer;
+  font-family: var(--sx-sans);
+  padding: 1px 0;
+  text-align: left;
+}
+.sophilux-shell .sx-structured-task .sx-c22-column-button:hover {
+  text-decoration: underline;
+}
+.sophilux-shell .sx-structured-task .sx-c22-bulk {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 10px;
+  background: var(--sx-paper-muted);
+  padding: 9px 11px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-bulk-error {
+  color: var(--sx-red);
+}
+.sophilux-shell .sx-structured-task .sx-c22-page-label {
+  color: var(--sx-ink-soft);
+  min-width: 42px;
+  text-align: center;
+}
+.sophilux-shell .sx-structured-task .sx-c22-inspector {
+  padding: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-inspector-facts dt {
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-structured-task .sx-c22-sample {
+  border-top: 1px solid var(--sx-line);
+  padding-top: 9px;
+}
+.sophilux-shell .sx-structured-task .sx-c22-sample-table {
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  max-width: 100%;
+}
+.sophilux-shell .sx-structured-task .sx-c22-sample-cell {
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  overflow-wrap: anywhere;
+  padding: 5px 7px;
+  vertical-align: top;
+}
+.sophilux-shell .sx-structured-task .sx-c22-plan-facts dt {
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-structured-task .sx-c22-gate-reasons {
+  color: var(--sx-rose-deep);
+}
+@media (min-width: 640px) {
+  .sophilux-shell .sx-structured-task .sx-c22-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-structured-task .sx-c22-stats {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .sophilux-shell .sx-structured-task .sx-c22-layout--inspecting {
+    grid-template-columns: minmax(0, 1.9fr) minmax(300px, 1fr);
+  }
+}
+@media (max-width: 1023px) {
+  .sophilux-shell .sx-structured-task .sx-c22-inspector {
+    position: static;
+  }
+  .sophilux-shell .sx-structured-task .sx-c22-stat-total,
+  .sophilux-shell .sx-structured-task .sx-c22-stat-number {
+    font-size: 18px;
+  }
+}
+@media (max-width: 480px) {
+  .sophilux-shell .sx-structured-task .sx-c22-stat {
+    padding: 8px 10px;
+  }
+  .sophilux-shell .sx-structured-task .sx-c22-bulk-controls > div {
+    flex: 1 1 100%;
+  }
+  .sophilux-shell .sx-structured-task .sx-c22-apply,
+  .sophilux-shell .sx-structured-task .sx-c22-page {
+    flex: 1 1 auto;
+  }
+}
+
+/* C2.2 final approved identity responsive: stack option cards before 1100 px;
+   do not alter the former 32-column C2 visual path. */
+@media (max-width: 1100px) {
+  .sophilux-shell .sx-structured-task .sx-c22-identity .sx-v3-structured-option-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .sophilux-shell .sx-structured-task .sx-c22-identity .sx-v3-structured-example-items {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sophilux-shell .sx-structured-task .sx-c22-identity .sx-v3-structured-example-items code {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+}
+
+/* D-026 B2.1: scoped translation of the approved Excel proposal. */
+.sophilux-shell .sx-structured-task .sx-d026-workspace {
+  max-width: 1180px;
+  margin-inline: auto;
+}
+.sophilux-shell .sx-structured-task .sx-d026-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-stat,
+.sophilux-shell .sx-structured-task .sx-d026-card,
+.sophilux-shell .sx-structured-task .sx-d026-identity {
+  min-width: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  background: var(--sx-paper);
+}
+.sophilux-shell .sx-structured-task .sx-d026-stat {
+  padding: 12px 15px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-stat-number {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.sophilux-shell .sx-structured-task .sx-d026-stat-desc,
+.sophilux-shell .sx-structured-task .sx-d026-hint {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-stat-desc {
+  margin: 4px 0 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity {
+  margin-bottom: 16px;
+  padding: 16px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity .sx-v3-structured-step {
+  margin-top: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity .sx-v3-structured-options {
+  margin-top: 8px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity .sx-v3-structured-facts {
+  display: none;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity .sx-v3-structured-option-grid {
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-main,
+.sophilux-shell .sx-structured-task .sx-d026-aside {
+  display: grid;
+  min-width: 0;
+  gap: 14px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-card {
+  padding: 16px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-card h2,
+.sophilux-shell .sx-structured-task .sx-d026-card h3 {
+  margin: 0 0 7px;
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+}
+.sophilux-shell .sx-structured-task .sx-d026-card h2 {
+  font-size: 22px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-card h3 {
+  font-size: 21px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-eyebrow,
+.sophilux-shell .sx-review-task .sx-d026-eyebrow {
+  margin: 0 0 4px;
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+.sophilux-shell .sx-structured-task .sx-d026-section-heading {
+  margin-bottom: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-section-heading p {
+  margin: 4px 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(150px, 0.88fr);
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--sx-line);
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-controls {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 7px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-proposal {
+  color: var(--sx-ink-soft);
+  font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-search,
+.sophilux-shell .sx-structured-task .sx-d026-button,
+.sophilux-shell .sx-structured-task .sx-d026-signal-controls button,
+.sophilux-shell .sx-structured-task .sx-d026-match button,
+.sophilux-shell .sx-structured-task .sx-d026-button-row button {
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 7px;
+  background: white;
+  color: var(--sx-rose-deep);
+  padding: 8px 10px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-search {
+  width: 100%;
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-structured-task .sx-d026-match,
+.sophilux-shell .sx-structured-task .sx-d026-pager,
+.sophilux-shell .sx-structured-task .sx-d026-aside-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid var(--sx-line);
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-button-row,
+.sophilux-shell .sx-structured-task .sx-d026-confirm {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-confirm {
+  margin-top: 14px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-proposal-list {
+  max-height: 330px;
+  overflow: auto;
+  margin: 10px 0;
+  padding: 0;
+  list-style: none;
+}
+.sophilux-shell .sx-structured-task .sx-d026-proposal-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+  gap: 8px;
+  border-top: 1px solid var(--sx-line);
+  padding: 7px 0;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-proposal-list strong {
+  font-weight: 500;
+}
+.sophilux-shell .sx-structured-task .sx-d026-proposal-list .sx-d026-preview-state {
+  grid-column: 1 / -1;
+  justify-self: start;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  background: var(--sx-paper-muted);
+  color: var(--sx-ink-soft);
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.sophilux-shell .sx-structured-task .sx-d026-proposal-list .sx-d026-preview-state.is-chosen {
+  color: var(--sx-sage);
+}
+.sophilux-shell .sx-structured-task .sx-d026-reason,
+.sophilux-shell .sx-structured-task .sx-d026-flag {
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  background: var(--sx-paper-muted);
+  padding: 10px;
+  font-size: 11px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-reason strong {
+  display: block;
+  margin-bottom: 3px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-flag {
+  border-color: #ead7a8;
+  background: #fff7e4;
+}
+.sophilux-shell .sx-structured-task .sx-d026-advanced {
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  background: var(--sx-paper);
+  padding: 11px;
+}
+@media (max-width: 950px) {
+  .sophilux-shell .sx-structured-task .sx-d026-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .sophilux-shell .sx-structured-task .sx-d026-identity .sx-v3-structured-option-grid,
+  .sophilux-shell .sx-structured-task .sx-d026-signal-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-stats {
+    gap: 8px;
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-stat {
+    padding: 9px;
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-stat-desc {
+    font-size: 10px;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* D-025 C2.3 grouped pending review                                   */
+/* Encapsulated under .sophilux-shell .sx-structured-task .sx-c23-*    */
+/* Only existing V3/C2.2 tokens: no new palette, gradient or shadow.   */
+/* ------------------------------------------------------------------ */
+.sophilux-shell .sx-structured-task .sx-c23-panel {
+  min-width: 0;
+  max-width: 100%;
+}
+.sophilux-shell .sx-structured-task .sx-c23-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-eyebrow {
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  margin: 0 0 2px;
+  text-transform: uppercase;
+}
+.sophilux-shell .sx-structured-task .sx-c23-title {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  margin: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-intro,
+.sophilux-shell .sx-structured-task .sx-c23-nav-note,
+.sophilux-shell .sx-structured-task .sx-c23-quiet {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  line-height: 1.6;
+  margin: 4px 0 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-callout {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 9px;
+  background: var(--sx-paper-muted);
+  color: var(--sx-ink);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 10px 0 0;
+  padding: 9px 11px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-metrics {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin: 12px 0 14px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-metric {
+  border: 1px solid var(--sx-line);
+  border-radius: 9px;
+  background: var(--sx-paper-muted);
+  min-width: 0;
+  padding: 10px 12px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-metric strong {
+  color: var(--sx-ink);
+  display: block;
+  font-family: var(--sx-serif);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.sophilux-shell .sx-structured-task .sx-c23-metric span {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+}
+.sophilux-shell .sx-structured-task .sx-c23-families {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-family {
+  align-items: center;
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 9px;
+  color: var(--sx-ink);
+  cursor: pointer;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+  min-width: 0;
+  padding: 11px 12px;
+  text-align: left;
+  width: 100%;
+}
+.sophilux-shell .sx-structured-task .sx-c23-family:hover {
+  background: var(--sx-paper-muted);
+}
+.sophilux-shell .sx-structured-task .sx-c23-family[aria-pressed="true"] {
+  background: var(--sx-rose-soft);
+  border-color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-structured-task .sx-c23-family strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+}
+.sophilux-shell .sx-structured-task .sx-c23-family small {
+  color: var(--sx-ink-soft);
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  margin-top: 2px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-count {
+  color: var(--sx-rose-deep);
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-c23-detail {
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  background: var(--sx-paper);
+  min-width: 0;
+  overflow: hidden;
+}
+.sophilux-shell .sx-structured-task .sx-c23-detail-head {
+  background: var(--sx-paper-muted);
+  border-bottom: 1px solid var(--sx-line);
+  padding: 13px 14px 10px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-detail-title {
+  color: var(--sx-ink);
+  font-family: var(--sx-serif);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.25;
+  margin: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-other,
+.sophilux-shell .sx-structured-task .sx-c23-body {
+  min-width: 0;
+  padding: 13px 14px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-other p {
+  color: var(--sx-ink);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 11px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-chip {
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 5px;
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  padding: 3px 7px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-chip--warn {
+  background: var(--sx-rose-soft);
+  border-color: var(--sx-rose-line);
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-structured-task .sx-c23-toolbar,
+.sophilux-shell .sx-structured-task .sx-c23-pager,
+.sophilux-shell .sx-structured-task .sx-c23-fieldrow,
+.sophilux-shell .sx-structured-task .sx-c23-actions {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: space-between;
+}
+.sophilux-shell .sx-structured-task .sx-c23-toolbar strong {
+  color: var(--sx-ink);
+  font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-page-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-selection {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  margin: 7px 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-tablebox {
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  max-height: 277px;
+  max-width: 100%;
+  min-width: 0;
+  overflow: auto;
+}
+.sophilux-shell .sx-structured-task .sx-c23-table {
+  border-collapse: collapse;
+  font-size: 11px;
+  min-width: 28rem;
+  width: 100%;
+}
+.sophilux-shell .sx-structured-task .sx-c23-table th {
+  background: var(--sx-paper-muted);
+  color: var(--sx-rose-deep);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  padding: 8px 9px;
+  position: sticky;
+  text-align: left;
+  text-transform: uppercase;
+  top: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-table td {
+  border-top: 1px solid var(--sx-line);
+  color: var(--sx-ink);
+  overflow-wrap: anywhere;
+  padding: 7px 9px;
+  vertical-align: top;
+}
+.sophilux-shell .sx-structured-task .sx-c23-table th:first-child,
+.sophilux-shell .sx-structured-task .sx-c23-table td:first-child {
+  width: 4.5rem;
+}
+.sophilux-shell .sx-structured-task .sx-c23-empty {
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-structured-task .sx-c23-panel input[type="checkbox"] {
+  accent-color: var(--sx-rose-deep);
+  color: var(--sx-rose-deep);
+  height: 15px;
+  width: 15px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-name {
+  background: transparent;
+  border: 0;
+  color: var(--sx-rose-deep);
+  cursor: pointer;
+  font-family: var(--sx-sans);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+  padding: 0;
+  text-align: left;
+}
+.sophilux-shell .sx-structured-task .sx-c23-name:hover {
+  text-decoration: underline;
+}
+.sophilux-shell .sx-structured-task .sx-c23-pager {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  margin: 7px 0 12px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-page-label {
+  color: var(--sx-ink-soft);
+  min-width: 42px;
+  text-align: center;
+}
+.sophilux-shell .sx-structured-task .sx-c23-sample {
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 7px;
+  display: grid;
+  gap: 5px;
+  margin-bottom: 11px;
+  padding: 9px 10px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-sample strong {
+  color: var(--sx-ink);
+  font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-sample-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  list-style: none;
+  margin: 2px 0;
+  padding: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-sample-list li {
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line);
+  border-radius: 4px;
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-exceptions {
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 8px;
+  margin: 10px 0;
+  padding: 10px 12px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-exceptions summary {
+  color: var(--sx-rose-deep);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+.sophilux-shell .sx-structured-task .sx-c23-exceptions p {
+  color: var(--sx-ink-soft);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.sophilux-shell .sx-structured-task .sx-c23-exceptions ul {
+  color: var(--sx-ink);
+  font-size: 11px;
+  line-height: 1.5;
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-classify {
+  border-top: 1px solid var(--sx-line);
+  margin-top: 14px;
+  min-width: 0;
+  padding-top: 13px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-classify h5 {
+  color: var(--sx-ink);
+  font-size: 13px;
+  font-weight: 700;
+  margin: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-field {
+  flex: 1 1 210px;
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-c23-field label {
+  color: var(--sx-ink);
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-select {
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 7px;
+  color: var(--sx-ink);
+  font-family: var(--sx-sans);
+  max-width: 100%;
+  padding: 8px;
+  width: 100%;
+}
+.sophilux-shell .sx-structured-task .sx-c23-effect {
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  color: var(--sx-ink);
+  font-size: 12px;
+  line-height: 1.6;
+  margin: 9px 0;
+  padding: 10px 11px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-ack {
+  align-items: flex-start;
+  color: var(--sx-ink);
+  cursor: pointer;
+  display: flex;
+  font-size: 11px;
+  gap: 7px;
+  line-height: 1.5;
+}
+.sophilux-shell .sx-structured-task .sx-c23-ack input {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-actions {
+  justify-content: flex-start;
+  margin-top: 9px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-btn {
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 7px;
+  color: var(--sx-ink);
+  cursor: pointer;
+  font-family: var(--sx-sans);
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 34px;
+  padding: 7px 11px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-btn:hover:not(:disabled) {
+  background: var(--sx-paper-muted);
+}
+.sophilux-shell .sx-structured-task .sx-c23-btn:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.sophilux-shell .sx-structured-task .sx-c23-btn--primary {
+  background: var(--sx-rose-deep);
+  border-color: var(--sx-rose-deep);
+  color: var(--sx-paper);
+}
+.sophilux-shell .sx-structured-task .sx-c23-btn--primary:hover:not(:disabled) {
+  background: var(--sx-ink);
+  border-color: var(--sx-ink);
+}
+.sophilux-shell .sx-structured-task .sx-c23-feedback {
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 7px;
+  color: var(--sx-ink-soft);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 10px 0 0;
+  padding: 8px 10px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-feedback--ok {
+  background: var(--sx-rose-soft);
+  border-color: var(--sx-rose-line);
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-structured-task .sx-c23-feedback--error {
+  border-color: var(--sx-rose-deep);
+  color: var(--sx-red);
+}
+.sophilux-shell .sx-structured-task .sx-c23-risk {
+  border: 1px solid var(--sx-rose-line);
+  border-radius: 8px;
+  background: var(--sx-paper-muted);
+  color: var(--sx-ink);
+  font-size: 12px;
+  line-height: 1.6;
+  margin-top: 13px;
+  min-width: 0;
+  padding: 12px 13px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-risk h4 {
+  color: var(--sx-ink);
+  font-family: var(--sx-sans);
+  font-size: 14px;
+  font-weight: 700;
+  margin: 0 0 4px;
+}
+.sophilux-shell .sx-structured-task .sx-c23-risk p {
+  margin: 4px 0;
+}
+@media (min-width: 640px) {
+  .sophilux-shell .sx-structured-task .sx-c23-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (min-width: 900px) {
+  .sophilux-shell .sx-structured-task .sx-c23-grid {
+    grid-template-columns: minmax(215px, 0.82fr) minmax(0, 1.9fr);
+    gap: 14px;
+  }
+}
+@media (max-width: 899px) {
+  .sophilux-shell .sx-structured-task .sx-c23-families {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 600px) {
+  .sophilux-shell .sx-structured-task .sx-c23-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sophilux-shell .sx-structured-task .sx-c23-metric:last-child {
+    grid-column: 1 / -1;
+  }
+  .sophilux-shell .sx-structured-task .sx-c23-families {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-structured-task .sx-c23-body,
+  .sophilux-shell .sx-structured-task .sx-c23-other,
+  .sophilux-shell .sx-structured-task .sx-c23-detail-head {
+    padding: 11px;
+  }
+  .sophilux-shell .sx-structured-task .sx-c23-field {
+    flex: 1 1 100%;
+  }
+  .sophilux-shell .sx-structured-task .sx-c23-actions .sx-c23-btn {
+    flex: 1 1 auto;
+  }
+}
+
+/* D-026 approved compact identity and search composition. */
+.sophilux-shell .sx-structured-task .sx-d026-identity h2 {
+  font: 600 26px/1.15 var(--sx-serif);
+  margin: 0 0 6px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  align-items: start;
+  gap: 22px;
+  margin-top: 18px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.7fr);
+  gap: 14px;
+  align-items: start;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-fields > div {
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-fields label {
+  display: block;
+  margin: 0 0 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-fields select,
+.sophilux-shell .sx-structured-task .sx-d026-identity-fields input {
+  display: block;
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-structured-task .sx-d026-visit {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 16px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-example {
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  padding: 14px;
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-id-examples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-id-examples > span {
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line);
+  border-radius: 6px;
+  padding: 9px;
+  font-size: 11px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-id-examples code {
+  display: block;
+  font: 600 11px/1.45 var(--sx-sans);
+  color: var(--sx-rose-deep);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-search-tools {
+  display: flex;
+  gap: 9px;
+  align-items: center;
+  margin: 12px 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search {
+  flex: 1;
+  min-width: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info {
+  font-size: 12px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info > span {
+  font-size: 11px;
+  color: var(--sx-ink-soft);
+}
+@media (max-width: 1100px) {
+  .sophilux-shell .sx-structured-task .sx-d026-identity-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 700px) {
+  .sophilux-shell .sx-structured-task .sx-d026-identity-fields,
+  .sophilux-shell .sx-structured-task .sx-d026-id-examples {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-search-tools {
+    flex-wrap: wrap;
+  }
+  .sophilux-shell .sx-structured-task .sx-d026-search-tools .sx-d026-search {
+    flex-basis: 100%;
+  }
+}
+
+/* D-026 B2-A: compact category groups, inline row state and identity warning.
+   Only existing Sophilux tokens: thin uniform --sx-line border, no side bands,
+   no new icons, no shadow. */
+.sophilux-shell .sx-structured-task .sx-d026-group {
+  min-width: 0;
+  margin-top: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-summary {
+  cursor: pointer;
+  list-style: none;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-summary::-webkit-details-marker {
+  display: none;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-line {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-progress {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-shrink: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-chevron {
+  width: 7px;
+  height: 7px;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+  transform: rotate(45deg);
+  margin-right: 3px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group[open] .sx-d026-group-chevron {
+  transform: rotate(225deg);
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-body {
+  padding: 0 4px 8px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-body > .sx-d026-signal-row {
+  padding: 9px 12px;
+  border-top: 1px solid var(--sx-line);
+}
+.sophilux-shell .sx-structured-task .sx-d026-group-body > .sx-d026-signal-row:first-child {
+  border-top: 0;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info > .sx-d026-row-state {
+  width: fit-content;
+  max-width: 100%;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  background: var(--sx-paper-muted);
+  color: var(--sx-ink-soft);
+  padding: 2px 8px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.sophilux-shell .sx-structured-task .sx-d026-signal-info > .sx-d026-row-state.is-chosen {
+  color: var(--sx-sage);
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-alert {
+  margin: 10px 0 0;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-alert strong {
+  display: block;
+  margin-bottom: 3px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-alert ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-identity-alert li {
+  margin-top: 3px;
+}
+@media (max-width: 700px) {
+  .sophilux-shell .sx-structured-task .sx-d026-group-body > .sx-d026-signal-row {
+    padding: 9px 10px;
+  }
+}
+
+.sophilux-shell .sx-structured-task .sx-d026-field {
+  width: 100%;
+  min-width: 0;
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: var(--sx-ink);
+  font-size: 12px;
+}
+/* These are native choice controls, not static proposal labels. */
+.sophilux-shell .sx-structured-task select.sx-d026-field,
+.sophilux-shell .sx-structured-task .sx-d026-identity select {
+  appearance: auto;
+  background-image: none;
+  padding-inline-end: 10px;
+  cursor: pointer;
+}
+.sophilux-shell .sx-structured-task .sx-d026-field:focus-visible {
+  outline: 2px solid var(--sx-rose-deep);
+  outline-offset: 2px;
+}
+
+/* D026 text: approved category-first composition, retaining C1 authority. */
+.sophilux-shell .sx-review-task .sx-d026-text-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-stats > div {
+  min-width: 0;
+  border: 1px solid var(--sx-line);
+  border-radius: 10px;
+  background: var(--sx-paper);
+  padding: 12px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-stats strong {
+  display: block;
+  font-size: 24px;
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-stats span {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-layout .sx-v3-review-aside {
+  padding: 12px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category,
+.sophilux-shell .sx-structured-task .sx-d026-group-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 4px;
+  text-align: left;
+  border-top: 1px solid var(--sx-line);
+  overflow-wrap: anywhere;
+  color: var(--sx-ink);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category[aria-pressed="true"],
+.sophilux-shell .sx-structured-task .sx-d026-group[open] > .sx-d026-group-summary {
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 7px;
+  background: var(--sx-paper-muted);
+  padding: 10px 7px;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category small,
+.sophilux-shell .sx-structured-task .sx-d026-group-summary small {
+  display: block;
+  font-size: 11px;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-review-task .sx-d026-text-category:focus-visible,
+.sophilux-shell .sx-structured-task .sx-d026-group-summary:focus-visible {
+  outline: 2px solid var(--sx-rose-deep);
+  outline-offset: 2px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  border-top: 1px solid var(--sx-line);
+  padding: 10px 4px;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence > div {
+  flex: 1;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence[data-selected="true"] {
+  background: var(--sx-paper-muted);
+  border-radius: 6px;
+}
+.sophilux-shell .sx-review-task .sx-d026-text-occurrence input[type="checkbox"] {
+  color: var(--sx-rose-deep);
+  accent-color: var(--sx-rose-deep);
+  flex: none;
+  margin-top: 4px;
+}
+@media (max-width: 720px) {
+  .sophilux-shell .sx-review-task .sx-d026-text-stats {
+    gap: 6px;
+  }
+  .sophilux-shell .sx-review-task .sx-d026-text-stats > div {
+    padding: 8px;
+  }
+  .sophilux-shell
+    .sx-review-task
+    .sx-d026-text-layout[data-mobile-view="findings"]
+    > .sx-v3-review-main {
+    display: flex;
+  }
+  .sophilux-shell
+    .sx-review-task
+    .sx-d026-text-layout[data-mobile-view="findings"]
+    .sx-review-document,
+  .sophilux-shell
+    .sx-review-task
+    .sx-d026-text-layout[data-mobile-view="findings"]
+    .sx-v3-review-main
+    > section[aria-label="Vista previa"] {
+    display: none;
+  }
+  .sophilux-shell .sx-review-task .sx-d026-text-occurrence {
+    flex-wrap: wrap;
+  }
+}
+
+/* B1 · Entrada ratificada 27/11: ejemplos bajo demanda y selección inequívoca. */
+.sophilux-shell[data-step="input"] .sx-intake-switch button {
+  background: var(--sx-paper);
+  border-color: var(--sx-line-strong);
+  color: var(--sx-rose-deep);
+  min-height: 44px;
+}
+.sophilux-shell[data-step="input"] .sx-intake-switch button[aria-pressed="true"] {
+  background: var(--sx-rose-deep);
+  color: #fff;
+  border-color: var(--sx-rose-deep);
+  box-shadow: none;
+}
+.sophilux-shell[data-step="input"] .sx-intake-switch button[aria-pressed="false"]:hover {
+  background: var(--sx-rose-soft);
+  border-color: var(--sx-rose-deep);
+}
+.sophilux-shell[data-step="input"] .sx-entry-examples-expanded {
+  padding-block: 12px;
+}
+.sophilux-shell[data-step="input"] .sx-entry-examples-expanded .sx-v3-entry-example-list {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.sophilux-shell[data-step="input"] .sx-v3-policy-name {
+  font-family: var(--sx-sans);
+  font-size: 24px;
+  font-weight: 700;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell[data-step="input"] .sx-v3-policy-trigger {
+  background: var(--sx-rose-deep);
+  color: #fff;
+  border-color: var(--sx-rose-deep);
+}
+.sophilux-shell[data-step="input"] .sx-v3-policy-trigger:hover {
+  background: var(--sx-ink);
+  color: #fff;
+}
+.sx-local-privacy {
+  border-top: 1px solid var(--sx-line);
+  background: var(--sx-paper);
+}
+.sx-local-privacy-inner {
+  max-width: 1024px;
+  margin: 0 auto;
+  padding: 24px 16px;
+}
+.sx-local-privacy h2 {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--sx-ink);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--sx-line);
+}
+.sx-local-privacy-list {
+  display: grid;
+  gap: 16px;
+  padding-block: 16px;
+}
+.sx-local-privacy-list li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.sx-local-privacy-list svg {
+  color: var(--sx-rose-deep);
+  flex: none;
+}
+.sx-local-privacy-list h3 {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--sx-ink);
+}
+.sx-local-privacy-list p,
+.sx-local-privacy-limit {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--sx-ink-soft);
+}
+.sx-local-privacy-limit {
+  border-top: 1px solid var(--sx-line);
+  padding-top: 16px;
+}
+@media (max-width: 720px) {
+  .sophilux-shell[data-step="input"] .sx-entry-examples-expanded .sx-v3-entry-example-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sophilux-shell[data-step="input"] .sx-v3-policy-name {
+    font-size: 20px;
+  }
+}
+
+/* Shared brand bar: the work controls live beside the task, not in the brand. */
+.sophilux-shell .sx-sitebar .sx-sitebar-row {
+  padding-block: 14px;
+}
+.sophilux-shell .sx-work-context {
+  max-width: 1350px;
+  margin-inline: auto;
+  padding: 8px 16px;
+  gap: 8px 16px;
+}
+.sophilux-shell .sx-work-context .sx-session-help {
+  flex-basis: 100%;
+}
+.sophilux-shell .sx-entry-clipboard-hint {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--sx-ink-soft);
+}
+@media (max-width: 600px) {
+  .sophilux-shell .sx-sitebar .sx-sitebar-row {
+    padding-block: 8px;
+  }
+  .sophilux-shell .sx-sitebar .sx-brand-name {
+    font-size: 20px;
+  }
+  .sophilux-shell .sx-sitebar .sx-brand-sub {
+    display: block;
+  }
+}
+
+/* B1: compact, contextual inspector. */
+.sophilux-shell .sx-review-inspector {
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 12px;
+  padding: 16px;
+}
+.sx-inspector-heading {
+  min-width: 0;
+}
+.sx-inspector-heading h3 {
+  font-family: var(--sx-sans);
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--sx-rose-deep);
+}
+.sx-inspector-progress {
+  font-size: 12px;
+  color: var(--sx-ink-soft);
+}
+.sx-inspector-facts {
+  display: grid;
+  gap: 12px;
+  margin-top: 12px;
+}
+.sx-inspector-status {
+  justify-self: start;
+  padding: 4px 9px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  color: var(--sx-ink);
+  font-size: 12px;
+  font-weight: 600;
+}
+.sx-inspector-status[data-status="accepted"],
+.sx-inspector-status[data-status="modified"] {
+  color: var(--sx-sage);
+  border-color: var(--sx-sage);
+}
+.sx-inspector-context {
+  background: white;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  padding: 12px;
+}
+.sx-inspector-context dt,
+.sx-inspector-transformation dt {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--sx-ink-soft);
+  margin-bottom: 6px;
+}
+.sx-inspector-context dd {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.sx-inspector-context mark {
+  background: var(--sx-rose-soft);
+  color: var(--sx-ink);
+  border-radius: 3px;
+  padding: 1px 2px;
+  font-weight: 650;
+}
+.sx-inspector-transformation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  background: var(--sx-paper-muted);
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+.sx-inspector-original dd {
+  text-decoration: line-through;
+  color: var(--sx-ink-soft);
+}
+.sx-inspector-proposed dd {
+  color: var(--sx-sage);
+  font-weight: 650;
+}
+.sx-inspector-arrow {
+  color: var(--sx-sage);
+  font-size: 18px;
+}
+.sx-inspector-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: stretch;
+  gap: 8px;
+}
+.sx-inspector-actions > button {
+  flex: 1 1 auto;
+  width: auto;
+  min-height: 40px;
+}
+.sx-inspector-actions > [role="status"],
+.sx-inspector-actions > p {
+  flex-basis: 100%;
+}
+.sx-inspector-replacement {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+.sx-inspector-replacement input {
+  min-width: 0;
+  flex: 1 1 0;
+  width: auto;
+}
+.sx-inspector-replacement button {
+  flex: 0 0 auto;
+  width: auto;
+  min-height: 40px;
+}
+@media (max-width: 480px) {
+  .sx-inspector-actions > button {
+    flex: 1 1 130px;
+  }
+  .sx-inspector-replacement {
+    flex-wrap: wrap;
+  }
+  .sx-inspector-replacement input {
+    flex: 1 1 100%;
+  }
+}
+
+/* B1: presentation only. The gate's derived state and controls are unchanged. */
+.sophilux-shell .sx-gate-task .sx-gate-workspace > header {
+  background: var(--sx-paper);
+  padding: 24px;
+  border: 1px solid var(--sx-line);
+}
+.sophilux-shell .sx-gate-task .sx-gate-workspace > header h2 {
+  font-family: var(--sx-sans);
+  font-size: clamp(24px, 3vw, 32px);
+  font-weight: 650;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-gate-task .sx-gate-checkpoint {
+  box-shadow: none;
+  border-width: 1px;
+  padding: 24px;
+  border-color: var(--sx-sage);
+}
+.sophilux-shell .sx-gate-task .sx-gate-checkpoint[data-attention="true"] {
+  background: var(--sx-rose-soft);
+  border-color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-gate-task .sx-gate-checkpoint[data-attention="false"] {
+  background: var(--sx-paper);
+}
+
+/* B1: category-local selection, never a global acceptance control. */
+.sx-b1-select-all {
+  margin-top: 12px;
+  padding: 12px;
+  background: var(--sx-paper);
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+  display: grid;
+  gap: 5px;
+}
+.sx-b1-select-all input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--sx-rose-deep);
+  flex: none;
+}
+
+/* B1 approved review-card navigation: decisions and movement stay distinct. */
+.sophilux-shell .sx-review-inspector {
+  position: relative;
+}
+.sx-inspector-position {
+  color: var(--sx-ink-soft);
+  font-size: 12px;
+  margin-top: 3px;
+}
+.sx-inspector-navigation {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-block: 8px;
+  gap: 8px;
+}
+.sx-inspector-nav-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 50%;
+  color: var(--sx-rose-deep);
+  background: var(--sx-paper);
+}
+.sx-inspector-nav-arrow:hover:not(:disabled) {
+  background: var(--sx-rose-soft);
+  border-color: var(--sx-rose-deep);
+}
+.sx-inspector-nav-arrow:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+.sx-inspector-dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  margin: 18px 0 4px;
+}
+.sx-inspector-dots span {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sx-line-strong);
+}
+.sx-inspector-dots span[data-current="true"] {
+  width: 8px;
+  height: 8px;
+  background: var(--sx-rose-deep);
+}
+.sx-inspector-note summary {
+  color: var(--sx-rose-deep);
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+}
+.sx-inspector-note label {
+  margin-top: 8px;
+}
+@media (min-width: 1024px) {
+  .sophilux-shell .sx-d026-text-layout .sx-review-inspector {
+    padding-inline: 58px;
+  }
+  .sx-d026-text-layout .sx-inspector-navigation {
+    position: absolute;
+    inset-inline: 8px;
+    top: 190px;
+    pointer-events: none;
+  }
+  .sx-d026-text-layout .sx-inspector-nav-arrow {
+    pointer-events: auto;
+  }
+}
+
+/* B1 · Explicit identity reference and compact local preview. */
+.sx-reference-panel {
+  border-color: var(--sx-line-strong);
+  background: var(--sx-paper);
+}
+.sx-reference-candidates {
+  display: grid;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+}
+.sx-reference-candidates li {
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--sx-line);
+}
+.sx-reference-candidates input,
+.sx-reference-panel input[type="checkbox"] {
+  flex: none;
+  accent-color: var(--sx-rose-deep);
+}
+.sx-reference-preview {
+  margin-top: 12px;
+  padding: 14px;
+  background: #edf3ef;
+  border: 1px solid #cddbd4;
+  border-radius: 9px;
+}
+.sx-reference-preview > strong {
+  color: var(--sx-sage);
+}
+.sx-reference-preview li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  gap: 8px;
+  align-items: center;
+  padding: 7px 0;
+  overflow-wrap: anywhere;
+}
+.sx-reference-preview li > span:first-child {
+  text-decoration: line-through;
+  color: var(--sx-ink-soft);
+}
+.sx-reference-preview li > strong {
+  color: var(--sx-sage);
+}
+
+.sx-b1-blocked-selection {
+  margin-top: 8px;
+  padding: 10px 12px;
+  background: var(--sx-rose-soft);
+  border-radius: 8px;
+  font-size: 13px;
+  color: var(--sx-ink);
+}
+
+/* T3 · two separate confidential products; no implicit download. */
+.sx-confidential-products {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.sx-confidential-product {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 13px 15px;
+  border: 1px solid var(--sx-line-strong);
+  border-radius: 8px;
+  background: var(--sx-paper);
+  color: var(--sx-ink);
+}
+.sx-confidential-product strong,
+.sx-confidential-product small {
+  display: block;
+}
+.sx-confidential-product small {
+  margin-top: 4px;
+  color: var(--sx-ink-soft);
+  font-size: 12px;
+}
+.sx-confidential-product svg {
+  color: var(--sx-rose-deep);
+  flex: none;
+}
+.sx-confidential-product:hover:not(:disabled) {
+  background: var(--sx-paper-muted);
+  border-color: var(--sx-rose-deep);
+}
+.sx-confidential-product:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* B2 canonical Safe table: bounded pages, local horizontal scrolling only. */
+.sophilux-shell .sx-result-task .sx-b2-table-preview {
+  border-color: var(--sx-line);
+  background: var(--sx-paper);
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll {
+  max-width: 100%;
+  overflow: auto;
+  border: 1px solid var(--sx-line);
+  border-radius: 8px;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll th,
+.sophilux-shell .sx-result-task .sx-b2-table-scroll td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--sx-line);
+  text-align: left;
+  vertical-align: top;
+  min-width: 90px;
+  max-width: 320px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-scroll th {
+  background: var(--sx-paper-muted);
+  font-weight: 600;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-preview button {
+  border: 1px solid var(--sx-line);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+.sophilux-shell .sx-result-task .sx-b2-table-preview button:disabled {
+  opacity: 0.5;
+}
+
+/* B2: decisions stay within their existing Sophilux field row. */
+.sophilux-shell .sx-structured-task .sx-d026-signal-controls:has(.sx-d026-inline-resolution),
+.sophilux-shell .sx-structured-task .sx-d026-signal-controls:has(> .sx-d026-hint) {
+  flex-direction: column;
+  align-items: stretch;
+}
+.sophilux-shell .sx-structured-task .sx-d026-inline-resolution {
+  min-width: 0;
+  padding-top: 3px;
+  font-size: 12px;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-structured-task .sx-d026-inline-resolution summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.sophilux-shell .sx-structured-task .sx-d026-inline-field {
+  display: grid;
+  gap: 4px;
+  margin: 7px 0;
+  min-width: 0;
+}
+
+/* Astra A04/A05: bounded dialog, real actions in the workspace, readable labels. */
+.sophilux-shell .sx-v3-policy-dialog {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 32px);
+  overflow: hidden;
+  padding: 0;
+}
+.sophilux-shell .sx-v3-policy-dialog-body {
+  padding: 20px 24px 12px;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.sophilux-shell .sx-v3-policy-dialog-actions {
+  flex: 0 0 auto;
+  margin: 0;
+  border-top: 1px solid var(--sx-line);
+  padding: 12px 24px;
+  background: #faf8f5;
+}
+.sophilux-shell .sx-v3-policy-choice {
+  min-height: 0;
+  gap: 5px;
+}
+.sophilux-shell .sx-policy-full-rules {
+  font-size: 13px;
+  color: var(--sx-ink);
+  padding: 10px 0;
+  border-top: 1px solid var(--sx-line);
+}
+.sophilux-shell .sx-policy-full-rules summary {
+  cursor: pointer;
+  font-weight: 650;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-policy-full-rules > div {
+  margin-block: 8px;
+}
+.sophilux-shell .sx-cells-task .sx-cells-next-actions {
+  flex-basis: 100%;
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+}
+.sophilux-shell .sx-cells-next-actions [aria-label="Siguientes acciones"] {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.sophilux-shell .sx-cells-reprocess {
+  font-size: 13px;
+  color: var(--sx-ink-soft);
+}
+.sophilux-shell .sx-cells-reprocess summary {
+  cursor: pointer;
+  color: var(--sx-rose-deep);
+}
+.sophilux-shell .sx-cells-reprocess > p {
+  margin-block: 6px;
+}
+.sophilux-shell .sx-structured-task .sx-d026-treatment-description {
+  display: block;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.sophilux-shell .sx-structured-task .sx-d026-field {
+  max-width: 100%;
+}
+@media (min-width: 1024px) {
+  .sophilux-shell
+    .sx-review-task
+    .sx-v3-review-main
+    .sx-review-document
+    [role="group"][aria-label="Texto del documento con hallazgos"] {
+    max-height: 320px;
+    overflow-y: auto;
+    scrollbar-gutter: stable;
+  }
+}
+@media (max-width: 700px) {
+  .sophilux-shell .sx-v3-policy-dialog {
+    max-height: calc(100dvh - 20px);
+  }
+  .sophilux-shell .sx-v3-policy-dialog-body {
+    padding: 14px 14px 8px;
+  }
+  .sophilux-shell .sx-v3-policy-dialog-actions {
+    flex-direction: row;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+  .sophilux-shell .sx-v3-policy-dialog-actions > button {
+    flex: 1;
+    padding-inline: 8px;
+  }
+  .sophilux-shell .sx-v3-policy-options {
+    margin-block: 12px 8px;
+    gap: 7px;
+  }
+  .sophilux-shell .sx-v3-policy-choice {
+    padding: 10px;
+  }
+  .sophilux-shell .sx-v3-policy-choice[aria-checked="true"] {
+    padding: 9px;
+  }
+}
+.sophilux-shell .sx-structured-task .sx-d026-text-review-status {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }

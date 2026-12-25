@@ -13,13 +13,12 @@ import {
   applyDecision,
   createSessionFromEngineTextAsync,
   getFinalText,
+  withNarrativeDeletionMarker,
   type ReviewSession,
 } from "./review/review-domain";
 import { buildConfidentialAudit } from "./output/confidential-audit";
-import {
-  CONFIDENTIAL_AUDIT_WARNING_LINE,
-  serializeConfidentialAudit,
-} from "./output/confidential-audit-serializer";
+import { serializeHumanConfidentialAudit } from "./output/confidential-report";
+import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "./output/confidential-audit-serializer";
 import { buildSafeOutput, serializeSafeOutput } from "./output/safe-output";
 import type { Job } from "./domain/job";
 
@@ -44,7 +43,7 @@ vi.mock("./domain/job", async (importOriginal) => {
 });
 
 const SYNTHETIC_NOTE = "Synthetic clinical note for deterministic tests.";
-const LOCAL_ONLY_FACT = /el procesamiento se ejecuta localmente en su navegador/i;
+const LOCAL_ONLY_FACT = /el procesamiento se ejecuta localmente en tu navegador/i;
 
 /**
  * Quiet shell (issue #84): the five-step pipeline navigation is gone. Task
@@ -52,6 +51,8 @@ const LOCAL_ONLY_FACT = /el procesamiento se ejecuta localmente en su navegador/
  * helpers read the new accessible names without weakening any assertion.
  */
 function taskButton(name: string) {
+  if (name === "Comprobación de privacidad")
+    document.querySelector("details.sx-privacy-diagnostic")?.setAttribute("open", "");
   return screen.getByRole("button", { name });
 }
 
@@ -77,6 +78,16 @@ function createTextJob() {
  * The Result action is fail-closed: neither direct (D-024) nor via the gate
  * affordance may exist while the export gate is not satisfied.
  */
+function confirmPolicyChange(element: HTMLElement, value: string, accepted = true) {
+  const confirmation = vi.spyOn(window, "confirm").mockReturnValue(accepted);
+  try {
+    fireEvent.change(element, { target: { value } });
+    return confirmation.mock.calls.length;
+  } finally {
+    confirmation.mockRestore();
+  }
+}
+
 function expectNoResultAction() {
   expect(screen.queryByRole("button", { name: "Ver resultado" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Ir al resultado" })).not.toBeInTheDocument();
@@ -112,8 +123,8 @@ async function seedRealPdfJs(): Promise<void> {
   // Same seam as the adapter tests: in the jsdom/Node environment pdf.js runs
   // a fake worker on the main thread via the documented pdfjsWorker global.
   const [pdfjs, worker] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.js"),
-    import("pdfjs-dist/legacy/build/pdf.worker.js"),
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
   ]);
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
   window.pdfjsLib = pdfjs as unknown as PdfJsLib;
@@ -162,11 +173,9 @@ describe("App shell", () => {
     render(<App />);
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
     expect(screen.getByText(LOCAL_ONLY_FACT)).toBeInTheDocument();
-    expect(screen.getByLabelText("Política de privacidad:")).toBeInTheDocument();
-    expect(screen.getByRole("option", { name: "Estándar" }) as HTMLOptionElement).toHaveProperty(
-      "selected",
-      true
-    );
+    expect(screen.queryByLabelText("Política de privacidad:")).toBeNull();
+    expect(screen.getByText("Estándar", { selector: ".sx-v3-policy-name" })).toBeVisible();
+    expect(screen.getByRole("banner")).not.toHaveTextContent("Aún no hay trabajo");
     // Issue #84 correction (spec F): the internal job kind is not permanent
     // chrome — not even as a placeholder while no job exists.
     expect(screen.queryByText("Type:")).not.toBeInTheDocument();
@@ -210,7 +219,9 @@ describe("App shell", () => {
     expect(JSON.stringify(job.source)).not.toContain("Texto pegado");
 
     // The visible header still presents the Spanish label for that same Job.
-    expect(screen.getByRole("banner")).toHaveTextContent("Trabajo: Texto pegado");
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).toHaveTextContent(
+      "Trabajo: Texto pegado"
+    );
   });
 
   it("creates a structured job and classifies its columns in the Configure workspace (T20 #24)", async () => {
@@ -229,8 +240,12 @@ describe("App shell", () => {
     expect(screen.getByText("labs.csv")).toBeInTheDocument();
     // A files job keeps its literal filename in the header; only the
     // pasted-text source presents the Spanish label.
-    expect(screen.getByRole("banner")).toHaveTextContent("Trabajo: labs.csv");
-    expect(screen.getByRole("banner")).not.toHaveTextContent("Texto pegado");
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).toHaveTextContent(
+      "Trabajo: labs.csv"
+    );
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).not.toHaveTextContent(
+      "Texto pegado"
+    );
 
     // The structured job lands directly in its real Configure workspace (the
     // parsed canonical configuration arrives asynchronously).
@@ -264,7 +279,9 @@ describe("App shell", () => {
     expect(job.source.files.map((file) => file.name)).toEqual(["labs.csv"]);
     expect(JSON.stringify(job.source)).not.toContain("Texto pegado");
 
-    expect(screen.getByRole("banner")).toHaveTextContent("Trabajo: labs.csv");
+    expect(screen.getByRole("region", { name: "Contexto del trabajo" })).toHaveTextContent(
+      "Trabajo: labs.csv"
+    );
   });
 
   it("surfaces the typed domain error instead of guessing a job kind", async () => {
@@ -295,9 +312,7 @@ describe("App shell", () => {
     await waitForReviewWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Nuevo trabajo" }));
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
-    expect(
-      screen.getByRole("heading", { level: 2, name: "¿Qué vamos a revisar?" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Entrada de texto" })).toBeInTheDocument();
     expectNoResultAction();
   });
 
@@ -342,7 +357,12 @@ describe("App shell", () => {
 
     createTextJob();
     await waitForReviewWorkspace();
-    expect(screen.getByRole("heading", { level: 2, name: "Revisión" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: "Protege la identidad. Conserva el dato clínico.",
+      })
+    ).toBeInTheDocument();
 
     fireEvent.click(taskButton("Comprobación de privacidad"));
     expect(
@@ -413,11 +433,9 @@ describe("App shell", () => {
 // intake semantic stays frozen (the domain tests remain the authority).
 // ---------------------------------------------------------------------------
 describe("App input workspace (UX-PILOT-01 #52)", () => {
-  it("frames the empty Input as one ¿Qué vamos a revisar? task", () => {
+  it("frames the empty Input as one Entrada de texto task", () => {
     render(<App />);
-    expect(
-      screen.getByRole("heading", { level: 2, name: "¿Qué vamos a revisar?" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { level: 2, name: "Entrada de texto" })).toBeInTheDocument();
     expect(screen.getByText(/texto o archivos, no ambos/i)).toBeInTheDocument();
   });
 
@@ -492,7 +510,7 @@ describe("App input workspace (UX-PILOT-01 #52)", () => {
     selectFiles([new File(["nota"], "historia.txt")]);
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "Use una sola entrada por trabajo: texto pegado o archivos, no ambos."
+      "Usa una sola entrada por trabajo: texto pegado o archivos, no ambos."
     );
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
   });
@@ -557,7 +575,7 @@ describe("App review workspace (T07)", () => {
       .getAllByRole("list", { name: /hallazgos/i })[0]
       .querySelector("button") as HTMLElement;
     fireEvent.click(firstDetection);
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     expect(screen.getByRole("status", { name: /progreso de la revisión/i })).toHaveTextContent(
       "Aceptadas: 1"
     );
@@ -673,7 +691,7 @@ describe("App privacy gate (T08 U3)", () => {
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -715,7 +733,7 @@ describe("App privacy gate (T08 U3)", () => {
     await createReviewJob();
     const list = screen.getAllByRole("list", { name: /hallazgos/i })[0];
     fireEvent.click(within(list).queryAllByRole("button")[0] as HTMLElement);
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     const pending = pendingCount();
     expect(pending).toBeGreaterThan(0);
 
@@ -738,7 +756,9 @@ describe("App privacy gate (T08 U3)", () => {
     // Ordinary single-item journey: the last review decision -> Result in ONE
     // transition. The Privacy Gate stop is no longer mandatory.
     fireEvent.click(taskButton("Ver resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // The Privacy Gate is not hidden, deleted or disabled: it stays an enabled,
     // optional destination reachable from Review (G-HP2: no new destination).
@@ -774,7 +794,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -792,7 +812,10 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     // not achieved by disabling the control (requirement 6).
     const policySelect = screen.getByLabelText("Política de privacidad:");
     expect(policySelect).toBeEnabled();
-    fireEvent.change(policySelect, { target: { value: "strict" } });
+    expect(confirmPolicyChange(policySelect, "strict", false)).toBe(1);
+    expect(policySelect).toHaveValue("standard");
+    expect(taskButton("Ir al resultado")).toBeEnabled();
+    expect(confirmPolicyChange(policySelect, "strict")).toBe(1);
 
     // State behavior, not the control: export is blocked again because the
     // derived review-dependent state was reset in the same transition.
@@ -810,6 +833,10 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
 
     // Completing the review again re-opens the gate, which reports the NEW
     // policy factually — the old review was never relabelled to it.
+    const marker = screen.queryByRole("checkbox", {
+      name: /Mostrar XXX donde se elimina información/,
+    });
+    if (marker instanceof HTMLInputElement && marker.checked) fireEvent.click(marker);
     acceptAllDetections();
     fireEvent.click(taskButton("Comprobación de privacidad"));
     expect(taskButton("Ir al resultado")).toBeEnabled();
@@ -825,14 +852,14 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     expect(pendingCount()).toBe(0);
     // D-024 direct path: Review → Result without a mandatory Gate stop.
     fireEvent.click(taskButton("Ver resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // REAL policy change from the Result: the session-dependent authorization
     // is invalidated (setPolicy keeps the flow position, the hook drops the
     // session), so ExportStep unmounts into the unavailable state.
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
 
     // No stale Safe download surface remains. ExportStep's own workspace
     // carries `data-result-state`; the shell's generic unavailable step does
@@ -874,9 +901,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     fireEvent.click(taskButton("Comprobación de privacidad"));
     expect(taskButton("Ir al resultado")).toBeEnabled();
 
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "standard" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "standard");
 
     expect(taskButton("Ir al resultado")).toBeEnabled();
     const facts = screen.getByRole("status", { name: /datos de la disponibilidad de la salida/i });
@@ -896,7 +921,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     }
 
     const policySelect = screen.getByLabelText("Política de privacidad:") as HTMLSelectElement;
-    fireEvent.change(policySelect, { target: { value: "external-ai" } });
+    confirmPolicyChange(policySelect, "external-ai");
     expect(policySelect.value).toBe("external-ai");
     expect((screen.getByRole("option", { name: "IA externa" }) as HTMLOptionElement).selected).toBe(
       true
@@ -915,9 +940,7 @@ describe("App policy change vs an existing review (PR #40 corrective C1+C2)", ()
     render(<App />);
     createTextJob();
     await waitForReviewWorkspace();
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "longitudinal-research" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "longitudinal-research");
 
     // Selecting the policy does not start review or open the export gate: the
     // previous session was invalidated, the review restart stays explicit and
@@ -961,7 +984,7 @@ describe("App single-item Result revisit provenance (issue #84 correction)", () 
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -973,7 +996,9 @@ describe("App single-item Result revisit provenance (issue #84 correction)", () 
     await createReviewJob();
     acceptAllDetections();
     fireEvent.click(taskButton("Ver resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
 
     // A brand-new Job replaces the current one entirely (fresh domain id).
     fireEvent.click(taskButton("Nuevo trabajo"));
@@ -1018,7 +1043,14 @@ describe("App document intake (T06)", () => {
         name: /12345678A/,
       })
     );
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+    // D-025 UX-F01: the finished Review deliberately REPLACES Accept with a
+    // completion notice, while allowing correction of a previous decision.
+    // The pending intent is still tested across Job identity by re-opening
+    // Conservar original on this already-reviewed detection.
+    expect(screen.getByRole("status", { name: "Revisión completada" })).toHaveTextContent(
+      "Todas las propuestas revisadas"
+    );
+    expect(screen.queryByRole("button", { name: "Aceptar propuesta" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^Conservar original$/ }));
     const oldConfirm = screen.getByRole("button", { name: "Sí, conservar original" });
     fireEvent.click(screen.getByRole("button", { name: "Nuevo trabajo" }));
@@ -1113,6 +1145,21 @@ describe("App document intake (T06)", () => {
     expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
   });
 
+  it("refuses a partially covered PDF in Spanish, names the page and creates no job (RC-B 01)", async () => {
+    await seedRealPdfJs();
+    render(<App />);
+    selectFiles([fixtureFile("sample-mixed-text-image.pdf")]);
+    fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
+    const alert = await screen.findByRole("alert", {}, { timeout: 10_000 });
+    // The refusal is presented as a Spanish failure + remedy, names the page
+    // the adapter verified, and never invites a remote OCR service.
+    expect(alert).toHaveTextContent(/contenido visual que no se puede verificar/i);
+    expect(alert).toHaveTextContent(/en la página 2/i);
+    expect(alert).toHaveTextContent(/capa de texto completa/i);
+    expect(alert).not.toHaveTextContent(/servicio|remoto|en línea/i);
+    expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
+  });
+
   it("creates a document job from the text-bearing PDF fixture", async () => {
     await seedRealPdfJs();
     render(<App />);
@@ -1147,7 +1194,7 @@ describe("App export step (T08 U4)", () => {
     "Paciente: Roberto Díaz\nRevisado por la Dra. Elena Vidal el 03/07/2025. Contacto: 654321987.";
 
   const SAFE_BUTTON = "Descargar como TXT (.txt)";
-  const AUDIT_BUTTON = "Descargar auditoría confidencial (.txt)";
+  const AUDIT_BUTTON = "Descargar informe de auditoría";
   const AUDIT_CONFIRM = "Confirmar descarga confidencial";
 
   type CapturedDownload = { readonly fileName: string; readonly blob: Blob };
@@ -1200,7 +1247,7 @@ describe("App export step (T08 U4)", () => {
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
     }
   }
 
@@ -1212,13 +1259,16 @@ describe("App export step (T08 U4)", () => {
     acceptAllDetections();
     fireEvent.click(taskButton("Comprobación de privacidad"));
     fireEvent.click(taskButton("Ir al resultado"));
-    expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeInTheDocument();
   }
 
   /** Pure-domain replica: the same engine, text and decisions as the App flow. */
   async function replicaSession(note: string): Promise<ReviewSession> {
     const session = await createSessionFromEngineTextAsync(note, "standard");
-    let next = session;
+    // Match the narrative deletion default of the real App entry point.
+    let next = withNarrativeDeletionMarker(session, true);
     for (const detection of next.detections) {
       next = applyDecision(next, detection.id, "accepted");
     }
@@ -1227,7 +1277,12 @@ describe("App export step (T08 U4)", () => {
 
   /** The audit's Session line is per-session; normalize it for comparison. */
   function normalizeAudit(text: string): string {
-    return text.replace(/^Session: .*$/m, "Session: <session>");
+    return text
+      .replace(/^Sesión: [^.]+\./m, "Sesión: <session>.")
+      .replace(
+        /det-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}-[0-9a-f]+/gi,
+        "<detection-id>"
+      );
   }
 
   it("renders two separate download actions with the confidential warning on Export", async () => {
@@ -1258,6 +1313,7 @@ describe("App export step (T08 U4)", () => {
       // Job 1: complete review and download its confidential audit.
       await completeReviewToExport(JOB1_NOTE);
       fireEvent.click(screen.getByRole("button", { name: AUDIT_BUTTON }));
+      fireEvent.change(screen.getByLabelText("Formato de informe"), { target: { value: "txt" } });
       fireEvent.click(screen.getByRole("button", { name: AUDIT_CONFIRM }));
       const audit1 = await textOf(captured.downloads[0]);
       expect(captured.downloads[0].fileName).toBe("auditoria-confidencial.txt");
@@ -1270,6 +1326,7 @@ describe("App export step (T08 U4)", () => {
       expect(screen.getByText("Aún no hay trabajo")).toBeInTheDocument();
       await completeReviewToExport(JOB2_NOTE);
       fireEvent.click(screen.getByRole("button", { name: AUDIT_BUTTON }));
+      fireEvent.change(screen.getByLabelText("Formato de informe"), { target: { value: "txt" } });
       fireEvent.click(screen.getByRole("button", { name: AUDIT_CONFIRM }));
       fireEvent.click(screen.getByRole("button", { name: SAFE_BUTTON }));
 
@@ -1288,7 +1345,9 @@ describe("App export step (T08 U4)", () => {
       // session 2 replica ONLY (same engine, same text, same decisions).
       const replica2 = await replicaSession(JOB2_NOTE);
       expect(normalizeAudit(audit2)).toBe(
-        normalizeAudit(serializeConfidentialAudit(buildConfidentialAudit(replica2)))
+        normalizeAudit(
+          serializeHumanConfidentialAudit(buildConfidentialAudit(replica2), "standard")
+        )
       );
       // And job 2's Safe Output equals its own canonical final text.
       expect(safe2).toBe(serializeSafeOutput(buildSafeOutput(replica2)));
@@ -1312,9 +1371,7 @@ describe("App export step (T08 U4)", () => {
       // flow oracle — so it must not be used here).
       fireEvent.click(taskButton("Comprobación de privacidad"));
       fireEvent.click(taskButton("Ir al resultado"));
-      fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-        target: { value: "standard" },
-      });
+      confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "standard");
 
       fireEvent.click(screen.getByRole("button", { name: SAFE_BUTTON }));
       const after = await textOf(captured.downloads[1]);
@@ -1347,14 +1404,18 @@ describe("App document batch (T17 #21 WU-C2)", () => {
   }
 
   /** Complete the ACTIVE document's mandatory decisions via restored. */
-  function completeActiveDocument() {
+  function completeActiveDocument(restore = true) {
     fireEvent.click(screen.getByRole("button", { name: "Pendientes" }));
     for (;;) {
       const lists = screen.queryAllByRole("list", { name: "Hallazgos" });
       const first = lists[0] ? within(lists[0]).queryAllByRole("button")[0] : undefined;
       if (!first) break;
       fireEvent.click(first);
-      fireEvent.click(screen.getByRole("button", { name: /^Conservar original$/ }));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: restore ? /^Conservar original$/ : /^Aceptar propuesta$/,
+        })
+      );
       const confirm = screen.queryByRole("button", { name: "Sí, conservar original" });
       if (confirm) fireEvent.click(confirm);
     }
@@ -1380,7 +1441,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     expect(selector).toHaveTextContent("historia-buena.txt");
     expect(selector).toHaveTextContent(/historia-buena\.txt — Requiere revisión/);
     expect(selector).toHaveTextContent(/corrupt\.docx — Error/);
-    expect(selector).toHaveTextContent(/no se pudo interpretar/i);
+    expect(selector).toHaveTextContent(/estructura no válida o no compatible/i);
     // The failed item exposes no review button (no session exists).
     expect(within(selector).queryByRole("button", { name: /corrupt\.docx/ })).toBeNull();
 
@@ -1395,13 +1456,13 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     expect(within(batchList).getByText("corrupt.docx")).toBeInTheDocument();
     expect(batchList).toHaveTextContent(/historia-buena\.txt: Requiere revisión/);
     expect(batchList).toHaveTextContent(/corrupt\.docx: Error/);
-    expect(batchList).toHaveTextContent(/no se pudo interpretar/i);
+    expect(batchList).toHaveTextContent(/estructura no válida o no compatible/i);
 
     const failedAlert = screen
       .getAllByRole("alert")
       .find((alert) => /corrupt\.docx/.test(alert.textContent ?? ""));
     expect(failedAlert).toBeDefined();
-    expect(failedAlert).toHaveTextContent(/no se pudo interpretar/i);
+    expect(failedAlert).toHaveTextContent(/estructura no válida o no compatible/i);
 
     // REC-07 #87: the batch Result stays reachable while the artifact is
     // unauthorized — it communicates blocked without enabling production.
@@ -1491,8 +1552,12 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     const deferred = new Promise<string>((resolve) => {
       resolveText = resolve;
     });
-    // A File-like whose read only resolves when the oracle says so.
-    const slowFile = { name: "doc-a.txt", text: () => deferred } as unknown as File;
+    // A File-like whose BYTE read only resolves when the oracle says so
+    // (RC-B 01: the adapters decode bytes, never `Blob.text()`).
+    const slowFile = {
+      name: "doc-a.txt",
+      arrayBuffer: () => deferred.then((text) => new TextEncoder().encode(text).buffer),
+    } as unknown as File;
 
     selectFiles([slowFile, new File([BATCH_NOTE_B], "doc-b.txt")]);
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
@@ -1530,7 +1595,10 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     const deferred = new Promise<string>((resolve) => {
       resolveText = resolve;
     });
-    const slowFile = { name: "doc-a.txt", text: () => deferred } as unknown as File;
+    const slowFile = {
+      name: "doc-a.txt",
+      arrayBuffer: () => deferred.then((text) => new TextEncoder().encode(text).buffer),
+    } as unknown as File;
     selectFiles([slowFile, new File([BATCH_NOTE_B], "doc-b.txt")]);
     fireEvent.click(screen.getByRole("button", { name: "Crear trabajo" }));
     await waitFor(() => expect(documentSelector()).toHaveTextContent(/doc-b\.txt/));
@@ -1575,9 +1643,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     // Remedy loop: a REAL supported policy change (standard → strict) resets the
     // processing-derived item state. The read text is policy-INDEPENDENT, so the
     // items return to queued WITH their held text.
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
 
     // Re-processing runs from the SAME held read text instead of dead-ending
     // on a missing source.
@@ -1626,9 +1692,7 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     expect(resultWarning).toHaveTextContent("Originales conservados:");
     expect(resultWarning).not.toHaveTextContent("Carmen Sánchez");
     expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeDisabled();
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();
@@ -1642,15 +1706,15 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     ]);
     await waitForReviewWorkspace();
 
-    // Complete BOTH documents → batch review complete, zero error items.
-    completeActiveDocument();
+    // Accept transformations in BOTH documents; review completion alone does not authorize Safe.
+    completeActiveDocument(false);
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Todos (2)" })).toBeInTheDocument()
     );
     fireEvent.click(screen.getByRole("button", { name: "Todos (2)" }));
     expect(documentSelector()).toHaveTextContent(/doc-a\.txt — Completado/);
     fireEvent.click(within(documentSelector()).getByRole("button", { name: /doc-b\.txt/ }));
-    completeActiveDocument();
+    completeActiveDocument(false);
     await waitFor(() => expect(documentSelector()).toHaveTextContent(/doc-b\.txt — Completado/));
 
     // Privacy Gate: review is complete and the exact current batch-session
@@ -1676,11 +1740,11 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Todos (2)" }));
     expect(documentSelector()).toHaveTextContent(/doc-a\.txt — Completado/);
     expect(documentSelector()).toHaveTextContent(/doc-b\.txt — Completado/);
-  });
+  }, 15000); // Two real document reviews, worker startup and return navigation; not a performance SLA.
 });
 
 describe("App structured Configure workspace (T20 #24)", () => {
-  it("forwards current structured kept-original facts to Result and re-derives after correction/policy replacement", async () => {
+  it("blocks structured kept-original identifiers at Gate and re-derives after correction/policy replacement", async () => {
     createStructuredJob("NHC,CampoLibre\nP-001,DNI 12345678A");
     await screen.findByRole("table", { name: /lista de clasificación de columnas/i });
     fireEvent.click(rowSelectButton("CampoLibre"));
@@ -1702,18 +1766,14 @@ describe("App structured Configure workspace (T20 #24)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Sí, conservar original" }));
     expect(
       screen.getByRole("status", { name: "Progreso de la revisión de texto libre" })
-    ).toHaveTextContent("Revisión de texto libre preparada: Sí");
+    ).toHaveTextContent("Revisión de texto libre preparada: No");
     fireEvent.click(
       screen.getByRole("button", { name: "Continuar a la comprobación de privacidad" })
     );
-    await waitFor(() => expect(taskButton("Ir al resultado")).toBeEnabled());
-    fireEvent.click(taskButton("Ir al resultado"));
-    const warning = screen.getByRole("region", { name: "Originales conservados deliberadamente" });
-    expect(warning).toHaveTextContent("IDENTIFICADOR: 1");
-    expect(warning).not.toHaveTextContent("12345678A");
-    expect(
-      screen.getByRole("button", { name: "Descargar salida estructurada segura (.csv)" })
-    ).toBeEnabled();
+    await waitFor(() => expect(taskButton("Ir al resultado")).toBeDisabled());
+    const risk = screen.getByRole("region", { name: "Evaluación del resultado y riesgo residual" });
+    expect(risk).toHaveTextContent("Hallazgos que requieren resolución");
+    expect(risk).not.toHaveTextContent("12345678A");
     fireEvent.click(screen.getByRole("button", { name: "Volver a la revisión" }));
     await screen.findByRole("list", { name: "Hallazgos" }, { timeout: 10_000 });
     fireEvent.click(
@@ -1721,18 +1781,13 @@ describe("App structured Configure workspace (T20 #24)", () => {
         name: /12345678A/,
       })
     );
-    fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Continuar a la comprobación de privacidad" })
-    );
-    await waitFor(() => expect(taskButton("Ir al resultado")).toBeEnabled());
-    fireEvent.click(taskButton("Ir al resultado"));
+    fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
+    await waitFor(() => expect(taskButton("Ver resultado")).toBeEnabled());
+    fireEvent.click(taskButton("Ver resultado"));
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText("Política de privacidad:"), {
-      target: { value: "strict" },
-    });
+    confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
     ).not.toBeInTheDocument();
@@ -1786,9 +1841,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
       screen.getByRole("status", { name: /datos de la configuración estructurada/i })
     ).toHaveTextContent("Exportación estructurada preparada: No");
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "insensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "insensitive"
+      )
+    ).toBe(1);
     // Resolving unknown alone is NOT enough: the date column still has no
     // accepted disposition until a human assigns it an explicit date role.
     expect(
@@ -1807,9 +1865,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
     createStructuredJob(CSV);
     await screen.findByRole("table", { name: /lista de clasificación de columnas/i });
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "insensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "insensitive"
+      )
+    ).toBe(1);
     fireEvent.click(rowSelectButton("Fecha_Nac"));
     fireEvent.change(screen.getByLabelText("Rol de fecha para Fecha_Nac"), {
       target: { value: "birth" },
@@ -1836,9 +1897,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
     // Reach the ready structured Result once: explicit Unknown resolution and
     // an explicit date role make the preparation ready.
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "insensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "insensitive"
+      )
+    ).toBe(1);
     fireEvent.click(rowSelectButton("Fecha_Nac"));
     fireEvent.change(screen.getByLabelText("Rol de fecha para Fecha_Nac"), {
       target: { value: "birth" },
@@ -1895,9 +1959,12 @@ describe("App structured Configure workspace (T20 #24)", () => {
     createStructuredJob(CSV);
     await screen.findByRole("table", { name: /lista de clasificación de columnas/i });
     fireEvent.click(rowSelectButton("CampoLibre"));
-    fireEvent.change(screen.getByLabelText("Clasificación del revisor para CampoLibre"), {
-      target: { value: "sensitive" },
-    });
+    expect(
+      confirmPolicyChange(
+        screen.getByLabelText("Clasificación del revisor para CampoLibre"),
+        "sensitive"
+      )
+    ).toBe(1);
     fireEvent.click(rowSelectButton("Fecha_Nac"));
     fireEvent.change(screen.getByLabelText("Rol de fecha para Fecha_Nac"), {
       target: { value: "visit" },

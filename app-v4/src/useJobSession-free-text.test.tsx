@@ -112,8 +112,12 @@ describe("WU-C bridge — run installs job-scoped cell sessions and gates Safe o
     acceptActiveCell(result);
     // One cell decided: Safe stays blocked on the other cell.
     expect(result.current.job?.outputs.safeOutputReady).toBe(false);
-    act(() => result.current.selectFreeTextCell(1));
+    // Completing the first cell advances to the next pending cell, without deciding it.
     expect(result.current.structuredFreeTextActive).toBe(1);
+    expect(
+      result.current.structuredFreeText?.cells[1].ok &&
+        canFinalize(result.current.structuredFreeText.cells[1].session)
+    ).toBe(false);
     acceptActiveCell(result);
 
     expect(result.current.job?.outputs.safeOutputReady).toBe(true);
@@ -233,7 +237,8 @@ describe("WU-C bridge — configuration change that alters the cell set invalida
       result.current.overrideStructuredColumn(1, "insensitive");
     });
     expect(result.current.structuredFreeText).toBeNull();
-    expect(result.current.job?.outputs.safeOutputReady).toBe(true);
+    expect(result.current.structured?.configuration.columns[1].requiresReview).toBe(true);
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
   });
 });
 
@@ -287,7 +292,7 @@ function setupRoutedAllBlank() {
   return result;
 }
 
-describe("WU-C bridge — an all-blank routed free-text column has no required session", () => {
+describe("D026 E4b bridge — external grid mutation cannot erase routed free-text cells", () => {
   it("is still fail-closed before the run (companion negative)", () => {
     const result = setupRoutedAllBlank();
     expect(result.current.structuredFreeText).toBeNull();
@@ -295,20 +300,17 @@ describe("WU-C bridge — an all-blank routed free-text column has no required s
     expect(result.current.structured?.preparation.status).toBe("blocked");
   });
 
-  it("reaches ready with no session created and a blank Safe cell", async () => {
+  it("keeps the immutable source and requires review of both original cells despite caller mutation", async () => {
     const result = setupRoutedAllBlank();
     await act(async () => {
       await result.current.runStructuredFreeTextReview({ engineLoader: stubLoader() });
     });
-    // The run installed a current empty free-text state: no cell session.
-    expect(result.current.structuredFreeText?.cells.length).toBe(0);
-    expect(result.current.job?.outputs.safeOutputReady).toBe(true);
-    expect(result.current.structured?.preparation.status).toBe("ready");
-    if (result.current.structured?.preparation.status !== "ready") return;
-    const safeIndex = result.current.structured.preparation.output.safe.headers.indexOf("Notas");
-    expect(safeIndex).toBeGreaterThanOrEqual(0);
-    expect(
-      result.current.structured.preparation.output.safe.rows.map((row) => row[safeIndex])
-    ).toEqual([null, null]);
+    expect(result.current.structured?.configuration.grid.rows.map((row) => row[1])).toEqual([
+      "Nota de Carmen Sánchez del lunes",
+      "Seguimiento de Carmen Sánchez",
+    ]);
+    expect(result.current.structuredFreeText?.cells.length).toBe(2);
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
+    expect(result.current.structured?.preparation.status).toBe("blocked");
   });
 });

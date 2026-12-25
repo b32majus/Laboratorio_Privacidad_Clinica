@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * REC-07 #87 — batch Result readiness + Safe summary CSV journey.
  *
@@ -78,10 +79,10 @@ function failureInputs(): { name: string; mimeType: string; buffer: Buffer }[] {
 /** Complete the currently open document's single pending detection. */
 async function acceptOpenDetection(page: Page): Promise<void> {
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
 }
 
 const countOccurrences = (haystack: string, needle: string): number =>
@@ -99,6 +100,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await selectFiles(page, [...syntheticDocuments(), ...failureInputs()]);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
 
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Trabajo: 12 archivos");
   const docList = page.getByRole("list", { name: "Estado de los documentos del lote" });
   const filters = page.getByRole("group", { name: "Filtrar documentos del lote" });
   await expect(filters.getByRole("button", { name: /^Necesitan atención \(12\)/ })).toBeVisible();
@@ -106,7 +108,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   // --- Blocked Result: reachable while unauthorized, zero artifact -----------
   // The batch Result is reached through the Privacy Gate (the Gate stays an
   // intact, visitable checkpoint in the path — no direct review skip).
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 2"
   );
@@ -139,7 +141,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   expect(downloads).toBe(0);
 
   // --- Privacy Gate stays visitable in the path ------------------------------
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 2"
   );
@@ -173,6 +175,12 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
   await expect(page.getByRole("heading", { name: "Listo para usar" })).toBeVisible();
+  await expect(page.getByLabel("Resumen del lote")).toContainText("Con error activo: 0");
+  await expect(page.getByLabel("Resumen del lote")).toContainText("Retirados: 2");
+  await expect(
+    page.getByText("Incluidos en el resultado: 10 · Retirados por error: 2")
+  ).toBeVisible();
+  await expect(page.getByText(/no garantiza una reconstrucción unívoca/)).toBeVisible();
   await expect(page.locator('[data-variant="primary"]')).toHaveCount(1);
 
   const [csvDownload] = await Promise.all([

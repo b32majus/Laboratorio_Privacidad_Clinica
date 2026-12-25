@@ -21,7 +21,12 @@
 import { inflateSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { PdfRepresentationError, SAFE_PDF_FILENAME, buildSafePdfBytes } from "./pdf-builder";
+import {
+  PdfRepresentationError,
+  SAFE_PDF_FILENAME,
+  buildSafePdfBytes,
+  findPdfRepresentationError,
+} from "./pdf-builder";
 
 interface PdfTextItem {
   str: string;
@@ -43,8 +48,8 @@ let pdfjs: PdfJsApi;
 
 beforeAll(async () => {
   const [lib, worker] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.js"),
-    import("pdfjs-dist/legacy/build/pdf.worker.js"),
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
   ]);
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
   pdfjs = lib as unknown as PdfJsApi;
@@ -186,12 +191,18 @@ describe("unsupported characters refuse with zero artifact", () => {
     { label: "griega omega", char: "Ω", codePoint: 0x3a9 },
     { label: "CJK", char: "中", codePoint: 0x4e2d },
     { label: "emoji", char: "😀", codePoint: 0x1f600 },
+    { label: "acento descompuesto", char: "\u0301", codePoint: 0x301 },
+    { label: "símbolo clínico mayor o igual", char: "≥", codePoint: 0x2265 },
     { label: "tabulador", char: "\t", codePoint: 0x9 },
     { label: "NUL", char: "\u0000", codePoint: 0x0 },
   ];
 
   for (const { label, char, codePoint } of unsupported) {
     it(`refuses ${label} (U+${codePoint.toString(16).toUpperCase()})`, async () => {
+      expect(findPdfRepresentationError(`texto representable ${char} texto`)).toMatchObject({
+        code: "UNSUPPORTED_CHARACTER",
+        codePoint,
+      });
       const build = buildSafePdfBytes(`texto representable ${char} texto`);
       await expect(build).rejects.toBeInstanceOf(PdfRepresentationError);
       await expect(build).rejects.toMatchObject({
@@ -261,4 +272,10 @@ describe("source boundary — no second content channel", () => {
   it("exposes exactly one declared content parameter", () => {
     expect(buildSafePdfBytes.length).toBe(1);
   });
+});
+
+it("F-037 accepts the same precomposed Spanish and clinical glyphs that the builder renders", async () => {
+  const text = "Evaluación: 37 °C. Dosis 2,5 mg; ± 1 µg.\r\nEvolución estable.";
+  expect(findPdfRepresentationError(text)).toBeNull();
+  expect((await buildSafePdfBytes(text)).byteLength).toBeGreaterThan(0);
 });

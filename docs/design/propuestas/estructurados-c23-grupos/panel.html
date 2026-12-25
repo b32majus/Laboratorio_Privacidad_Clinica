@@ -1,0 +1,104 @@
+<section class="card c23" id="c23" aria-labelledby="c23-title">
+  <div class="c23-head">
+    <div>
+      <div class="eyebrow">Paso complementario · Nuevo diseño C2.3</div>
+      <h2 id="c23-title">Resolver pendientes por grupos de columnas</h2>
+      <p class="hint">Después de tratar los identificadores, reúne variables que parecen pertenecer a una misma familia. Solo se clasifican las que tú confirmes.</p>
+    </div>
+    <span class="c23-step">Decisiones por familias · Propuesta</span>
+  </div>
+  <p class="c23-intro"><strong>Agrupar no equivale a clasificar.</strong> Las cabeceras parecidas se muestran juntas para facilitar tu revisión, pero la aplicación no presupone que su contenido sea clínico o que sea seguro conservarlo.</p>
+  <div class="c23-metrics" aria-label="Resumen de clasificación simulada">
+    <div class="c23-metric"><strong id="c23-pending">396</strong><span>Pendientes de clasificación en la maqueta</span></div>
+    <div class="c23-metric"><strong id="c23-candidates">0</strong><span>Candidatas agrupables, sin decisión</span></div>
+    <div class="c23-metric"><strong id="c23-decided">0</strong><span>Clasificadas expresamente por ti</span></div>
+  </div>
+  <div class="c23-grid">
+    <nav class="c23-families" aria-label="Familias candidatas de columnas" id="c23-families">
+      <button class="c23-family" type="button" data-c23-group="NAD" aria-pressed="true"><span><strong>Familia NAD_*</strong><small>Coincidencia por cabecera, no por contenido</small></span><span class="c23-count">—</span></button>
+      <button class="c23-family" type="button" data-c23-group="NAT" aria-pressed="false"><span><strong>Familia NAT_*</strong><small>Coincidencia por cabecera, no por contenido</small></span><span class="c23-count">—</span></button>
+      <button class="c23-family" type="button" data-c23-group="OTHER" aria-pressed="false"><span><strong>Otras columnas</strong><small>No hay una familia justificable para clasificarlas juntas</small></span><span class="c23-count">—</span></button>
+      <p class="c23-intro">La detección de familias es una ayuda visual. <strong>No selecciona automáticamente una categoría de privacidad.</strong> Las excepciones aparecen apartadas con su motivo.</p>
+    </nav>
+    <article class="c23-detail" aria-label="Detalle de la familia seleccionada">
+      <div class="c23-detail-head">
+        <h3 id="c23-family-title">Familia NAD_* · revisión conjunta</h3>
+        <p id="c23-family-intro">Estas columnas comparten prefijo. Comprueba su significado antes de clasificarlas.</p>
+      </div>
+      <div class="c23-body">
+        <div class="c23-chips">
+          <span class="c23-chip" id="c23-total">— columnas</span>
+          <span class="c23-chip" id="c23-eligible">— candidatas</span>
+          <span class="c23-chip warn" id="c23-excluded">— excepciones apartadas</span>
+        </div>
+        <div id="c23-group-work">
+          <div class="c23-toolbar">
+            <strong>Columnas que incluirás en esta decisión</strong>
+            <div class="page-actions">
+              <button class="btn" type="button" id="c23-select-all">Seleccionar candidatas</button>
+              <button class="btn" type="button" id="c23-clear">Quitar selección</button>
+            </div>
+          </div>
+          <div class="c23-tablebox" role="region" tabindex="0" aria-label="Miembros de la familia, desplazable">
+            <table class="c23-table">
+              <thead><tr><th>Incluir</th><th>Columna original</th><th>Estado</th></tr></thead>
+              <tbody id="c23-members"></tbody>
+            </table>
+          </div>
+          <div class="c23-pager">
+            <span id="c23-range">—</span>
+            <div class="page-actions">
+              <button class="btn" type="button" id="c23-prev">Anterior</button>
+              <span id="c23-page">1/1</span>
+              <button class="btn" type="button" id="c23-next">Siguiente</button>
+            </div>
+          </div>
+          <div class="c23-sample" id="c23-sample" hidden aria-live="polite">
+            <strong id="c23-sample-title">Muestra ficticia</strong>
+            <span id="c23-sample-value">—</span>
+            <span class="c23-quiet">Ejemplo inventado, no procede de ningún archivo clínico. Siempre oculto hasta que lo solicites.</span>
+            <button class="btn" type="button" id="c23-hide-sample">Ocultar muestra</button>
+          </div>
+          <details class="c23-exceptions" id="c23-exceptions">
+            <summary id="c23-exception-summary">Columnas apartadas: 0</summary>
+            <p>No entran en «Seleccionar candidatas», aunque compartan prefijo. Primero habría que resolver su riesgo o corregir el grupo.</p>
+            <ul id="c23-exception-list"></ul>
+          </details>
+          <div class="c23-classify">
+            <h4>Una única clasificación para las columnas que hayas seleccionado</h4>
+            <p class="hint">Solo afecta a los miembros incluidos. Las excluidas y las restantes permanecen pendientes.</p>
+            <div class="c23-fieldrow">
+              <div class="c23-field">
+                <label for="c23-class">Clasificación que autorizas para este conjunto</label>
+                <select id="c23-class">
+                  <option value="">Elegir clasificación…</option>
+                  <option value="sensitive">Sensible · dato clínico del estudio</option>
+                  <option value="insensitive">No sensible · dato sin carácter personal</option>
+                  <option value="quasi">Cuasi-identificador · puede contribuir a identificar</option>
+                </select>
+              </div>
+              <span class="c23-quiet" id="c23-selected-count">0 columnas seleccionadas</span>
+            </div>
+            <div class="c23-effect" id="c23-effect" role="status">Elige una clase y selecciona miembros para ver el tratamiento que V4 propondría. Nada se aplica automáticamente.</div>
+            <label class="c23-ack" for="c23-confirm"><input type="checkbox" id="c23-confirm"/><span>He revisado la familia y sus excepciones. Confirmo que las columnas seleccionadas comparten esta clasificación. Entiendo que «Conservar» no significa anonimizar.</span></label>
+            <div class="c23-actions">
+              <button class="btn primary" type="button" id="c23-apply" disabled>Confirmar clasificación</button>
+              <button class="btn" type="button" id="c23-undo" disabled>Deshacer última decisión del grupo</button>
+            </div>
+            <p id="c23-feedback" class="c23-feedback" role="status">Ninguna clasificación aplicada todavía.</p>
+          </div>
+        </div>
+        <div id="c23-other-message" hidden>
+          <p>Estas cabeceras no pertenecen a una familia claramente homogénea. Deben revisarse por su significado, con las herramientas de selección y clasificación específicas.</p>
+          <p class="c23-quiet">No existe aquí un botón para considerar seguras las demás columnas.</p>
+        </div>
+      </div>
+    </article>
+  </div>
+  <div class="c23-risk" role="status">
+    <h3>Antes del resultado: dos comprobaciones diferentes</h3>
+    <p><strong>1. Decisiones y transformaciones:</strong> resolver clases y acciones compatibles con V4. En esta maqueta los botones solo simulan la decisión humana; no escriben en V4.</p>
+    <p><strong>2. Riesgo del conjunto:</strong> valorar fechas, combinaciones de cuasi-identificadores, valores poco frecuentes y contenido textual. Esta evaluación <strong>todavía no está implementada ni certificada</strong>.</p>
+    <p><strong>Resultado bloqueado en el prototipo.</strong> Una familia clasificada como sensible puede conservarse para el estudio, pero eso no demuestra que el archivo resultante sea anónimo.</p>
+  </div>
+</section>

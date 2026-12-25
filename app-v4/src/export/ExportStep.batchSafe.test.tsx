@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Writer-phase UI witness for the REC-07 #88 batch Safe deliverables.
  *
@@ -91,8 +92,8 @@ let pdfjs: PdfJsApi;
 
 beforeAll(async () => {
   const [lib, worker] = await Promise.all([
-    import("pdfjs-dist/legacy/build/pdf.js"),
-    import("pdfjs-dist/legacy/build/pdf.worker.js"),
+    import("pdfjs-dist/legacy/build/pdf.mjs"),
+    import("pdfjs-dist/legacy/build/pdf.worker.mjs"),
   ]);
   (globalThis as { pdfjsWorker?: unknown }).pdfjsWorker = worker;
   pdfjs = lib as unknown as PdfJsApi;
@@ -145,13 +146,11 @@ function readyTwo(): { job: Job; sessions: Record<number, ReviewSession> } {
   let job = buildBatchJob(["informe-a.txt", "informe-b.txt"]);
   job = completeItem(job, 0, "Contenido sintético A.");
   job = completeItem(job, 1, "Contenido sintético B.");
-  return {
-    job: derivedBatch(job),
-    sessions: {
-      0: plainSession("Contenido sintético A.", "ui-0"),
-      1: plainSession("Contenido sintético B.", "ui-1"),
-    },
+  const sessions = {
+    0: plainSession("Contenido sintético A.", "ui-0"),
+    1: plainSession("Contenido sintético B.", "ui-1"),
   };
+  return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
 }
 
 function pendingBatchJob(): Job {
@@ -380,20 +379,22 @@ describe("ready Result hierarchy: one primary ZIP, secondary consolidated + CSV"
     }
   });
 
-  it("disables the per-document actions when the session set is unavailable (CSV unaffected)", async () => {
-    const { job } = readyTwo();
-    const captured = captureDownloads();
+  it("blocks every Safe action when the exact session set is unavailable", () => {
+    const { job } = readyTwo(),
+      captured = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} />);
-      expect(RESULT_STATE("ready")).not.toBeNull();
+      expect(RESULT_STATE("blocked")).not.toBeNull();
       expect(
-        screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" })
-      ).toBeDisabled();
+        screen.queryByRole("button", { name: "Descargar documentos seguros (.zip)" })
+      ).toBeNull();
       expect(
-        screen.getByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
-      ).toBeDisabled();
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
-      expect(captured.downloads).toHaveLength(1);
+        screen.queryByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
+      ).toBeNull();
+      const csv = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      expect(csv).toBeDisabled();
+      fireEvent.click(csv);
+      expect(captured.downloads).toHaveLength(0);
     } finally {
       captured.restore();
     }
@@ -446,14 +447,12 @@ describe("all-or-nothing refusal per action (planted PDF-unrepresentable charact
   function unrepresentable(): { job: Job; sessions: Record<number, ReviewSession> } {
     let job = buildBatchJob(["ok.txt", "griego.txt"]);
     job = completeItem(job, 0, "Contenido sintético A.");
-    job = completeItem(job, 1, "Dosis de prueba con alfa.");
-    return {
-      job: derivedBatch(job),
-      sessions: {
-        0: plainSession("Contenido sintético A.", "refusal-0"),
-        1: plainSession("Dosis de prueba α 10 mg.", "refusal-1"),
-      },
+    job = completeItem(job, 1, "Dosis de prueba α 10 mg.");
+    const sessions = {
+      0: plainSession("Contenido sintético A.", "refusal-0"),
+      1: plainSession("Dosis de prueba α 10 mg.", "refusal-1"),
     };
+    return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
   }
 
   it("the ZIP refuses with zero download and a non-PHI failure", async () => {
@@ -461,14 +460,14 @@ describe("all-or-nothing refusal per action (planted PDF-unrepresentable charact
     const captured = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} batchSessions={sessions} />);
-      fireEvent.click(screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" }));
+      const zip = screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" });
+      expect(zip).toBeDisabled();
+      fireEvent.click(zip);
       await flushAsyncWork();
 
       expect(captured.downloads).toHaveLength(0);
-      const feedback = actionFeedback();
-      expect(feedback).not.toBeNull();
-      expect(feedback).toHaveAttribute("role", "alert");
-      expect(feedback).toHaveTextContent("No se pudieron generar los documentos seguros del lote.");
+      expect(screen.getByText(/Documento 2.*U\+03B1/)).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeEnabled();
       expect(document.body.textContent).not.toContain("α");
     } finally {
       captured.restore();
@@ -480,13 +479,13 @@ describe("all-or-nothing refusal per action (planted PDF-unrepresentable charact
     const captured = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} batchSessions={sessions} />);
-      fireEvent.click(
-        screen.getByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
-      );
+      const pdf = screen.getByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" });
+      expect(pdf).toBeDisabled();
+      fireEvent.click(pdf);
       await flushAsyncWork();
 
       expect(captured.downloads).toHaveLength(0);
-      expect(actionFeedback()).toHaveTextContent("No se pudo generar el PDF consolidado del lote.");
+      expect(screen.getByText(/Documento 2.*U\+03B1/)).toBeInTheDocument();
       expect(document.body.textContent).not.toContain("α");
     } finally {
       captured.restore();
@@ -591,13 +590,11 @@ describe("no-leak adversary through the downloaded artifacts", () => {
     let job = buildBatchJob([FILENAME_SENTINEL, "informe-b.txt"]);
     job = completeItem(job, 0, source);
     job = completeItem(job, 1, "Segundo documento sintético sin marcas.");
-    return {
-      job: derivedBatch(job),
-      sessions: {
-        0: session0,
-        1: plainSession("Segundo documento sintético sin marcas.", "ui-adversarial-1"),
-      },
+    const sessions = {
+      0: session0,
+      1: plainSession("Segundo documento sintético sin marcas.", "ui-adversarial-1"),
     };
+    return { job: boundBatchFixture(derivedBatch(job), sessions), sessions };
   }
 
   it("the ZIP exposes neither source names nor non-surviving content", async () => {
@@ -665,7 +662,11 @@ describe("async/current-authority witness: stale completion and unmount download
     let other = buildBatchJob(["otro-a.txt", "otro-b.txt"]);
     other = completeItem(other, 0, "Contenido sintético A.");
     other = completeItem(other, 1, "Contenido sintético B.");
-    const otherReady = derivedBatch(other);
+    const otherSessions = Object.freeze({
+      0: plainSession("Contenido sintético A.", "new-job-0"),
+      1: plainSession("Contenido sintético B.", "new-job-1"),
+    });
+    const otherReady = boundBatchFixture(derivedBatch(other), otherSessions);
     expect(otherReady.id).not.toBe(job.id);
     const captured = captureDownloads();
     let resolveGeneration!: (bytes: Uint8Array) => void;
@@ -680,7 +681,7 @@ describe("async/current-authority witness: stale completion and unmount download
 
       // The Job is replaced while generation is awaited: the captured
       // authority (old job reference) is stale when generation completes.
-      view.rerender(<ExportStep job={otherReady} review={null} batchSessions={sessions} />);
+      view.rerender(<ExportStep job={otherReady} review={null} batchSessions={otherSessions} />);
       resolveGeneration(new Uint8Array([1, 2, 3]));
       await flushUntilSettled(
         () => actionFeedback()?.textContent === "La revisión cambió; no se descargó ningún archivo."
@@ -750,6 +751,7 @@ describe("removed-item Result: ZIP holds only completed bodies, CSV keeps the hi
     job = completeItem(job, 1, "Contenido sintético B.");
     job = derivedBatch(removeBatchItem(job, 0));
     const sessions = { 1: plainSession("Contenido sintético B.", "removed-ui-1") };
+    job = boundBatchFixture(job, sessions);
 
     const captured = captureDownloads();
     try {

@@ -14,7 +14,7 @@ import { App } from "./App";
  */
 const SYNTHETIC_NOTE = "Synthetic clinical note for deterministic policy guidance tests.";
 const POLICY_NAMES = ["Estándar", "IA externa", "Investigación longitudinal", "Estricta"] as const;
-const LOCAL_ONLY_FACT = /el procesamiento se ejecuta localmente en su navegador/i;
+const LOCAL_ONLY_FACT = /el procesamiento se ejecuta localmente en tu navegador/i;
 const FORBIDDEN_CLAIM =
   /anonymous|anonymi[sz]ed|GDPR|LOPDGDD|certified|complian(t|ce)|k-anonymity|differential privacy|an[oó]nim[oa]|anonimizad|certificad|cumplimient|k-anonimato|privacidad diferencial/i;
 
@@ -61,34 +61,19 @@ function guidanceItems(): HTMLElement[] {
   );
 }
 
-describe("Policy guidance before a job exists (POLICY-01 #56)", () => {
-  it("shows all four guidance entries with an honest note instead of a job-kind availability", () => {
+describe("B1 · guidance before a job exists", () => {
+  it("keeps data handling separate from work policy and exposes all four choices on demand", () => {
     render(<App />);
-    // CORA-84-01: the detailed four-policy cards are on demand, collapsed by
-    // default below the operational workspace; the honest no-availability
-    // note stays permanently visible while collapsed.
-    expect(
-      screen.queryByRole("list", { name: "Guía de políticas de privacidad" })
-    ).not.toBeInTheDocument();
-    expect(guidanceRegion()).toHaveTextContent(
-      /cree un trabajo para ver qué políticas están disponibles para su tipo/i
-    );
-    expect(guidanceItems()).toHaveLength(4);
-    // No job kind exists yet, so neither availability state is claimed.
-    expect(within(guidanceRegion()).queryByText("Disponible")).not.toBeInTheDocument();
-    expect(
-      within(guidanceRegion()).queryByText("No disponible para este tipo de trabajo")
-    ).not.toBeInTheDocument();
-  });
-
-  it("shows factual no-job copy with no invented positioning and a job-type qualifier", () => {
-    render(<App />);
-    const region = guidanceRegion();
-    // No unsubstantiated qualitative characterization (the old "Balanced").
-    expect(region.textContent ?? "").not.toMatch(/\bbalanced\b|\bequilibrad[oa]\b/i);
-    for (const item of guidanceItems()) {
-      expect(item).toHaveTextContent(/tipo de trabajo/i);
-    }
+    const privacy = screen.getByRole("region", { name: "Privacidad y responsabilidad de uso" });
+    expect(privacy).toHaveTextContent("Procesamiento íntegramente local");
+    expect(privacy).toHaveTextContent(/no se envía a servidores/i);
+    expect(privacy).toHaveTextContent(/no garantiza por sí sola su anonimización/i);
+    expect(screen.queryByRole("button", { name: "Guía detallada de políticas" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Elegir política" }));
+    const dialog = screen.getByRole("dialog", { name: /cómo utilizarás el resultado/i });
+    expect(within(dialog).getAllByRole("radio")).toHaveLength(4);
+    expect(dialog).toHaveTextContent(/dependen del tipo de información/i);
+    expect(within(dialog).queryByText("Disponible")).toBeNull();
   });
 });
 
@@ -246,11 +231,10 @@ describe("Policy guidance on structured jobs (POLICY-01 #56)", () => {
       "Requiere una columna explícita de identificador de paciente."
     );
 
-    // External AI / Longitudinal Research: per-patient shift + age bands, and
-    // therefore an explicit patient-ID column requirement.
-    expect(externalAi).toHaveTextContent(/desfase determinista por paciente/i);
+    // D026: only Longitudinal Research requires a per-patient shift.
+    expect(externalAi).toHaveTextContent(/nivel de mes/i);
     expect(externalAi).toHaveTextContent(/bandas de edad en el evento/i);
-    expect(externalAi).toHaveTextContent(
+    expect(externalAi).not.toHaveTextContent(
       "Requiere una columna explícita de identificador de paciente."
     );
     expect(longitudinal).toHaveTextContent(/desfase de fecha de visita por paciente/i);
@@ -315,6 +299,7 @@ describe("Policy guidance accessibility (POLICY-01 #56)", () => {
 describe("Policy guidance responsive layout (POLICY-01 #56)", () => {
   it("renders the guidance list with the responsive grid tokens (stacked on narrow screens)", () => {
     render(<App />);
+    createTextJob();
     expandGuidanceDetails();
     const list = screen.getByRole("list", { name: "Guía de políticas de privacidad" });
     expect(list).toHaveClass("sm:grid-cols-2");

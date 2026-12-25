@@ -23,6 +23,7 @@
  * (no timestamps, no randomness in the generated artifact).
  */
 import { CONFIDENTIAL_AUDIT_WARNING_LINE } from "../output/confidential-audit-serializer";
+import { isConfidentialAudit, type ConfidentialAudit } from "../output/confidential-audit";
 import { isSafeDataset } from "./csv-writer";
 import type {
   StructuredConfidentialCorrespondence,
@@ -63,7 +64,15 @@ export class XlsxExportError extends Error {
   }
 }
 
-const VALID_DISPOSITIONS = ["date-age", "pseudonymize", "remove", "study-id", "free-text"] as const;
+const VALID_DISPOSITIONS = [
+  "date-age",
+  "age-band",
+  "pseudonymize",
+  "generalize-entity",
+  "remove",
+  "study-id",
+  "free-text",
+] as const;
 
 function isCorrespondence(value: unknown): value is StructuredConfidentialCorrespondence {
   if (typeof value !== "object" || value === null) return false;
@@ -271,7 +280,11 @@ export function buildConfidentialXlsxBytes(lib: XlsxLib, confidential: unknown):
     ["policy", confidential.policyId],
     ["correspondence_columns", String(confidential.columns.length)],
     ["date_age_columns", String(totals.dateAge)],
+    ...(totals.ageBand && totals.ageBand > 0 ? [["age_band_columns", String(totals.ageBand)]] : []),
     ["pseudonymize_columns", String(totals.pseudonymize)],
+    ...(totals.generalizeEntity && totals.generalizeEntity > 0
+      ? [["generalize_entity_columns", String(totals.generalizeEntity)]]
+      : []),
     ["remove_columns", String(totals.remove)],
     ["study_id_columns", String(totals.studyId)],
     ["free_text_columns", String(totals.freeText)],
@@ -281,5 +294,76 @@ export function buildConfidentialXlsxBytes(lib: XlsxLib, confidential: unknown):
     [CONFIDENTIAL_WARNING_SHEET_NAME, buildSheet(lib, warningGrid)],
     [CONFIDENTIAL_CORRESPONDENCE_SHEET_NAME, buildSheet(lib, correspondenceGrid)],
     [CONFIDENTIAL_METADATA_SHEET_NAME, buildSheet(lib, metadataGrid)],
+  ]);
+}
+
+/** A two-column, literal-string correspondence worksheet. A warning sheet
+ * makes the handling boundary explicit without adding columns to the data. */
+export const NARRATIVE_CORRESPONDENCE_XLSX_FILENAME = "correspondencias-confidenciales.xlsx";
+export function buildNarrativeCorrespondenceXlsxBytes(
+  lib: XlsxLib,
+  audit: ConfidentialAudit
+): Uint8Array {
+  if (!isConfidentialAudit(audit)) throw new XlsxExportError("Auditoría confidencial no válida");
+  const identityRows: string[][] = [["Identificador original", "Código asignado"]];
+  const otherRows: string[][] = [["Valor original", "Valor sustituido"]];
+  // Only explicitly selected reference groups qualify. Never infer a reference
+  // from a PAC-like replacement, detection type, or matching original alone.
+  const referenceIds = new Set(
+    (audit.identityGroups ?? [])
+      .filter((group) => group.referenceKind !== undefined)
+      .flatMap((group) => group.memberIds)
+  );
+  const identitySeen = new Set<string>();
+  const otherSeen = new Set<string>();
+  for (const entry of audit.mapping) {
+    if (
+      (entry.status !== "accepted" && entry.status !== "modified") ||
+      entry.replacement === undefined ||
+      entry.original === entry.replacement
+    )
+      continue;
+    const pair = [entry.original, entry.replacement];
+    if (
+      pair.some(
+        (value) =>
+          value.length > 32767 ||
+          /[\u0000-\u0008\u000B\u000C\u000E-\u001F\uD800-\uDFFF\uFFFE\uFFFF]/u.test(value)
+      )
+    )
+      throw new XlsxExportError("Valor no representable en una celda Excel");
+    const isReference = referenceIds.has(entry.detectionId);
+    const seen = isReference ? identitySeen : otherSeen;
+    const rows = isReference ? identityRows : otherRows;
+    const key = JSON.stringify(pair);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push(pair);
+  }
+  if (identityRows.length > 1048576 || otherRows.length > 1048576)
+    throw new XlsxExportError("Demasiadas correspondencias para Excel");
+  return writeWorkbook(lib, [
+    [
+      "Aviso confidencial",
+      buildSheet(
+        lib,
+        stringsToGrid([
+          [CONFIDENTIAL_AUDIT_WARNING_LINE],
+          ["Contiene valores identificativos originales. Solo uso interno autorizado."],
+          ["Conservar separado del resultado preparado. No compartir junto al resultado."],
+          [
+            "XXX, valores vacíos y sustituciones muchos-a-uno no permiten reversión automática inequívoca.",
+          ],
+          [
+            "Cada pestaña deduplica parejas exactas. Consulte la auditoría detallada para cada aparición.",
+          ],
+          [
+            "Identidad del paciente: referencias confirmadas en el selector. Las demás transformaciones aparecen en Otras correspondencias.",
+          ],
+        ])
+      ),
+    ],
+    ["Identidad del paciente", buildSheet(lib, stringsToGrid(identityRows))],
+    ["Otras correspondencias", buildSheet(lib, stringsToGrid(otherRows))],
   ]);
 }

@@ -36,7 +36,9 @@ import {
   getFinalText,
   getPendingDetections,
   getPreview,
+  getVisitHeadingPlan,
   getProgress,
+  resolveSpan,
   ReviewSessionError,
   type ReviewSession,
 } from "../../../js/domain/review-session.js";
@@ -57,6 +59,7 @@ export {
   getPendingDetections,
   getPreview,
   getProgress,
+  resolveSpan,
   ReviewSessionError,
 };
 
@@ -170,12 +173,36 @@ export async function startReviewSessionAsync(
   // date-shift state only for the `v4.date-shift` policy) is threaded here so
   // the date-shift policy completes instead of failing closed; a policy with
   // no shift state still cannot silently fall back to `standard`.
-  return createSessionFromEngineTextAsync(
+  const session = await createSessionFromEngineTextAsync(
     text,
     job.policyId,
     load,
     createInitialProcessingContext(job, job.policyId)
   );
+  return withNarrativeDeletionMarker(session, true);
+}
+
+/** The per-document presentation of explicit removals is canonical session state. */
+export function withNarrativeDeletionMarker(
+  session: ReviewSession,
+  enabled: boolean
+): ReviewSession {
+  if ((session.deletionMarker === "XXX") === enabled) return session;
+  const { deletionMarker: _old, ...rest } = session;
+  void _old;
+  return Object.freeze({ ...rest, ...(enabled ? { deletionMarker: "XXX" as const } : {}) });
+}
+
+/** Opt-in presentation of explicit, single-patient encounter headings. */
+export function withNarrativeVisitNumbering(
+  session: ReviewSession,
+  enabled: boolean
+): ReviewSession {
+  if (enabled && getVisitHeadingPlan(session).length === 0) return session;
+  if ((session.visitNumbering === true) === enabled) return session;
+  const { visitNumbering: _old, ...rest } = session;
+  void _old;
+  return Object.freeze({ ...rest, ...(enabled ? { visitNumbering: true as const } : {}) });
 }
 
 /**
@@ -237,9 +264,36 @@ export async function processStructuredFreeTextCell(
       );
     }
     const outcome = await engine.process({ text, context, policyId: job.policyId });
+    // The legacy relative-date ordinal is local to this cell, not the
+    // structured Visita_Num. Relabel only its generated FECHA proposals;
+    // preserve offsets, relative precision, policy and mandatory review.
+    const localDateLabel = (value: string | undefined): string | undefined =>
+      value && /^Visita [1-9]\d* \(/u.test(value)
+        ? value.replace(/\bVisita ([1-9]\d*)\b/gu, "Fecha relativa de la celda $1")
+        : value;
+    const result =
+      job.policyId === "standard" || job.policyId === "strict"
+        ? {
+            ...outcome.result,
+            entities: outcome.result.entities.map((entity) =>
+              entity.type === "FECHA"
+                ? { ...entity, transformed: localDateLabel(entity.transformed) }
+                : entity
+            ),
+            ...(outcome.result.candidates === undefined
+              ? {}
+              : {
+                  candidates: outcome.result.candidates.map((candidate) =>
+                    candidate.type === "FECHA"
+                      ? { ...candidate, proposed: localDateLabel(candidate.proposed)! }
+                      : candidate
+                  ),
+                }),
+          }
+        : outcome.result;
     return {
       ok: true,
-      session: createReviewSessionFromProcessor(outcome.result) as ReviewSession,
+      session: createReviewSessionFromProcessor(result) as ReviewSession,
       context: outcome.context,
     };
   } catch (error) {
@@ -317,7 +371,10 @@ export async function processBatchItem(
     // frozen session; the ambient declaration keeps the structural type.
     return {
       ok: true,
-      session: createReviewSessionFromProcessor(outcome.result) as ReviewSession,
+      session: withNarrativeDeletionMarker(
+        createReviewSessionFromProcessor(outcome.result) as ReviewSession,
+        true
+      ),
       context: outcome.context,
     };
   } catch (error) {

@@ -45,23 +45,37 @@ function reconstructError(error: { kind: string; code: string; message: string }
  * injectable constructor form exists so deterministic oracles can drive the
  * protocol with a fake worker; production uses {@link createWorkerEngine}.
  */
+export const WORKER_REQUEST_DEADLINE_MS = 120_000;
+
 export function createWorkerEngineFrom(worker: Worker): {
   engine: AsyncV4Engine;
   terminate: () => void;
+  isFailed: () => boolean;
 } {
   let nextId = 1;
   /** Terminal failure state: once the worker errored, no new call may hang. */
   let workerFailed = false;
   const pending = new Map<
     number,
-    { resolve: (outcome: EngineOutcome) => void; reject: (error: unknown) => void }
+    {
+      resolve: (outcome: EngineOutcome) => void;
+      reject: (error: unknown) => void;
+      timer: ReturnType<typeof setTimeout>;
+    }
   >();
 
-  const rejectAll = (message: string): void => {
+  const fail = (error: Error): void => {
+    if (workerFailed) return;
+    workerFailed = true;
+    worker.onmessage = null;
+    worker.onerror = null;
+    worker.onmessageerror = null;
     for (const entry of pending.values()) {
-      entry.reject(new Error(message));
+      clearTimeout(entry.timer);
+      entry.reject(error);
     }
     pending.clear();
+    worker.terminate();
   };
 
   worker.onmessage = (event: MessageEvent<unknown>) => {
@@ -73,6 +87,7 @@ export function createWorkerEngineFrom(worker: Worker): {
       if (typeof claimedId === "number" && pending.has(claimedId)) {
         const entry = pending.get(claimedId);
         pending.delete(claimedId);
+        if (entry) clearTimeout(entry.timer);
         entry?.reject(
           new EngineError(
             "invalid-engine-result",
@@ -85,15 +100,12 @@ export function createWorkerEngineFrom(worker: Worker): {
     const entry = pending.get(event.data.id);
     if (!entry) return;
     pending.delete(event.data.id);
+    clearTimeout(entry.timer);
     if (event.data.ok) entry.resolve(event.data.outcome);
     else entry.reject(reconstructError(event.data.error));
   };
-  worker.onerror = () => {
-    // Terminal: reject every pending call AND fail every future call closed,
-    // so a failed worker can never leave a later request hanging.
-    workerFailed = true;
-    rejectAll("The engine worker failed unexpectedly.");
-  };
+  worker.onerror = () => fail(new Error("The engine worker failed unexpectedly."));
+  worker.onmessageerror = () => fail(new Error("The engine worker failed unexpectedly."));
 
   return {
     engine: {
@@ -109,16 +121,25 @@ export function createWorkerEngineFrom(worker: Worker): {
           input,
         };
         return new Promise<EngineOutcome>((resolve, reject) => {
-          pending.set(id, { resolve, reject });
-          worker.postMessage(request);
+          const timer = setTimeout(() => {
+            fail(
+              new EngineError(
+                "processing-timeout",
+                "Se ha alcanzado el tiempo máximo de procesamiento. Reintenta o divide el documento en partes más pequeñas."
+              )
+            );
+          }, WORKER_REQUEST_DEADLINE_MS);
+          pending.set(id, { resolve, reject, timer });
+          try {
+            worker.postMessage(request);
+          } catch {
+            fail(new Error("The engine worker failed unexpectedly."));
+          }
         });
       },
     },
-    terminate: () => {
-      workerFailed = true;
-      rejectAll("The engine worker was terminated.");
-      worker.terminate();
-    },
+    terminate: () => fail(new Error("The engine worker was terminated.")),
+    isFailed: () => workerFailed,
   };
 }
 
@@ -126,7 +147,7 @@ export function createWorkerEngineFrom(worker: Worker): {
  * Production worker engine: spawns the Vite module worker once and reuses it
  * for every engine call of the session.
  */
-export function createWorkerEngine(): { engine: AsyncV4Engine; terminate: () => void } {
+export function createWorkerEngine(): ReturnType<typeof createWorkerEngineFrom> {
   const worker = new Worker(new URL("./engine.worker.ts", import.meta.url), {
     type: "module",
   });

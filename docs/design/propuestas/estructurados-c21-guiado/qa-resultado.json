@@ -1,0 +1,44 @@
+[
+  {
+    "width": 1440,
+    "syntheticColumns": 9,
+    "pendingInitially": 7,
+    "pendingAfter": 0,
+    "skipWithoutApproval": true,
+    "dateOnlyForCandidate": true,
+    "freeTextRoute": true,
+    "confirmedVsRuleDistinct": true,
+    "finishWithoutDownload": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  },
+  {
+    "width": 375,
+    "syntheticColumns": 9,
+    "pendingInitially": 7,
+    "pendingAfter": 0,
+    "skipWithoutApproval": true,
+    "dateOnlyForCandidate": true,
+    "freeTextRoute": true,
+    "confirmedVsRuleDistinct": true,
+    "finishWithoutDownload": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  },
+  {
+    "width": 320,
+    "syntheticColumns": 9,
+    "pendingInitially": 7,
+    "pendingAfter": 0,
+    "skipWithoutApproval": true,
+    "dateOnlyForCandidate": true,
+    "freeTextRoute": true,
+    "confirmedVsRuleDistinct": true,
+    "finishWithoutDownload": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  }
+]

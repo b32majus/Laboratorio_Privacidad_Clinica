@@ -181,6 +181,11 @@ export function replaceFreeTextCellSession(
       `replaceFreeTextCellSession cannot replace the unresolved failure of free-text cell ["${current.cell.header}", row ${current.cell.rowIndex + 1}]; reprocess instead of editing a failure into a session.`
     );
   }
+  if (
+    session.originalText !== current.cell.original ||
+    session.sessionId !== current.session.sessionId
+  )
+    throw new Error("La revisión no corresponde a esta celda.");
   const cells = state.cells.map((cell, candidate) =>
     candidate === index ? Object.freeze({ ok: true as const, cell: cell.cell, session }) : cell
   );
@@ -223,12 +228,14 @@ export function isFreeTextCellSetCurrent(
   const current = enumerateFreeTextCells(configuration);
   if (current.length !== state.cells.length) return false;
   return current.every((cell, index) => {
-    const stored = state.cells[index].cell;
+    const outcome = state.cells[index];
+    const stored = outcome.cell;
     return (
       stored.columnIndex === cell.columnIndex &&
       stored.rowIndex === cell.rowIndex &&
       stored.header === cell.header &&
-      stored.original === cell.original
+      stored.original === cell.original &&
+      (!outcome.ok || outcome.session.originalText === cell.original)
     );
   });
 }

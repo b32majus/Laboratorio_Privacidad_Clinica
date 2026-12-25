@@ -43,7 +43,17 @@ import {
 // added by the T01 authority. Imported from the authority module itself — the
 // same single module ../review/review-domain re-exports (D-004); the facade
 // file is outside this work unit's allowed edit surfaces.
-import { getEffectiveStatus } from "../../../js/domain/review-session.js";
+import {
+  getTextIdentityGroups,
+  identityReferenceValue,
+  isReferenceKind,
+  referenceIdentityKey,
+} from "../review/text-identity.d026";
+import {
+  getEffectiveStatus,
+  resolveSpan,
+  getVisitHeadingPlan,
+} from "../../../js/domain/review-session.js";
 
 /**
  * Decision status of one mapping entry, derived through the single review
@@ -63,6 +73,7 @@ export type ConfidentialAuditEntryStatus =
 export interface ConfidentialAuditEntry {
   readonly detectionId: string;
   readonly type: string;
+  readonly subtype?: string;
   readonly start: number;
   readonly end: number;
   /** Exact original span text, taken from the immutable session source offsets. */
@@ -83,6 +94,7 @@ export interface ConfidentialAuditEntry {
   readonly note?: string;
   /** True only for explicit restored (kept-original) decisions. */
   readonly keptOriginal: boolean;
+  readonly deletionMarked?: true;
 }
 
 /** Decision trace counts derived from the session authority's progress data. */
@@ -94,6 +106,14 @@ export interface ConfidentialAuditTrace {
   readonly pending: number;
   readonly manual: number;
   readonly canFinalize: boolean;
+}
+
+export interface ConfidentialIdentityGroup {
+  readonly code: string;
+  readonly referenceId: string;
+  readonly memberIds: readonly string[];
+  readonly confirmed: true;
+  readonly referenceKind?: string;
 }
 
 /**
@@ -112,6 +132,8 @@ export interface ConfidentialAudit {
   readonly trace: ConfidentialAuditTrace;
   /** Restored (kept-original) decisions as first-class data. */
   readonly restoredEntries: readonly ConfidentialAuditEntry[];
+  readonly identityGroups?: readonly ConfidentialIdentityGroup[];
+  readonly visitHeadingCount?: number;
 }
 
 /**
@@ -166,23 +188,25 @@ function buildEntry(session: ReviewSession, detection: ReviewDetection): Confide
   const decision = getDecision(session, detection.id);
   const status: ConfidentialAuditEntryStatus = getEffectiveStatus(session, detection.id);
   let replacement: string | undefined;
-  if (status === "accepted") {
-    replacement = detection.proposed !== undefined ? detection.proposed : detection.original;
-  } else if (status === "modified") {
-    // The T01 authority requires a replacement string for 'modified'.
-    replacement = decision.replacement;
-  } else if (status === "restored") {
-    replacement = detection.original;
+  if (status === "accepted" || status === "modified" || status === "restored") {
+    replacement = resolveSpan(session, detection);
   }
   const note = decision.note !== undefined ? decision.note : detection.note;
   return Object.freeze({
     detectionId: detection.id,
     type: detection.type,
+    ...(detection.subtype !== undefined ? { subtype: detection.subtype } : {}),
     start: detection.start,
     end: detection.end,
     original: detection.original,
     status,
     keptOriginal: status === "restored",
+    ...(session.deletionMarker === "XXX" &&
+    replacement === "XXX" &&
+    ((status === "accepted" && detection.proposed === "") ||
+      (status === "modified" && decision.replacement === ""))
+      ? { deletionMarked: true as const }
+      : {}),
     ...(detection.proposed !== undefined ? { proposed: detection.proposed } : {}),
     ...(replacement !== undefined ? { replacement } : {}),
     ...(note !== undefined ? { note } : {}),
@@ -204,7 +228,9 @@ export function buildConfidentialAudit(session: ReviewSession): ConfidentialAudi
   const mapping = session.detections
     .map((detection) => buildEntry(session, detection))
     .sort(bySourceOffset);
-  return Object.freeze({
+  const identityGroups = getTextIdentityGroups(session);
+  const visitHeadingCount = session.visitNumbering ? getVisitHeadingPlan(session).length : 0;
+  const audit = Object.freeze({
     kind: "confidential-audit" as const,
     confidential: true as const,
     sessionId: session.sessionId,
@@ -219,7 +245,16 @@ export function buildConfidentialAudit(session: ReviewSession): ConfidentialAudi
       canFinalize: progress.canFinalize,
     }),
     restoredEntries: Object.freeze(mapping.filter((entry) => entry.keptOriginal)),
+    ...(identityGroups?.length ? { identityGroups } : {}),
+    ...(visitHeadingCount > 0 ? { visitHeadingCount } : {}),
   });
+  if (!isConfidentialAudit(audit)) {
+    throw new ConfidentialAuditError(
+      "INVALID_CONFIDENTIAL_AUDIT",
+      "Review session has inconsistent audit data."
+    );
+  }
+  return audit;
 }
 
 function isAuditEntry(value: unknown): boolean {
@@ -228,7 +263,14 @@ function isAuditEntry(value: unknown): boolean {
   }
   const candidate = value as Record<string, unknown>;
   const own = new Set(Object.keys(candidate));
-  if (!ENTRY_KEYS.every((key) => own.has(key))) {
+  if (
+    !ENTRY_KEYS.every((key) => own.has(key)) ||
+    [...own].some(
+      (key) =>
+        !ENTRY_KEYS.includes(key) &&
+        !["type", "subtype", "note", "proposed", "replacement", "deletionMarked"].includes(key)
+    )
+  ) {
     return false;
   }
   if (
@@ -241,6 +283,13 @@ function isAuditEntry(value: unknown): boolean {
   ) {
     return false;
   }
+  if (
+    candidate.deletionMarked !== undefined &&
+    (candidate.deletionMarked !== true ||
+      candidate.replacement !== "XXX" ||
+      !["accepted", "modified"].includes(String(candidate.status)))
+  )
+    return false;
   const status = candidate.status;
   if (
     status !== "pending" &&
@@ -251,7 +300,7 @@ function isAuditEntry(value: unknown): boolean {
   ) {
     return false;
   }
-  for (const key of ["note", "proposed", "replacement"] as const) {
+  for (const key of ["note", "proposed", "replacement", "subtype"] as const) {
     if (candidate[key] !== undefined && typeof candidate[key] !== "string") {
       return false;
     }
@@ -269,7 +318,8 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
     return false;
   }
   const keys = Object.keys(value).sort();
-  if (keys.length !== AUDIT_KEYS.length || keys.some((k, i) => k !== AUDIT_KEYS[i])) {
+  const expectedKeys = candidateKeysForAudit(value);
+  if (keys.length !== expectedKeys.length || keys.some((k, i) => k !== expectedKeys[i])) {
     return false;
   }
   const candidate = value as Record<string, unknown>;
@@ -279,6 +329,13 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
   if (typeof candidate.sessionId !== "string") {
     return false;
   }
+  if (
+    Object.prototype.hasOwnProperty.call(candidate, "visitHeadingCount") &&
+    (!Number.isInteger(candidate.visitHeadingCount) ||
+      Number(candidate.visitHeadingCount) < 2 ||
+      Number(candidate.visitHeadingCount) > 1000)
+  )
+    return false;
   const trace = candidate.trace;
   if (typeof trace !== "object" || trace === null) {
     return false;
@@ -320,5 +377,99 @@ export function isConfidentialAudit(value: unknown): value is ConfidentialAudit 
   if (t.canFinalize !== (t.pending === 0)) {
     return false;
   }
+  if (Object.prototype.hasOwnProperty.call(candidate, "identityGroups")) {
+    const groups = candidate.identityGroups;
+    if (
+      !Array.isArray(groups) ||
+      groups.length === 0 ||
+      new Set(entries.map((e) => e.detectionId)).size !== entries.length
+    )
+      return false;
+    const kinds = new Set<string>();
+    const ids = new Set<string>(),
+      codes = new Set<string>(),
+      refs = new Set<string>();
+    for (const group of groups) {
+      if (
+        !group ||
+        typeof group !== "object" ||
+        ![
+          "code,confirmed,memberIds,referenceId",
+          "code,confirmed,memberIds,referenceId,referenceKind",
+        ].includes(Object.keys(group).sort().join(","))
+      )
+        return false;
+      const g = group as Record<string, unknown>;
+      const kind = g.referenceKind;
+      if (Object.prototype.hasOwnProperty.call(g, "referenceKind") && !isReferenceKind(kind))
+        return false;
+      kinds.add(isReferenceKind(kind) ? kind : "nhc");
+      if (kinds.size !== 1) return false;
+      if (
+        typeof g.code !== "string" ||
+        !/^[A-Z][A-Z0-9]{0,9}_\d{3,}$/.test(g.code) ||
+        g.confirmed !== true ||
+        typeof g.referenceId !== "string" ||
+        !Array.isArray(g.memberIds) ||
+        g.memberIds.length < (kind === undefined ? 2 : 1) ||
+        g.memberIds[0] !== g.referenceId ||
+        !g.memberIds.every((id) => typeof id === "string") ||
+        new Set(g.memberIds).size !== g.memberIds.length ||
+        codes.has(g.code)
+      )
+        return false;
+      const ref = entries.find((e) => e.detectionId === g.referenceId);
+      const value = isReferenceKind(kind)
+        ? ref?.type === (kind === "paciente" ? "NOMBRE" : "IDENTIFICADOR")
+          ? referenceIdentityKey(kind, ref.original, ref.detectionId)
+          : undefined
+        : ref?.type === "IDENTIFICADOR" && identityReferenceValue(ref.original)
+          ? "nhc:" + identityReferenceValue(ref.original)
+          : undefined;
+      if (!value || refs.has(value)) return false;
+      refs.add(value);
+      codes.add(g.code);
+      let names = 0;
+      for (const id of g.memberIds as string[]) {
+        if (ids.has(id)) return false;
+        ids.add(id);
+        const entry = entries.find((e) => e.detectionId === id);
+        if (!entry || entry.status !== "modified" || entry.keptOriginal) return false;
+        if (isReferenceKind(kind)) {
+          if (
+            entry.type !== (kind === "paciente" ? "NOMBRE" : "IDENTIFICADOR") ||
+            entry.replacement !== g.code ||
+            referenceIdentityKey(kind, entry.original, entry.detectionId) !== value
+          )
+            return false;
+        } else if (entry.type === "NOMBRE" && entry.replacement === g.code && entry.original.trim())
+          names++;
+        else if (
+          entry.type !== "IDENTIFICADOR" ||
+          (entry.replacement !== "" &&
+            !(entry.deletionMarked === true && entry.replacement === "XXX")) ||
+          "nhc:" + identityReferenceValue(entry.original) !== value
+        )
+          return false;
+      }
+      if (kind === undefined && !names) return false;
+    }
+  }
   return true;
+}
+
+function candidateKeysForAudit(value: unknown): string[] {
+  const hasGroups =
+    typeof value === "object" &&
+    value !== null &&
+    Object.prototype.hasOwnProperty.call(value, "identityGroups");
+  const hasVisits =
+    typeof value === "object" &&
+    value !== null &&
+    Object.prototype.hasOwnProperty.call(value, "visitHeadingCount");
+  return [
+    ...AUDIT_KEYS,
+    ...(hasGroups ? ["identityGroups"] : []),
+    ...(hasVisits ? ["visitHeadingCount"] : []),
+  ].sort();
 }

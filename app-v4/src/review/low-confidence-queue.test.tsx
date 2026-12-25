@@ -47,7 +47,7 @@ const BELOW_THRESHOLD_TEXT =
 const ENTITY_AND_CANDIDATE_TEXT =
   "La paciente Lucía Ruiz acudió el 12/03/2024. Fisioterapeuta Nélida Otxoa realizó la sesión.";
 
-const CANDIDATE_ORIGINAL = "Fisioterapeuta Nélida Otxoa realizó";
+const CANDIDATE_ORIGINAL = "Fisioterapeuta Nélida Otxoa";
 /** The detection list truncates long originals; this prefix survives truncation. */
 const CANDIDATE_PREFIX = "Fisioterapeuta Nélida Otxoa";
 

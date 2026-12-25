@@ -1,3 +1,4 @@
+import { plainBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Unit oracle for the REC-07 (#87) batch Result model + Safe summary CSV.
  *
@@ -65,6 +66,14 @@ function derived(job: Job): Job {
   return withReviewState(job, { complete: batchReviewComplete(job) });
 }
 
+function readyView(job: Job) {
+  const bound = plainBatchFixture(job);
+  return deriveBatchResultView(bound.job, bound.batchSessions);
+}
+function authorizedCsv(job: Job) {
+  const bound = plainBatchFixture(job);
+  return serializeBatchSummaryCsv(bound.job, bound.batchSessions);
+}
 describe("deriveBatchResultView", () => {
   it("is blocked while an active failed item exists and names it factually", () => {
     const failed = readFail(
@@ -93,7 +102,7 @@ describe("deriveBatchResultView", () => {
   it("is ready only when every non-removed item is complete and no failure is active", () => {
     let job = completeItem(batchJob(["a.txt", "b.txt"]), 0, "Contenido sintetico A.");
     job = completeItem(job, 1, "Contenido sintetico B.");
-    const view = deriveBatchResultView(derived(job));
+    const view = readyView(derived(job));
     expect(view.state).toBe("ready");
     expect(view.pendingCount).toBe(0);
     expect(view.activeFailedCount).toBe(0);
@@ -105,7 +114,7 @@ describe("deriveBatchResultView", () => {
     let job = readFail(batchJob(["a.txt", "roto.pdf"]), 1, "pdf-no-text-layer", "No layer.");
     job = completeItem(job, 0, "Contenido sintetico A.");
     job = removeBatchItem(job, 1);
-    const view = deriveBatchResultView(derived(job));
+    const view = readyView(derived(job));
     expect(view.state).toBe("ready");
     expect(view.failedCount).toBe(1);
     expect(view.removedCount).toBe(1);
@@ -119,7 +128,7 @@ describe("deriveBatchResultView", () => {
     job = readFail(job, 1, "pdf-no-text-layer", "No layer.");
     job = removeBatchItem(job, 0);
     job = removeBatchItem(job, 1);
-    const view = deriveBatchResultView(derived(job));
+    const view = readyView(derived(job));
     expect(view.state).toBe("needs-attention");
     expect(view.activeFailedCount).toBe(0);
     expect(view.attentionMessage).not.toBeNull();
@@ -150,7 +159,7 @@ describe("serializeBatchSummaryCsv", () => {
     let job = completeItem(batchJob(["a.txt", "b.txt", "c.txt"]), 0, "Texto A.");
     job = completeItem(job, 1, "Texto B.");
     job = completeItem(job, 2, "Texto C.");
-    const csv = serializeBatchSummaryCsv(derived(job));
+    const csv = authorizedCsv(derived(job));
     expect(csv).toBe(
       ["indice_lote,estado,disposicion", "1,completado,", "2,completado,", "3,completado,"].join(
         "\n"
@@ -168,8 +177,8 @@ describe("serializeBatchSummaryCsv", () => {
     job = completeItem(job, 0, "Texto A.");
     job = completeItem(job, 2, "Texto C.");
     job = removeBatchItem(job, 1);
-    expect(deriveBatchResultView(derived(job)).state).toBe("ready");
-    const csv = serializeBatchSummaryCsv(derived(job));
+    expect(readyView(derived(job)).state).toBe("ready");
+    const csv = authorizedCsv(derived(job));
     expect(csv).toBe(
       ["indice_lote,estado,disposicion", "1,completado,", "2,error,retirado", "3,completado,"].join(
         "\n"
@@ -183,7 +192,7 @@ describe("serializeBatchSummaryCsv", () => {
       job = completeItem(job, 0, "Texto A.");
       return derived(removeBatchItem(job, 1));
     };
-    expect(serializeBatchSummaryCsv(build())).toBe(serializeBatchSummaryCsv(build()));
+    expect(authorizedCsv(build())).toBe(authorizedCsv(build()));
     expect(BATCH_SUMMARY_CSV_HEADER).toBe("indice_lote,estado,disposicion");
     expect(BATCH_SUMMARY_CSV_FILENAME).toBe("resumen-lote-seguro.csv");
   });
@@ -220,8 +229,8 @@ describe("serializeBatchSummaryCsv", () => {
     job = completeItem(job, 0, sentinelText);
     job = removeBatchItem(job, 1);
     const ready = derived(job);
-    expect(deriveBatchResultView(ready).state).toBe("ready");
-    const csv = serializeBatchSummaryCsv(ready);
+    expect(readyView(ready).state).toBe("ready");
+    const csv = authorizedCsv(ready);
     expect(csv).not.toContain(sentinelFilename);
     expect(csv).not.toContain("DNI-99999111-SENTINEL");
     expect(csv).not.toContain(sentinelText);
@@ -289,7 +298,7 @@ describe("shared Safe-summary readiness authority", () => {
     const ready = derived(job);
 
     expect(batchSafeSummaryReady(ready)).toBe(true);
-    expect(serializeBatchSummaryCsv(ready)).toBe(
+    expect(authorizedCsv(ready)).toBe(
       ["indice_lote,estado,disposicion", "1,completado,", "2,completado,"].join("\n")
     );
   });

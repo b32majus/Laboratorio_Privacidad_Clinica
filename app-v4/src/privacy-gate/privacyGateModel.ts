@@ -1,3 +1,10 @@
+import {
+  batchClinicalOutputReady,
+  batchBoundConfidentialReady,
+  currentBatchEvidence,
+} from "./batch-authorization.d026";
+import type { ResidualRiskReport } from "./residual-risk.d026";
+import type { ClinicalCandidateAssessment } from "../structured/transformed-dataset";
 /**
  * Pure model for the Privacy Gate step (Work Order T08 U3; SPEC §6).
  *
@@ -23,7 +30,6 @@ import {
   batchActiveFailedItems,
   batchFailedItems,
   batchItemStatus,
-  batchSafeSummaryReady,
   type BatchItemStatus,
   type Job,
 } from "../domain/job";
@@ -38,6 +44,10 @@ import type { ColumnClass } from "../structured/classification";
 import type { StructuredTransformPlan } from "../structured/transform-plan";
 import type { StructuredOutputPreparation } from "../structured/transformed-dataset";
 import { localizeDomainErrorMessage } from "../presentation/domain-message-labels";
+import {
+  deriveOutputAuthorization,
+  isConfidentialOutputAvailable,
+} from "./output-authorization.d026";
 
 /** One factual gate warning (kept-original entries and similar). */
 export type PrivacyGateWarning = {
@@ -91,7 +101,18 @@ export type PrivacyGateStructuredColumn = {
   readonly effectiveClass: ColumnClass;
   readonly dateRole: StructuredDateRole;
   readonly disposition:
-    "date-age" | "pseudonymize" | "keep" | "remove" | "study-id" | "free-text" | "unsupported";
+    | "date-age"
+    | "age-band"
+    | "pseudonymize"
+    | "generalize-entity"
+    | "keep"
+    | "preserve-clinical-pending"
+    | "preserve-exact-pending"
+    | "remove"
+    | "study-id"
+    | "reuse-study-id"
+    | "free-text"
+    | "unsupported";
 };
 
 /** Factual structured gate facts (HARDEN-01 WU-A); never a score. */
@@ -144,6 +165,8 @@ export type PrivacyGateView = {
   readonly errors: readonly Job["errors"][number][];
   /** Output availability facts as written by the state bridge (D-005). */
   readonly safeOutputReady: boolean;
+  readonly residualRisk?: ResidualRiskReport;
+  readonly candidateAssessment?: ClinicalCandidateAssessment;
   readonly confidentialAuditReady: boolean;
   /**
    * Batch item facts; `null` for single-document and text jobs, whose
@@ -323,28 +346,7 @@ export function batchConfidentialAuditReady(
   job: Job,
   sessionsByIndex: Readonly<Record<number, ReviewSession>> | null
 ): boolean {
-  // 1. the accepted batch-ready prerequisite (shared with Safe readiness).
-  if (!batchSafeSummaryReady(job)) return false;
-  // 2. the current batch session authority must exist.
-  if (sessionsByIndex === null) return false;
-  const facts = deriveBatchFacts(job);
-  let auditedSections = 0;
-  for (let position = 0; position < facts.items.length; position += 1) {
-    const item = facts.items[position];
-    if (item.status === "completed") {
-      // 3. the item's exact current session, by original batch index.
-      const session = sessionsByIndex[position];
-      // 4. the session must still be finalizable.
-      if (session === undefined || !canFinalize(session)) return false;
-      auditedSections += 1;
-      continue;
-    }
-    // 6. only a deliberately removed failed item may remain unaudited;
-    //    any other item state (active failure, pending work) refuses.
-    if (item.status !== "error" || item.removed !== true) return false;
-  }
-  // 5. at least one auditable completed section.
-  return auditedSections > 0;
+  return batchBoundConfidentialReady(job, sessionsByIndex);
 }
 
 /**
@@ -393,6 +395,18 @@ export function derivePrivacyGateView(
  */
 function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): PrivacyGateView {
   const { configuration, plan, preparation } = input;
+  const authorization = deriveOutputAuthorization(job, {
+    kind: "structured",
+    configuration,
+    plan,
+    preparation,
+  });
+  const unresolved = configuration.columnsRequiringReview.filter(
+    (i) =>
+      !["preserve-clinical-pending", "preserve-exact-pending"].includes(
+        plan.columns[i]?.disposition.kind ?? ""
+      )
+  );
   const columns: readonly PrivacyGateStructuredColumn[] = Object.freeze(
     plan.columns.map((column) =>
       Object.freeze({
@@ -406,8 +420,8 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
   );
   return Object.freeze({
     policyId: job.policyId,
-    complete: preparation.status === "ready",
-    pendingCount: configuration.columnsRequiringReview.length,
+    complete: authorization.reviewComplete,
+    pendingCount: unresolved.length,
     reviewedAccepted: 0,
     reviewedModified: 0,
     manualDetections: 0,
@@ -416,15 +430,29 @@ function deriveStructuredView(job: Job, input: PrivacyGateStructuredInput): Priv
     lowConfidencePendingCount: 0,
     warnings: Object.freeze([]),
     errors: job.errors,
-    safeOutputReady: job.outputs.safeOutputReady,
-    confidentialAuditReady: job.outputs.confidentialAuditReady,
+    safeOutputReady: authorization.authorized,
+    ...(authorization.residualRisk ? { residualRisk: authorization.residualRisk } : {}),
+    ...(authorization.candidateAssessment
+      ? { candidateAssessment: authorization.candidateAssessment }
+      : {}),
+
+    confidentialAuditReady: isConfidentialOutputAvailable(job, {
+      kind: "structured",
+      configuration,
+      plan,
+      preparation,
+    }),
     batch: null,
     structured: Object.freeze({
       columns,
-      columnsRequiringReview: configuration.columnsRequiringReview.length,
-      blockingCount: plan.blockingColumns.length,
-      ready: preparation.status === "ready",
-      reasons: preparation.reasons,
+      columnsRequiringReview: unresolved.length,
+      blockingCount: authorization.authorized ? 0 : plan.blockingColumns.length,
+      ready: authorization.authorized,
+      reasons: preparation.reasons.length
+        ? preparation.reasons
+        : authorization.authorized
+          ? []
+          : ["La comprobación de privacidad requiere resolver hallazgos del resultado."],
     }),
   });
 }
@@ -434,6 +462,10 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
   const progress = getProgress(review);
   const pending = getPendingDetections(review);
   const complete = canFinalize(review);
+  const authorization =
+    job.kind === "text" || job.kind === "document"
+      ? deriveOutputAuthorization(job, { kind: job.kind, review })
+      : null;
 
   // Restored is a legitimate completed decision, never correspondence
   // leakage; each restored detection stays factually visible (SPEC §4).
@@ -459,8 +491,12 @@ function deriveSingleView(job: Job, review: ReviewSession): PrivacyGateView {
       .length,
     warnings,
     errors: job.errors,
-    safeOutputReady: job.outputs.safeOutputReady,
-    confidentialAuditReady: job.outputs.confidentialAuditReady,
+    safeOutputReady: authorization?.authorized ?? job.outputs.safeOutputReady,
+    ...(authorization?.residualRisk ? { residualRisk: authorization.residualRisk } : {}),
+    confidentialAuditReady:
+      job.kind === "text" || job.kind === "document"
+        ? isConfidentialOutputAvailable(job, { kind: job.kind, review })
+        : job.outputs.confidentialAuditReady,
     batch: null,
     structured: null,
   });
@@ -563,7 +599,10 @@ function deriveBatchView(
     // CORA-87-02: the gate reflects the ONE shared Safe-summary readiness
     // authority, never a competing/mirror flag, so it cannot disagree with
     // the batch Result or the serializer about the same artifact.
-    safeOutputReady: batchSafeSummaryReady(job),
+    safeOutputReady: batchClinicalOutputReady(job, batchSessions),
+    ...(currentBatchEvidence(job, batchSessions)
+      ? { residualRisk: currentBatchEvidence(job, batchSessions)!.report }
+      : {}),
     // CORA-89-01: the batch Confidential Audit availability is the ONE shared
     // batch-Confidential availability authority (batch-ready prerequisite +
     // exact current finalizable per-item session set + at least one audited

@@ -1,3 +1,5 @@
+import { bindSingleOutputAvailability } from "../privacy-gate/output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 /**
  * Unit oracle for the REC-05 WU-B single-item Result model (D-024).
  *
@@ -69,17 +71,17 @@ function completed(): ReviewSession {
 }
 
 function jobFor(review: ReviewSession, overrides?: Partial<OutputAvailability>): Job {
-  const safeOutputReady = canFinalize(review);
+  const base = withReviewState(
+    completeProcessing(
+      beginProcessing(createJob({ type: "pasted-text", text: review.originalText }))
+    ),
+    { complete: canFinalize(review) }
+  );
+  const bound = bindSingleOutputAvailability(base, review);
   return Object.freeze({
-    ...withReviewState(createJob({ type: "pasted-text", text: SOURCE }), {
-      complete: safeOutputReady,
-    }),
-    outputs: Object.freeze({
-      safeOutputReady,
-      confidentialAuditReady: true,
-      ...overrides,
-    }),
-  }) as Job;
+    ...base,
+    outputs: overrides === undefined ? bound : Object.freeze({ ...bound, ...overrides }),
+  });
 }
 
 describe("deriveSingleResultView", () => {
@@ -126,38 +128,44 @@ describe("deriveSingleResultView", () => {
     expect(view.safeText).toBeNull();
   });
 
-  it("reports deliberately kept originals exactly as the ReviewSession records them", () => {
+  it("reports deliberately kept originals but denies a retained direct identifier", () => {
     const base = session();
     let review = applyDecision(base, base.detections[0].id, "accepted");
     review = applyDecision(review, base.detections[1].id, "restored");
     review = applyDecision(review, base.detections[2].id, "accepted");
     const view = deriveSingleResultView(jobFor(review), review);
-    expect(view.state).toBe("ready");
+    expect(view.state).toBe("blocked");
     expect(view.keptOriginals.map((k) => k.type)).toEqual(
       getProgress(review).restoredDetections.map((d) => d.type)
     );
-    // The restored original is legitimately present in the canonical payload.
-    expect(view.safeText).toContain("612345678");
+    // Review still retains the decision; the export must not expose that value.
+    expect(getFinalText(review)).toContain("612345678");
+    expect(view.safeText).toBeNull();
   });
 
   it("labels a document job as document material", () => {
     const review = completed();
-    const documentJob = Object.freeze({
-      ...withReviewState(
-        createJob({
-          type: "files",
-          files: [
-            {
-              name: "informe.txt",
-              extension: "txt",
-              extraction: { status: "extracted", extractedText: SOURCE },
-            },
-          ],
-        }),
-        { complete: true }
+    const base = withReviewState(
+      completeProcessing(
+        beginProcessing(
+          createJob({
+            type: "files",
+            files: [
+              {
+                name: "informe.txt",
+                extension: "txt",
+                extraction: { status: "extracted", extractedText: review.originalText },
+              },
+            ],
+          })
+        )
       ),
-      outputs: Object.freeze({ safeOutputReady: true, confidentialAuditReady: true }),
-    }) as Job;
+      { complete: true }
+    );
+    const documentJob = Object.freeze({
+      ...base,
+      outputs: bindSingleOutputAvailability(base, review),
+    });
     const view = deriveSingleResultView(documentJob, review);
     expect(view.material).toBe("document");
     expect(view.state).toBe("ready");

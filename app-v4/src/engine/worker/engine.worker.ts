@@ -25,6 +25,18 @@ import {
 const engine = createRegistryEngine();
 
 self.onmessage = (event: MessageEvent<EngineWorkerRequest>) => {
+  // Dedicated workers receive native messages on their private channel.
+  // Browsers may leave origin empty here. Reject foreign origins and
+  // window, synthetic or transferred-port messages before reading any data.
+  if (event.origin !== "" && event.origin !== self.location.origin) return;
+  if (
+    typeof window !== "undefined" ||
+    !event.isTrusted ||
+    event.target !== self ||
+    event.source !== null ||
+    event.ports.length !== 0
+  )
+    return;
   const request = event.data;
   if (
     request === null ||

@@ -126,16 +126,16 @@ export const FechasManager = {
         if (dias === 0) return 'hoy';
         if (dias === 1) return 'hace 1 día';
         if (dias > 0 && dias < 7) return `hace ${dias} días`;
-        if (dias >= 7 && dias < 30) return `hace ${Math.round(dias / 7)} semanas`;
-        if (dias >= 30 && dias < 365) return `hace ${Math.round(dias / 30)} meses`;
-        if (dias >= 365) return `hace ${Math.round(dias / 365)} años`;
+        if (dias >= 7 && dias < 30) return `hace ${Math.round(dias / 7)} ${Math.round(dias / 7) === 1 ? 'semana' : 'semanas'}`;
+        if (dias >= 30 && dias < 365) return `hace ${Math.round(dias / 30)} ${Math.round(dias / 30) === 1 ? 'mes' : 'meses'}`;
+        if (dias >= 365) return `hace ${Math.round(dias / 365)} ${Math.round(dias / 365) === 1 ? 'año' : 'años'}`;
 
         // Fechas futuras
         if (dias === -1) return 'mañana';
         if (dias < 0 && dias > -7) return `en ${Math.abs(dias)} días`;
-        if (dias <= -7 && dias > -30) return `en ${Math.round(Math.abs(dias) / 7)} semanas`;
-        if (dias <= -30 && dias > -365) return `en ${Math.round(Math.abs(dias) / 30)} meses`;
-        if (dias <= -365) return `en ${Math.round(Math.abs(dias) / 365)} años`;
+        if (dias <= -7 && dias > -30) return `en ${Math.round(Math.abs(dias) / 7)} ${Math.round(Math.abs(dias) / 7) === 1 ? 'semana' : 'semanas'}`;
+        if (dias <= -30 && dias > -365) return `en ${Math.round(Math.abs(dias) / 30)} ${Math.round(Math.abs(dias) / 30) === 1 ? 'mes' : 'meses'}`;
+        if (dias <= -365) return `en ${Math.round(Math.abs(dias) / 365)} ${Math.round(Math.abs(dias) / 365) === 1 ? 'año' : 'años'}`;
 
         return 'fecha desconocida';
     },

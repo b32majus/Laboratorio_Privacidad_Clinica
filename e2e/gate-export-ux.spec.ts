@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * Privacy Gate + Export presentation oracle (GitHub #55 / UX-PILOT-02).
  *
@@ -27,6 +28,8 @@ import {
   createBatchJob,
   gotoExportComplete,
   gotoReviewWithDetections,
+  openDetailedReview,
+  REVIEW_EMAIL,
 } from "./harness/flows";
 import type { Locator, Page } from "@playwright/test";
 import path from "node:path";
@@ -114,7 +117,7 @@ async function exportPairs(page: Page): Promise<MeasuredPair[]> {
     },
     {
       label: "Confidential Audit secondary button",
-      locator: page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }),
+      locator: page.getByRole("button", { name: "Descargar informe de auditoría" }),
     },
   ];
 }
@@ -128,7 +131,7 @@ for (const width of [375, 768, 1280]) {
     await gotoReviewWithDetections(page);
 
     // Pending Gate (action-required state with alert + checkpoint).
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toBeVisible();
@@ -137,11 +140,13 @@ for (const width of [375, 768, 1280]) {
     // Completed Review → completed Gate + Export.
     await page.getByRole("button", { name: "Volver a la revisión" }).click();
     await completeReview(page);
-    await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+    await openPrivacyGate(page);
     await assertNoHorizontalOverflow(page, `completed Gate @${width}px`);
 
     await page.getByRole("button", { name: "Ir al resultado" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page, `Export @${width}px`);
   });
 }
@@ -207,7 +212,7 @@ test("Gate and Export primary controls are keyboard reachable with visible focus
   ]);
   expect(download.suggestedFilename()).toBe("texto-preparado.txt");
 
-  const auditFocus = await tabTo(/Descargar auditoría confidencial \(\.txt\)/);
+  const auditFocus = await tabTo(/Descargar informe de auditoría/);
   expect(
     hasVisibleFocus(auditFocus),
     `no visible focus on Confidential Audit button: ${JSON.stringify(auditFocus)}`
@@ -224,20 +229,34 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
   // Pending Gate first: the action-required checkpoint and the blocked-reason
   // alert share the exact styling used by the Export blocked reasons.
   await gotoReviewWithDetections(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("region", { name: "Punto de control de la decisión" })).toBeVisible();
   await expect(page.getByRole("alert")).toBeVisible();
   measured.push(await expectContrast(page.getByRole("alert"), "Gate pending blocked reason"));
 
-  // Completed Gate: checkpoint + availability + a kept-original attention fact.
+  // Completed Gate WITH a kept-original attention fact. Under the D026/E
+  // authority a deliberately restored direct identifier never authorizes Safe,
+  // so the attention-facts pairs are measured at the blocked completed Gate.
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
-  await completeReview(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await completeReview(page, true);
+  await openPrivacyGate(page);
   await expect(page.getByRole("region", { name: "Punto de control de la decisión" })).toBeVisible();
   await expect(page.getByRole("list", { name: "Avisos de originales conservados" })).toBeVisible();
   for (const pair of await gatePairs(page)) {
     measured.push(await expectContrast(pair.locator, `Gate ${pair.label}`));
   }
+
+  // Correct the kept original through the explicit D026 undo, then complete
+  // the review again to reach the ready Export for the remaining pairs.
+  await page.getByRole("button", { name: "Volver a la revisión" }).click();
+  await openDetailedReview(page);
+  await page
+    .getByRole("list", { name: "Hallazgos", exact: true })
+    .getByRole("button").filter({ hasText: REVIEW_EMAIL })
+    .click();
+  await page.getByRole("button", { name: "Deshacer decisión", exact: true }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await openPrivacyGate(page);
 
   // Export: both artifact zones, including the dark confidential band and the buttons.
   await page.getByRole("button", { name: "Ir al resultado" }).click();
@@ -246,6 +265,11 @@ test("changed normal-text pairs meet WCAG AA against the rendered composited bac
     measured.push(await expectContrast(pair.locator, `Export ${pair.label}`));
   }
 
+  const primary = page.getByRole("button", { name: "Copiar texto preparado" });
+  await primary.hover();
+  measured.push(await expectContrast(primary, "Export primary hover"));
+  await page.mouse.move(0, 0);
+  measured.push(await expectContrast(primary, "Export primary normal"));
   // The oracle is not vacuous: every changed pair was actually measured.
   expect(measured.length).toBeGreaterThanOrEqual(14);
 });
@@ -312,7 +336,7 @@ test("a pending, failure-free batch Gate never asserts a factual error item", as
   await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
     "Pendientes:"
   );
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
 
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 0"

@@ -25,7 +25,14 @@
  * Privacy: memory-only local generation, no logging of content, no network,
  * no persistence.
  */
-import { PDFDocument, PageSizes, StandardFonts, rgb, type PDFFont } from "pdf-lib";
+import {
+  PDFDocument,
+  PageSizes,
+  StandardFonts,
+  StandardFontEmbedder,
+  rgb,
+  type PDFFont,
+} from "pdf-lib";
 
 /** D-024 Safe PDF download filename. */
 export const SAFE_PDF_FILENAME = "texto-preparado.pdf";
@@ -45,6 +52,23 @@ export class PdfRepresentationError extends Error {
     this.name = "PdfRepresentationError";
     this.codePoint = codePoint;
   }
+}
+
+// Exact encoding authority used by the existing Helvetica builder. This
+// synchronous preflight builds no PDF, normalizes no source and stores no
+// patient data. It reports the code point only, never the character or text.
+const pdfEncoding = StandardFontEmbedder.for(
+  // pdf-lib and its bundled font encoder expose distinct enums for the same name.
+  StandardFonts.Helvetica as unknown as Parameters<typeof StandardFontEmbedder.for>[0]
+).encoding;
+
+export function findPdfRepresentationError(text: string): PdfRepresentationError | null {
+  for (const char of text) {
+    if (char === "\r" || char === "\n") continue;
+    const code = char.codePointAt(0)!;
+    if (!pdfEncoding.canEncodeUnicodeCodePoint(code)) return new PdfRepresentationError(code);
+  }
+  return null;
 }
 
 const PAGE_SIZE = PageSizes.A4;
@@ -158,6 +182,8 @@ function wrapLine(font: PDFFont, line: string): string[] {
  * (zero bytes) when any character is not representable.
  */
 export async function buildSafePdfBytes(safeText: string): Promise<Uint8Array> {
+  const refusal = findPdfRepresentationError(safeText);
+  if (refusal) throw refusal;
   const document = await PDFDocument.create();
   const font = await document.embedFont(StandardFonts.Helvetica);
   const logicalLines = safeText.split(/\r\n|\r|\n/);

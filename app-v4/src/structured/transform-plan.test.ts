@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -93,9 +94,15 @@ describe("buildStructuredTransformPlan — disposition per column", () => {
       policyId: "external-ai",
       jobSeed: JOB_SEED,
     });
-    expect(externalAi.requiresPatientIdForShift).toBe(true);
-    expect(externalAi.missingPatientId).toBe(true);
-    expect(externalAi.dispositionsReady).toBe(false);
+    expect(externalAi.requiresPatientIdForShift).toBe(false);
+    expect(externalAi.missingPatientId).toBe(false);
+    const longitudinal = buildStructuredTransformPlan(withoutPatient, {
+      policyId: "longitudinal-research",
+      jobSeed: JOB_SEED,
+    });
+    expect(longitudinal.requiresPatientIdForShift).toBe(true);
+    expect(longitudinal.missingPatientId).toBe(true);
+    expect(longitudinal.dispositionsReady).toBe(false);
 
     const withPatient = buildStructuredTransformPlan(config, {
       policyId: "external-ai",
@@ -157,6 +164,7 @@ describe("setStructuredDateRole — orthogonal, explicit, fail-closed", () => {
     config = setStructuredDateRole(config, 2, "birth");
     config = overrideColumnClass(config, 4, "insensitive");
     expect(config.columns[1].dateRole).toBe("visit");
+    expect(confirmManualKeeps(config, [4], { jobId: JOB_SEED, policyId: "standard" })).toBe(true);
     const plan = buildStructuredTransformPlan(config, { policyId: "standard", jobSeed: JOB_SEED });
     expect(plan.blockingColumns).toEqual([]);
     expect(plan.dispositionsReady).toBe(true);

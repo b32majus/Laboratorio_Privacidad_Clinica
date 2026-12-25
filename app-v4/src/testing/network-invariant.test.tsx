@@ -96,7 +96,9 @@ describe("network invariant monitor", () => {
       // and the direct single-item Result action unlocks (D-024). Entering it
       // records no network attempt.
       fireEvent.click(taskButton("Ver resultado"));
-      expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Tu información preparada" })
+      ).toBeInTheDocument();
       expect(monitor.attempts()).toHaveLength(0);
 
       // The optional Privacy Gate destination stays reachable and local-only.
@@ -231,7 +233,7 @@ describe("network invariant monitor", () => {
         .querySelector("button");
       expect(firstDetectionButton).not.toBeNull();
       fireEvent.click(firstDetectionButton as HTMLElement);
-      fireEvent.click(screen.getByRole("button", { name: "Aceptar detección" }));
+      fireEvent.click(screen.getByRole("button", { name: "Aceptar propuesta" }));
       expect(progress).toHaveTextContent("Aceptadas: 1");
       expect(monitor.attempts()).toHaveLength(0);
 

@@ -47,8 +47,14 @@
  * Worker-safe (no window/document access anywhere in its module graph).
  */
 
-import { createDateShiftState, shiftDateString, type DateShiftState } from "../engine/date-shift";
-import { isBlankCell, type StructuredCell } from "./grid";
+import {
+  createDateShiftState,
+  shiftDateString,
+  shiftUtcCalendarDay,
+  utcCalendarDay,
+  type DateShiftState,
+} from "../engine/date-shift";
+import { isBlankCell, type StructuredCell, type StructuredGrid } from "./grid";
 
 /** Cell input accepted by the public semantics functions: a structured cell, or
  * undefined for a structurally missing cell (mirrors `isBlankCell`). */
@@ -115,19 +121,6 @@ const NUMERIC_DAY_FIRST_PATTERN = /^(\d{1,2})([/-])(\d{1,2})\2(\d{4})$/;
 /** Pads a value to `width` digits. */
 function pad(value: number, width: number): string {
   return String(value).padStart(width, "0");
-}
-
-/**
- * Builds the UTC calendar day without the `Date.UTC` / constructor year
- * remapping of 0–99 to 1900–1999. `setUTCFullYear` keeps the literal year, so
- * supported 4-digit years `0001`–`0099` are validated and shifted correctly
- * (STRUCT-010) instead of being misclassified as unparsed or remapped.
- */
-function utcCalendarDay(year: number, month: number, day: number): Date {
-  const date = new Date(0);
-  date.setUTCHours(0, 0, 0, 0);
-  date.setUTCFullYear(year, month - 1, day);
-  return date;
 }
 
 /**
@@ -313,15 +306,17 @@ export function shiftStructuredDateCell(
   }
 
   if (parse.date.sourceFormat === "iso") {
-    const shifted = new Date(
-      utcCalendarDay(parse.date.year, parse.date.month, parse.date.day).getTime() +
-        offsetDays * 86_400_000
+    const shifted = shiftUtcCalendarDay(
+      parse.date.year,
+      parse.date.month,
+      parse.date.day,
+      offsetDays
     );
-    if (shifted.getUTCFullYear() < 0) {
+    if (shifted === null) {
       return {
         kind: "review-required",
         reason:
-          "the shifted ISO date would fall before year 0; failing closed instead of emitting a non-calendar year",
+          "the shifted ISO date would fall outside years 0000–9999; failing closed instead of emitting a non-calendar year",
       };
     }
     return {
@@ -381,6 +376,86 @@ export function generalizeMonthStructuredDate(
       4
     )}`,
   };
+}
+
+/**
+ * Expresses each target date as days since the earliest observed date in the
+ * explicitly selected reference column for that patient.
+ */
+export function relativeStructuredDateColumn(
+  grid: StructuredGrid,
+  patientIndex: number,
+  referenceIndex: number,
+  targetIndex: number
+): readonly StructuredDateCellOutcome[] {
+  const width = grid.headers.length;
+  if (
+    !Number.isInteger(patientIndex) ||
+    !Number.isInteger(referenceIndex) ||
+    !Number.isInteger(targetIndex) ||
+    patientIndex < 0 ||
+    referenceIndex < 0 ||
+    targetIndex < 0 ||
+    patientIndex >= width ||
+    referenceIndex >= width ||
+    targetIndex >= width ||
+    patientIndex === referenceIndex ||
+    patientIndex === targetIndex
+  ) {
+    throw new StructuredDateAgeError(
+      "invalid-cell-argument",
+      "relativeStructuredDateColumn requires valid, distinct patient and date columns."
+    );
+  }
+
+  const identities = grid.rows.map((row) => row[patientIndex]);
+  const identityKey = (cell: StructuredCell | undefined): string | null => {
+    if (
+      isBlankCell(cell) ||
+      typeof cell === "boolean" ||
+      (typeof cell === "number" && !Number.isFinite(cell)) ||
+      (typeof cell === "string" && cell.trim().length === 0)
+    ) {
+      return null;
+    }
+    return String(cell);
+  };
+  const anchors = new Map<string, number>();
+  const invalidReferences = new Set<string>();
+
+  for (const [rowIndex, row] of grid.rows.entries()) {
+    const key = identityKey(identities[rowIndex]);
+    if (key === null) continue;
+    const cell = row[referenceIndex];
+    if (isBlankCell(cell)) continue;
+    const parsed = parseStructuredDateCell(cell);
+    if (parsed.kind !== "parsed") {
+      invalidReferences.add(key);
+      continue;
+    }
+    const day = utcCalendarDay(parsed.date.year, parsed.date.month, parsed.date.day).getTime();
+    const anchor = anchors.get(key);
+    if (anchor === undefined || day < anchor) anchors.set(key, day);
+  }
+
+  return grid.rows.map((row, rowIndex) => {
+    const target = row[targetIndex];
+    if (isBlankCell(target)) return { kind: "absent" };
+    const key = identityKey(identities[rowIndex]);
+    if (key === null) {
+      return { kind: "review-required", reason: "missing or invalid patient identity" };
+    }
+    if (invalidReferences.has(key)) {
+      return { kind: "review-required", reason: "patient has an invalid reference date" };
+    }
+    const anchor = anchors.get(key);
+    const parsed = parseStructuredDateCell(target);
+    if (anchor === undefined || parsed.kind !== "parsed") {
+      return { kind: "review-required", reason: "date or patient reference anchor is unavailable" };
+    }
+    const day = utcCalendarDay(parsed.date.year, parsed.date.month, parsed.date.day).getTime();
+    return { kind: "transformed", value: String((day - anchor) / 86_400_000) };
+  });
 }
 
 /**

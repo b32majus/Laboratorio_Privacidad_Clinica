@@ -28,6 +28,7 @@
  * `headerRowIndex` is bounded to the inspected rows and validated.
  */
 import { isBlankCell, type StructuredCell, type StructuredGrid } from "./grid";
+import { cellsFailureFor } from "../engine/input-limits";
 import { excelSerialToIsoDate } from "./excel-serial";
 import { resolveHeaderRow, validateHeaderRowSelection, type HeaderRowMatrix } from "./header-row";
 import { loadXlsx, type XlsxCell, type XlsxLib, type XlsxWorksheet } from "./xlsx-loader";
@@ -37,9 +38,13 @@ export type StructuredWorkbookFailureCode =
   | "sheet-not-found"
   | "empty-workbook"
   | "empty-sheet"
+  | "excel-formula-unverified"
+  | "excel-date-system-invalid"
   | "excel-cell-error"
   | "excel-date-out-of-range"
-  | "invalid-header-row";
+  | "invalid-header-row"
+  | "invalid-cell-range"
+  | "input-too-large";
 
 export type ParsedWorkbookResult =
   | { readonly status: "success"; readonly grid: StructuredGrid }
@@ -64,7 +69,13 @@ export type SheetListResult =
   | { readonly status: "failed"; readonly code: "empty-workbook"; readonly message: string };
 
 /** Options of the vendored SheetJS read call used by the adapter. */
-const READ_OPTIONS = { type: "array" as const, cellDates: false, cellNF: true };
+const READ_OPTIONS = {
+  type: "array" as const,
+  cellDates: false,
+  cellNF: true,
+  cellFormula: true,
+  sheetStubs: true,
+};
 
 /**
  * List the sheet names of a workbook (deterministic order). Empty workbooks
@@ -131,7 +142,15 @@ export async function parseStructuredWorkbook(
     };
   }
 
-  return worksheetToGridResolved(sheet, xlsx, sheetName, options.headerRowIndex);
+  const epoch = workbook.Workbook?.WBProps?.date1904;
+  if (epoch !== undefined && typeof epoch !== "boolean") {
+    return {
+      status: "failed",
+      code: "excel-date-system-invalid",
+      message: "The Excel workbook declares an unrecognized date system.",
+    };
+  }
+  return worksheetToGridResolved(sheet, xlsx, sheetName, options.headerRowIndex, epoch === true);
 }
 
 /**
@@ -143,9 +162,10 @@ export function worksheetToGridResolved(
   sheet: XlsxWorksheet,
   xlsx: XlsxLib,
   sheetName: string,
-  headerRowIndex?: number
+  headerRowIndex?: number,
+  date1904 = false
 ): ParsedWorkbookResult {
-  const matrixResult = worksheetToMatrix(sheet, xlsx);
+  const matrixResult = worksheetToMatrix(sheet, xlsx, date1904);
   if (matrixResult.status === "failed") return matrixResult;
   const matrix = matrixResult.matrix;
   const inspectedRowCount = Math.min(matrix.length, 10);
@@ -207,7 +227,88 @@ type WorksheetMatrixResult =
       readonly message: string;
     };
 
-function worksheetToMatrix(sheet: XlsxWorksheet, xlsx: XlsxLib): WorksheetMatrixResult {
+/** Excel's own worksheet limits (1 048 576 rows × 16 384 columns). */
+const EXCEL_MAX_ROWS = 1_048_576;
+const EXCEL_MAX_COLUMNS = 16_384;
+
+/** One validated used range: the counts every later step relies on. */
+export type WorksheetRangeCheck =
+  | {
+      readonly status: "ok";
+      readonly startRow: number;
+      readonly endRow: number;
+      readonly startColumn: number;
+      readonly endColumn: number;
+      readonly rowCount: number;
+      readonly columnCount: number;
+    }
+  | {
+      readonly status: "failed";
+      readonly code: "invalid-cell-range" | "input-too-large";
+      readonly message: string;
+    };
+
+const INVALID_RANGE_MESSAGE =
+  "The selected Excel sheet declares an invalid used range: its coordinates must be " +
+  "whole, non-negative and ordered inside the Excel limits of " +
+  `${EXCEL_MAX_ROWS} rows × ${EXCEL_MAX_COLUMNS} columns. The sheet is refused ` +
+  "instead of being read partially. Re-export the sheet or correct its used range.";
+
+function isWholeCoordinate(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Validate the declared used range of a worksheet BEFORE any cell is
+ * materialized (RC-B 01, F-003). The order matters: coordinates are checked
+ * for shape first (a broken range cannot be measured), then the cell product is
+ * applied against the shared `engine/input-limits` budget. Nothing is ever
+ * truncated, and a refusal never touches `encode_cell`.
+ */
+export function validateWorksheetRange(range: {
+  readonly s?: { readonly r?: unknown; readonly c?: unknown };
+  readonly e?: { readonly r?: unknown; readonly c?: unknown };
+}): WorksheetRangeCheck {
+  const startRow = range?.s?.r;
+  const startColumn = range?.s?.c;
+  const endRow = range?.e?.r;
+  const endColumn = range?.e?.c;
+  if (
+    !isWholeCoordinate(startRow) ||
+    !isWholeCoordinate(startColumn) ||
+    !isWholeCoordinate(endRow) ||
+    !isWholeCoordinate(endColumn)
+  ) {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
+  }
+  if (endRow < startRow || endColumn < startColumn) {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
+  }
+  if (endRow >= EXCEL_MAX_ROWS || endColumn >= EXCEL_MAX_COLUMNS) {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
+  }
+  const rowCount = endRow - startRow + 1;
+  const columnCount = endColumn - startColumn + 1;
+  const oversize = cellsFailureFor(rowCount, columnCount);
+  if (oversize) {
+    return { status: "failed", code: oversize.code, message: oversize.message };
+  }
+  return {
+    status: "ok",
+    startRow,
+    endRow,
+    startColumn,
+    endColumn,
+    rowCount,
+    columnCount,
+  };
+}
+
+function worksheetToMatrix(
+  sheet: XlsxWorksheet,
+  xlsx: XlsxLib,
+  date1904 = false
+): WorksheetMatrixResult {
   const ref = sheet["!ref"];
   if (typeof ref !== "string" || ref.length === 0) {
     return {
@@ -217,26 +318,28 @@ function worksheetToMatrix(sheet: XlsxWorksheet, xlsx: XlsxLib): WorksheetMatrix
     };
   }
 
-  const range = xlsx.utils.decode_range(ref);
-  const rowCount = range.e.r - range.s.r + 1;
-  if (rowCount <= 0) {
-    return {
-      status: "failed",
-      code: "empty-sheet",
-      message: "The selected Excel sheet is empty.",
-    };
+  let decoded: ReturnType<XlsxLib["utils"]["decode_range"]>;
+  try {
+    decoded = xlsx.utils.decode_range(ref);
+  } catch {
+    return { status: "failed", code: "invalid-cell-range", message: INVALID_RANGE_MESSAGE };
   }
+
+  // RC-B 01 (F-003): the range is validated and budgeted HERE, before the
+  // row/column loops below can materialize anything.
+  const check = validateWorksheetRange(decoded);
+  if (check.status === "failed") return check;
 
   const ssfIsDate =
     typeof xlsx.SSF?.is_date === "function" ? (fmt: unknown) => xlsx.SSF.is_date(fmt) : null;
 
   const matrix: StructuredCell[][] = [];
-  for (let r = range.s.r; r <= range.e.r; r += 1) {
+  for (let r = check.startRow; r <= check.endRow; r += 1) {
     const row: StructuredCell[] = [];
-    for (let c = range.s.c; c <= range.e.c; c += 1) {
+    for (let c = check.startColumn; c <= check.endColumn; c += 1) {
       const address = xlsx.utils.encode_cell({ r, c });
       const cell = sheet[address] as XlsxCell | undefined;
-      const cellResult = normalizeCell(cell, address, ssfIsDate);
+      const cellResult = normalizeCell(cell, address, ssfIsDate, date1904);
       if (cellResult.status === "failed") {
         return cellResult;
       }
@@ -301,8 +404,19 @@ type CellNormalization =
 function normalizeCell(
   cell: XlsxCell | undefined,
   address: string,
-  ssfIsDate: ((fmt: unknown) => boolean) | null
+  ssfIsDate: ((fmt: unknown) => boolean) | null,
+  date1904: boolean
 ): CellNormalization {
+  // Refuse formulas, even with a plausible cached result. Formula evaluation
+  // and external references are outside the privacy and clinical contract.
+  // Check before blanks/errors so uncached and array formulas cannot vanish.
+  if (cell && (cell.f !== undefined || cell.F !== undefined)) {
+    return {
+      status: "failed",
+      code: "excel-formula-unverified",
+      message: `Cell ${address} contains a formula with an unverified result. Verify the calculation locally and import a values-only copy of the sheet.`,
+    };
+  }
   if (!cell || cell.t === "z") {
     return { status: "ok", value: null }; // missing/styled-blank cell: absence
   }
@@ -329,12 +443,12 @@ function normalizeCell(
         return { status: "ok", value: null };
       }
       if (isDateFormatted(cell.z, ssfIsDate)) {
-        const iso = excelSerialToIsoDate(numeric);
+        const iso = excelSerialToIsoDate(numeric, date1904);
         if (iso === null) {
           return {
             status: "failed",
             code: "excel-date-out-of-range",
-            message: `Cell ${address} holds a date serial outside the supported range (1900-03-01 .. 9999-12-31).`,
+            message: `Cell ${address} holds a date serial outside the supported range (${date1904 ? "1904-01-01" : "1900-03-01"} .. 9999-12-31).`,
           };
         }
         return { status: "ok", value: iso };

@@ -26,6 +26,55 @@ export const MAX_SUPPORTED_TEXT_LENGTH = 1_000_000;
 export const OVERSIZE_INPUT_CODE = "input-too-large";
 
 /**
+ * Largest number of CELLS supported in one structured sheet (RC-B 01, F-003).
+ *
+ * A deliberately separate dimension from {@link MAX_SUPPORTED_TEXT_LENGTH}:
+ * text length is measured in UTF-16 code units, a sheet in cells, and mixing
+ * the units would make both limits meaningless. The numeric value is the same
+ * one the structured inventory/gate already refuses above, so there is ONE
+ * number for "too big to process in this device", expressed in the unit that
+ * actually matters for a worksheet.
+ */
+export const MAX_SUPPORTED_CELL_COUNT = 1_000_000;
+
+/**
+ * Typed, payload-free refusal facts for an oversized cell range. Built only
+ * from counts; it never contains cell content.
+ */
+export type OversizeCells = {
+  readonly code: "input-too-large";
+  readonly measuredCells: number;
+  readonly supportedCells: number;
+  readonly message: string;
+};
+
+function formatCount(value: number): string {
+  // Plain digits only: no locale grouping, so the message is deterministic.
+  return String(value);
+}
+
+/**
+ * Cell-count form of the supported-size authority. `null` while
+ * `rows × columns` fits {@link MAX_SUPPORTED_CELL_COUNT}; otherwise the typed
+ * refusal facts. Callers apply it to the DECLARED range before materializing
+ * any cell.
+ */
+export function cellsFailureFor(rowCount: number, columnCount: number): OversizeCells | null {
+  const measuredCells = rowCount * columnCount;
+  if (measuredCells <= MAX_SUPPORTED_CELL_COUNT) return null;
+  return Object.freeze({
+    code: OVERSIZE_INPUT_CODE,
+    measuredCells,
+    supportedCells: MAX_SUPPORTED_CELL_COUNT,
+    message:
+      `The selected worksheet declares ${formatCount(measuredCells)} cells ` +
+      `(${formatCount(rowCount)} rows × ${formatCount(columnCount)} columns); ` +
+      `this build supports at most ${formatCount(MAX_SUPPORTED_CELL_COUNT)} cells per sheet. ` +
+      `Select a smaller range or split the table into parts.`,
+  });
+}
+
+/**
  * Typed, payload-free oversize failure facts. It carries only measurements
  * and a fixed message; no part of the rejected input text ever appears here.
  */

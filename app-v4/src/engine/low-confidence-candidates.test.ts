@@ -36,8 +36,8 @@ import type { ProcessingContext } from "./types";
  * read-only probe of the real pipeline (with the V4 setup) observed exactly
  * TWO genuinely below-threshold detections, both `NOMBRE`:
  *
- *   - "Fisioterapeuta Nélida Otxoa realizó": the legacy professional detector
- *     captures trailing lowercase words too, so this span scores 0.45 — below
+ *   - "Fisioterapeuta Nélida Otxoa": the corrected professional detector
+ *     stops before clinical verbs; title does not add a second structure bonus, so this span scores 0.45 — below
  *     the `standard` threshold 0.5 — with subtype `profesional` and reason
  *     `REVISION_MANUAL`. `Nélida`/`Otxoa` are absent from every dictionary
  *     (verified against js/data), so no dictionary bonus rescues it.
@@ -197,7 +197,7 @@ describe("T14 WU-A — below-threshold candidates are visible (ORACLE 1)", () =>
     const candidate = result.candidates[0];
     expect(candidate.type).toBe("NOMBRE");
     expect(candidate.subtype).toBe("profesional");
-    expect(candidate.text).toBe("Fisioterapeuta Nélida Otxoa realizó");
+    expect(candidate.text).toBe("Fisioterapeuta Nélida Otxoa");
     // Observed below-threshold confidence (scoring + heuristics): 0.45 < 0.5.
     expect(candidate.confidence).toBeCloseTo(0.45, 10);
     expect(candidate.confidence).toBeLessThan(0.5);
@@ -250,7 +250,7 @@ describe("T14 WU-A — offset integrity (ORACLE 2)", () => {
 
   it("can disagree: the same check rejects a hand-built candidate with wrong offsets", () => {
     const text = "Fisioterapeuta Nélida Otxoa realizó la sesión.";
-    const correct = candidate("NOMBRE", text, "Fisioterapeuta Nélida Otxoa realizó", {
+    const correct = candidate("NOMBRE", text, "Fisioterapeuta Nélida Otxoa", {
       subtype: "profesional",
     });
     const wrongShifted = { ...correct, text: "Nélida Otxoa" };
@@ -402,9 +402,7 @@ describe("T14 WU-A — accepted policy outcome for a candidate (ORACLE 5)", () =
     expect(proposed?.reason).toBe("REVISION_MANUAL");
     expect(proposed?.position).toEqual({
       start: BELOW_THRESHOLD_TEXT.indexOf("Fisioterapeuta"),
-      end:
-        BELOW_THRESHOLD_TEXT.indexOf("Fisioterapeuta") +
-        "Fisioterapeuta Nélida Otxoa realizó".length,
+      end: BELOW_THRESHOLD_TEXT.indexOf("Fisioterapeuta") + "Fisioterapeuta Nélida Otxoa".length,
     });
     // NOMBRE -> legacy.pseudonymize -> professional pseudonym (first one).
     expect(proposed?.proposed).toBe("Profesional Sanitario 1");

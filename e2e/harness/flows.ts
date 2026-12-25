@@ -26,7 +26,7 @@ export const REVIEW_FIXTURE_TEXT =
 export const REVIEW_DNI = "12345678A";
 export const REVIEW_TELEFONO = "600-123-456";
 export const REVIEW_EMAIL = "paciente1@example.com";
-export const REVIEW_NHC = "NHC 00442315";
+export const REVIEW_NHC = "00442315";
 
 /** Existing REC-05 density fixture: six synthetic blocks, four identifiers each. */
 export function buildHighVolumeText(): string {
@@ -68,7 +68,7 @@ export async function createTextJob(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Crear trabajo" }).click();
   // Issue #84 correction (spec F): the internal job kind is not permanent
   // header chrome, so the persistent header fact asserted here is the job NAME.
-  await expect(page.getByRole("banner")).toContainText("Texto pegado");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Texto pegado");
 }
 
 /** Create a single-document job and assert the real Review landing. */
@@ -79,6 +79,7 @@ export async function createDocumentJob(page: Page, file: FileInput): Promise<vo
   // Issue #84 correction: the internal kind is not header chrome; the created
   // job's landing workspace is the witness.
   await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
+  await openDetailedReview(page);
 }
 
 /** Create a document-batch job and wait for the reads to settle onto Review. */
@@ -98,7 +99,7 @@ export async function createStructuredJob(page: Page, csvPath: string): Promise<
   await page.getByRole("button", { name: "Crear trabajo" }).click();
   // Issue #84 correction: the internal kind is not header chrome; the job NAME
   // (the structured file's name) is the persistent header fact.
-  await expect(page.getByRole("banner")).toContainText(path.basename(csvPath));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(path.basename(csvPath));
 }
 
 /** The Privacy Policy guidance list (POLICY-01 workspace; on demand, #84 CORA-84-01). */
@@ -126,6 +127,50 @@ export function guidanceItem(page: Page, name: string): Locator {
     .filter({ has: page.getByText(name, { exact: true }) });
 }
 
+/** Open the real D026 detailed review, including its mobile route. */
+export async function openDetailedReview(page: Page): Promise<void> {
+  const categories = page.getByRole("region", { name: "Categorías detectadas" });
+  await expect(page.getByRole("region", { name: "Espacio de revisión" })).toBeVisible();
+  const tab = page
+    .getByRole("group", { name: "Vista móvil de revisión" })
+    .getByRole("button", { name: /Hallazgos/ });
+  if ((await tab.isVisible()) && (await tab.getAttribute("aria-pressed")) !== "true")
+    await tab.click();
+  const disclosure = categories.getByText("Revisión detallada · C1", { exact: true });
+  await expect(disclosure).toBeVisible();
+  if (!(await disclosure.evaluate((el) => el.closest("details")?.open))) await disclosure.click();
+  await expect(categories.getByRole("status", { name: "Progreso de la revisión" })).toBeVisible();
+}
+/**
+ * Assert review progress facts through the real D026 route. The factual
+ * counters live in the findings pane; on the mobile Documento/Hallazgos route
+ * that pane can be temporarily hidden by the active tab, so this helper only
+ * switches to the Hallazgos tab (and back) when the pane is not already
+ * revealed. It never bypasses the UI to read hidden state.
+ */
+export async function expectProgressFacts(
+  page: Page,
+  ...texts: (string | RegExp)[]
+): Promise<void> {
+  const progress = page.getByRole("status", { name: "Progreso de la revisión" });
+  const tabs = page.getByRole("group", { name: "Vista móvil de revisión" });
+  const findingsTab = tabs.getByRole("button", { name: /Hallazgos/ });
+  const documentTab = tabs.getByRole("button", { name: "Documento", exact: true });
+  const wasVisible = await progress.isVisible();
+  if (!wasVisible) await findingsTab.click();
+  for (const text of texts) await expect(progress).toContainText(text);
+  if (!wasVisible) await documentTab.click();
+}
+
+/** Open the comparative column inspector, without classifying anything. */
+export async function openAdvancedColumns(page: Page): Promise<void> {
+  const table = page.getByRole("table", { name: "Lista de clasificación de columnas" });
+  const disclosure = page.getByText("Revisión avanzada", { exact: true });
+  await expect(disclosure).toBeVisible();
+  if (!(await table.isVisible())) await disclosure.click();
+  await expect(table).toBeVisible();
+}
+
 /** Enter Review through the canonical text flow and wait for the detections.
  * Quiet shell (#84): job creation lands directly on Review and starts the one
  * local processing attempt, so no navigation click is needed. */
@@ -133,44 +178,69 @@ export async function gotoReviewWithDetections(page: Page): Promise<void> {
   await page.goto("/");
   await page.getByRole("textbox", { name: "Pegar texto" }).fill(REVIEW_FIXTURE_TEXT);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
-  await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(4);
+  await openDetailedReview(page);
+  await expect(
+    page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+  ).toHaveCount(4);
 }
 
 /** Keep the selected original through the current UI, including contextual confirmation. */
 export async function keepOriginalThroughUi(page: Page): Promise<void> {
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
   const decision = inspector.locator('dt:text-is("Decisión actual") + dd');
+  const current = inspector.locator('dt:text-is("Original") + dd');
+  const original = await current.innerText();
+  const document = page.locator('[aria-label="Texto del documento con hallazgos"]');
+  const start = await document.locator('button[aria-current="true"]').getAttribute("data-source-start");
+  expect(start).toMatch(/^\d+$/);
+  const occurrence = document.locator(`button[data-source-start="${start}"]`);
+  const clinical = await page.getByRole("status", { name: "Resumen de hallazgos" }).isVisible();
   const confirmation = inspector.getByRole("group", { name: "Confirmar conservar original" });
   await inspector.getByRole("button", { name: "Conservar original", exact: true }).click();
-  await expect
-    .poll(
-      async () =>
-        (await confirmation.isVisible()) || (await decision.innerText()) === "Original conservado"
-    )
-    .toBe(true);
-  if ((await confirmation.count()) > 0) {
-    await expect(confirmation).toBeVisible();
+  await expect.poll(async () =>
+    (await confirmation.isVisible()) || (await occurrence.getAttribute("aria-label"))?.includes("Original conservado")
+  ).toBe(true);
+  if (await confirmation.isVisible()) {
     await confirmation.getByRole("button", { name: "Sí, conservar original", exact: true }).click();
   }
+  // The committed decision and the effect advancing the inspector are separate renders.
+  await expect(occurrence).toHaveAttribute("aria-label", /estado de la decisión: Original conservado/);
+  if (clinical) {
+    await expect(occurrence).not.toHaveAttribute("aria-current", "true");
+    if (await occurrence.isVisible()) {
+      await occurrence.click();
+    } else {
+      const entry = page.getByRole("list", { name: "Hallazgos", exact: true })
+        .getByRole("button").filter({ hasText: original }).filter({ hasText: "Original conservado" });
+      await expect(entry).toHaveCount(1);
+      await entry.click();
+    }
+  }
+  await expect(occurrence).toHaveAttribute("aria-current", "true");
+  await expect(current).toHaveText(original);
   await expect(decision).toHaveText("Original conservado");
   await expect(confirmation).toHaveCount(0);
 }
 
 /** Apply the terminal decisions to the four known detections of the text flow. */
-export async function completeReview(page: Page): Promise<void> {
-  const detections = page.getByRole("list", { name: "Hallazgos" });
+export async function completeReview(page: Page, restoreEmail = false): Promise<void> {
+  await openDetailedReview(page);
+  const detections = page.getByRole("list", { name: "Hallazgos", exact: true });
   const select = async (label: RegExp) => {
+    await openDetailedReview(page);
     await detections.getByRole("button", { name: label }).click();
   };
   await select(new RegExp(REVIEW_DNI));
   await page.getByLabel("Sustitución").fill("[DNI-REVISADO]");
   await page.getByRole("button", { name: "Aplicar modificación" }).click();
   await select(new RegExp(REVIEW_EMAIL.replace(".", "\\.")));
-  await keepOriginalThroughUi(page);
+  if (restoreEmail) await keepOriginalThroughUi(page);
+  else await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await select(new RegExp(REVIEW_TELEFONO));
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await select(new RegExp(REVIEW_NHC));
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
+  await openDetailedReview(page);
   await expect(page.getByRole("status", { name: "Progreso de la revisión" })).toContainText(
     "Pendientes: 0"
   );
@@ -180,9 +250,18 @@ export async function completeReview(page: Page): Promise<void> {
 export async function gotoExportComplete(page: Page): Promise<void> {
   await gotoReviewWithDetections(page);
   await completeReview(page);
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const exportButton = page.getByRole("button", { name: "Ir al resultado" });
   await expect(exportButton).toBeEnabled();
   await exportButton.click();
-  await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+  ).toBeVisible();
+}
+
+/** Explicit diagnostic journey, including the optional disclosure on ready work. */
+export async function openPrivacyGate(page: Page): Promise<void> {
+  const summary = page.locator("details.sx-privacy-diagnostic:not([open]) > summary");
+  if (await summary.isVisible()) await summary.click();
+  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
 }

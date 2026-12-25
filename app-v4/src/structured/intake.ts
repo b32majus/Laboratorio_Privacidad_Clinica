@@ -7,7 +7,10 @@
  * `excel.ts` (governed same-origin SheetJS) for workbooks. This module never
  * re-implements a parser and never guesses a sheet:
  *
- *  - a CSV file is parsed through the consolidated `parseCsv` authority;
+ *  - a CSV file is parsed through the consolidated `parseCsv` authority, and
+ *    its bytes are decoded by the ONE shared byte-first decoder
+ *    (`input/text-decoder.ts`, RC-B 01 / F-002): an unauthorized encoding is a
+ *    typed refusal instead of text with substituted characters;
  *  - the common supported-size authority (`engine/input-limits.ts`, T15 #19;
  *    STRUCT-012 / issue #43 A1) is applied before any grid is returned: an
  *    oversize CSV is refused with the shared typed `input-too-large` failure
@@ -31,6 +34,10 @@
  * URL. This module contains no console.* calls.
  */
 import { extensionOf, type SourceFileLike } from "../input/extracted-source";
+import { decodeTextBytes } from "../input/text-decoder";
+import { fileBudgetFailure } from "../input/parser-budget";
+import { zipAdmissionFailure } from "../input/zip-admission";
+import { cfbAdmissionFailure } from "../input/cfb-admission";
 import { oversizeInputFor, oversizeInputForLength } from "../engine/input-limits";
 import { CsvParseError, parseCsv } from "./csv";
 import { listSheetNames, parseStructuredWorkbook, type ParsedWorkbookResult } from "./excel";
@@ -52,6 +59,25 @@ export type StructuredReadOutcome =
   | { readonly status: "failed"; readonly code: string; readonly message: string };
 
 const WORKBOOK_EXTENSIONS: ReadonlySet<string> = new Set(["xls", "xlsx"]);
+// SheetJS auto-detects many formats. A renamed ZIP must not bypass OOXML
+// admission by claiming the legacy extension. Support the CFB XLS envelope;
+// CFB allocation metadata is checked by a bounded structural preflight.
+async function workbookAdmissionFailure(bytes: ArrayBuffer, extension: string) {
+  if (extension === "xlsx") return zipAdmissionFailure(bytes);
+  const signature = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  const prefix = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, signature.length));
+  if (
+    extension === "xls" &&
+    prefix.length === signature.length &&
+    signature.every((byte, index) => prefix[index] === byte)
+  )
+    return cfbAdmissionFailure(bytes);
+  return {
+    code: "extraction-failed",
+    message:
+      "El contenido del archivo no corresponde al formato Excel indicado. Vuelve a guardarlo en tu equipo como XLSX o XLS.",
+  } as const;
+}
 
 /** Read the file's bytes (native promise API with a bounded FileReader fallback). */
 async function readBytes(file: SourceFileLike): Promise<ArrayBuffer> {
@@ -66,19 +92,11 @@ async function readBytes(file: SourceFileLike): Promise<ArrayBuffer> {
   });
 }
 
-/** Read the file's bytes as UTF-8 text. */
-async function readText(file: SourceFileLike): Promise<string> {
-  if (typeof file.text === "function") {
-    return file.text();
-  }
-  return new TextDecoder("utf-8").decode(await readBytes(file));
-}
-
-function readFailure(fileName: string): StructuredReadOutcome {
+function readFailure(): StructuredReadOutcome {
   return {
     status: "failed",
     code: "read-failed",
-    message: `The structured file "${fileName}" could not be read.`,
+    message: "The structured file could not be read.",
   };
 }
 
@@ -124,14 +142,11 @@ async function parseWorkbookBytes(
   let outcome: StructuredReadOutcome;
   try {
     outcome = workbookOutcome(await parseStructuredWorkbook(bytes, { sheetName, headerRowIndex }));
-  } catch (error) {
+  } catch {
     return {
       status: "failed",
       code: "excel-reader-failed",
-      message:
-        error instanceof Error
-          ? `The Excel reader could not be loaded: ${error.message}`
-          : "The Excel reader could not be loaded.",
+      message: "The Excel reader could not be loaded.",
     };
   }
   if (outcome.status !== "parsed") return outcome;
@@ -153,14 +168,27 @@ async function parseWorkbookBytes(
  */
 export async function readStructuredFile(file: SourceFileLike): Promise<StructuredReadOutcome> {
   const extension = extensionOf(file.name);
+  if (extension === "csv" || WORKBOOK_EXTENSIONS.has(extension)) {
+    const admission = fileBudgetFailure(file.size);
+    if (admission) return { status: "failed", ...admission };
+  }
 
   if (extension === "csv") {
-    let text: string;
+    let bytes: ArrayBuffer;
     try {
-      text = await readText(file);
+      bytes = await readBytes(file);
     } catch {
-      return readFailure(file.name);
+      return readFailure();
     }
+    const actual = fileBudgetFailure(bytes.byteLength);
+    if (actual) return { status: "failed", ...actual };
+    // ONE shared byte-first decoding authority (RC-B 01 / F-002) for CSV and
+    // TXT: an unauthorized encoding is a typed refusal, never substituted text.
+    const decoded = decodeTextBytes(bytes);
+    if (decoded.status === "failed") {
+      return { status: "failed", code: decoded.code, message: decoded.message };
+    }
+    const text = decoded.text;
     // Supported-size authority (STRUCT-012): an oversize CSV is refused with
     // the shared typed failure BEFORE the full parse, exactly like every
     // other input path (T15 #19). Nothing is truncated.
@@ -173,7 +201,7 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     } catch (error) {
       return error instanceof CsvParseError
         ? { status: "failed", code: error.code, message: error.message }
-        : readFailure(file.name);
+        : readFailure();
     }
   }
 
@@ -182,19 +210,20 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
     try {
       bytes = await readBytes(file);
     } catch {
-      return readFailure(file.name);
+      return readFailure();
     }
+    const actual = fileBudgetFailure(bytes.byteLength);
+    if (actual) return { status: "failed", ...actual };
+    const workbookAdmission = await workbookAdmissionFailure(bytes, extension);
+    if (workbookAdmission) return { status: "failed", ...workbookAdmission };
     let sheets;
     try {
       sheets = await listSheetNames(bytes);
-    } catch (error) {
+    } catch {
       return {
         status: "failed",
         code: "excel-reader-failed",
-        message:
-          error instanceof Error
-            ? `The Excel reader could not be loaded: ${error.message}`
-            : "The Excel reader could not be loaded.",
+        message: "The Excel reader could not be loaded.",
       };
     }
     if (sheets.status === "failed") {
@@ -209,7 +238,7 @@ export async function readStructuredFile(file: SourceFileLike): Promise<Structur
   return {
     status: "failed",
     code: "unsupported-format",
-    message: `The file "${file.name}" is not a supported structured type (CSV, XLS, XLSX).`,
+    message: "The file is not a supported structured type (CSV, XLS, XLSX).",
   };
 }
 
@@ -225,11 +254,17 @@ export async function readStructuredSheet(
   sheetName: string,
   headerRowIndex?: number
 ): Promise<StructuredReadOutcome> {
+  const admission = fileBudgetFailure(file.size);
+  if (admission) return { status: "failed", ...admission };
   let bytes: ArrayBuffer;
   try {
     bytes = await readBytes(file);
   } catch {
-    return readFailure(file.name);
+    return readFailure();
   }
+  const actual = fileBudgetFailure(bytes.byteLength);
+  if (actual) return { status: "failed", ...actual };
+  const workbookAdmission = await workbookAdmissionFailure(bytes, extensionOf(file.name));
+  if (workbookAdmission) return { status: "failed", ...workbookAdmission };
   return parseWorkbookBytes(bytes, sheetName, headerRowIndex);
 }

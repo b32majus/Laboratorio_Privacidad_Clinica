@@ -1,8 +1,21 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
+import { useJobSession } from "../useJobSession";
+import { deriveOutputAuthorization } from "../privacy-gate/output-authorization.d026";
+import { createJob } from "../domain/job";
+import { bindStructuredOutputAvailability } from "../privacy-gate/output-authorization.d026";
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as vm from "node:vm";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import "@testing-library/jest-dom/vitest";
 
@@ -67,27 +80,26 @@ const GRID: StructuredGrid = {
   ],
 };
 
-const JOB_SEED = "hardening-wua3";
-
-function readyInput() {
+function readyInput(seed = "job-1") {
   let configuration = createStructuredConfiguration(GRID, { selectedPatientIdColumn: "Paciente" });
   configuration = setStructuredDateRole(configuration, 1, "visit");
   configuration = setStructuredDateRole(configuration, 2, "birth");
   configuration = overrideColumnClass(configuration, 4, "insensitive");
+  expect(confirmManualKeeps(configuration, [4], { jobId: seed, policyId: "standard" })).toBe(true);
   const plan = buildStructuredTransformPlan(configuration, {
     policyId: "standard",
-    jobSeed: JOB_SEED,
+    jobSeed: seed,
   });
   return { configuration, plan, preparation: prepareStructuredOutput(configuration, plan) };
 }
 
-function blockedInput() {
+function blockedInput(seed = "job-1") {
   const configuration = createStructuredConfiguration(GRID, {
     selectedPatientIdColumn: "Paciente",
   });
   const plan = buildStructuredTransformPlan(configuration, {
     policyId: "standard",
-    jobSeed: JOB_SEED,
+    jobSeed: seed,
   });
   return {
     configuration,
@@ -100,15 +112,20 @@ function jobFor(
   id: string,
   ready: boolean,
   confidentialReady = ready,
-  policyId: Job["policyId"] = "standard"
+  policyId: Job["policyId"] = "standard",
+  input?: ReturnType<typeof readyInput>
 ): Job {
-  return {
-    kind: "structured",
+  const base = Object.freeze({
+    ...createJob({ type: "files", files: [{ name: "fixture.csv", extension: "csv" }] }),
     id,
     policyId,
-    outputs: { safeOutputReady: ready, confidentialAuditReady: confidentialReady },
-    errors: [],
-  } as unknown as Job;
+    review: Object.freeze({ complete: ready }),
+  });
+  const outputs =
+    input && (input.preparation.status === "ready") === ready
+      ? bindStructuredOutputAvailability(base, { kind: "structured", ...input }, confidentialReady)
+      : Object.freeze({ safeOutputReady: ready, confidentialAuditReady: confidentialReady });
+  return Object.freeze({ ...base, outputs });
 }
 
 type CapturedDownload = { readonly fileName: string; readonly blob: Blob };
@@ -230,7 +247,7 @@ describe("ExportStep — structured", () => {
       preparation: prepareStructuredOutput(configuration, plan, { freeText: state }),
     };
     expect(structured.preparation.status).toBe("ready");
-    const job = jobFor("job-free-text", true);
+    const job = jobFor("job-free-text", true, true, "standard", structured);
     const capture = captureDownloads();
     try {
       const view = render(
@@ -247,8 +264,9 @@ describe("ExportStep — structured", () => {
           Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy();
       expect(capture.downloads).toHaveLength(0);
+      expect(screen.getByRole("button", { name: SAFE_CSV_BUTTON })).toBeDisabled();
       fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
-      expect(await textOf(capture.downloads[0])).toContain("DNI 12345678A");
+      expect(capture.downloads).toHaveLength(0);
       expect(screen.getByRole("button", { name: CONF_TXT_BUTTON })).toBeEnabled();
       for (const next of [
         { job: jobFor("other-job", true), structured, structuredFreeText: state },
@@ -274,7 +292,13 @@ describe("ExportStep — structured", () => {
     seedWindow();
     const capture = captureDownloads();
     const structured = readyInput();
-    render(<ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />);
+    render(
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
+    );
     try {
       const safeButton = screen.getByRole("button", { name: SAFE_CSV_BUTTON });
       const auditButton = screen.getByRole("button", { name: CONF_TXT_BUTTON });
@@ -315,7 +339,13 @@ describe("ExportStep — structured", () => {
 
   it("fails closed: both actions are disabled with the exact block reasons", () => {
     const structured = blockedInput();
-    render(<ExportStep job={jobFor("job-1", false)} review={null} structured={structured} />);
+    render(
+      <ExportStep
+        job={jobFor("job-1", false, false, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
+    );
     expect(screen.getByRole("button", { name: SAFE_CSV_BUTTON })).toBeDisabled();
     expect(screen.getByRole("button", { name: SAFE_XLSX_BUTTON })).toBeDisabled();
     expect(screen.getByRole("button", { name: CONF_TXT_BUTTON })).toBeDisabled();
@@ -325,7 +355,13 @@ describe("ExportStep — structured", () => {
 
   it("keeps the Confidential download blocked when only confidentialAuditReady is false", () => {
     const structured = readyInput();
-    render(<ExportStep job={jobFor("job-1", true, false)} review={null} structured={structured} />);
+    render(
+      <ExportStep
+        job={jobFor("job-1", true, false, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
+    );
     expect(screen.getByRole("button", { name: SAFE_CSV_BUTTON })).toBeEnabled();
     expect(screen.getByRole("button", { name: SAFE_XLSX_BUTTON })).toBeEnabled();
     expect(screen.getByRole("button", { name: CONF_TXT_BUTTON })).toBeDisabled();
@@ -341,7 +377,13 @@ describe("ExportStep — structured Safe XLSX (H-28)", () => {
     seedWindow();
     const capture = captureDownloads();
     const structured = readyInput();
-    render(<ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />);
+    render(
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
+    );
     try {
       fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
       // No confirmation is ever involved for Safe downloads.
@@ -370,7 +412,13 @@ describe("ExportStep — structured Confidential confirmation (H-42 slice)", () 
     seedWindow();
     const capture = captureDownloads();
     const structured = readyInput();
-    render(<ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />);
+    render(
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
+    );
     try {
       fireEvent.click(screen.getByRole("button", { name: CONF_TXT_BUTTON }));
       expect(capture.downloads).toHaveLength(0);
@@ -392,7 +440,13 @@ describe("ExportStep — structured Confidential confirmation (H-42 slice)", () 
     seedWindow();
     const capture = captureDownloads();
     const structured = readyInput();
-    render(<ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />);
+    render(
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
+    );
     try {
       fireEvent.click(screen.getByRole("button", { name: CONF_XLSX_BUTTON }));
       expect(capture.downloads).toHaveLength(0);
@@ -419,7 +473,11 @@ describe("ExportStep — structured Confidential confirmation (H-42 slice)", () 
     const capture = captureDownloads();
     const structured = readyInput();
     const view = render(
-      <ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
     );
     try {
       fireEvent.click(screen.getByRole("button", { name: CONF_TXT_BUTTON }));
@@ -428,8 +486,13 @@ describe("ExportStep — structured Confidential confirmation (H-42 slice)", () 
       ).toBeInTheDocument();
 
       // Another Job clears the transient confirmation (and downloads nothing).
+      const nextInput = readyInput("job-2");
       view.rerender(
-        <ExportStep job={jobFor("job-2", true)} review={null} structured={structured} />
+        <ExportStep
+          job={jobFor("job-2", true, true, "standard", nextInput)}
+          review={null}
+          structured={nextInput}
+        />
       );
       expect(
         screen.queryByRole("group", { name: /confirmar descarga confidencial/i })
@@ -441,8 +504,14 @@ describe("ExportStep — structured Confidential confirmation (H-42 slice)", () 
       expect(
         screen.getByRole("group", { name: /confirmar descarga confidencial/i })
       ).toBeInTheDocument();
-      const blocked = blockedInput();
-      view.rerender(<ExportStep job={jobFor("job-2", false)} review={null} structured={blocked} />);
+      const blocked = blockedInput("job-2");
+      view.rerender(
+        <ExportStep
+          job={jobFor("job-2", false, false, "standard", blocked)}
+          review={null}
+          structured={blocked}
+        />
+      );
       expect(
         screen.queryByRole("group", { name: /confirmar descarga confidencial/i })
       ).not.toBeInTheDocument();
@@ -480,7 +549,11 @@ describe("ExportStep — structured Confidential just-in-time guard (SPEC-1)", (
     resetXlsxLoaderForTests();
     const structured = readyInput();
     const view = render(
-      <ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
     );
     try {
       fireEvent.click(screen.getByRole("button", { name: CONF_XLSX_BUTTON }));
@@ -493,7 +566,13 @@ describe("ExportStep — structured Confidential just-in-time guard (SPEC-1)", (
 
       // While that window is open the preparation becomes blocked/stale.
       const blocked = blockedInput();
-      view.rerender(<ExportStep job={jobFor("job-1", true)} review={null} structured={blocked} />);
+      view.rerender(
+        <ExportStep
+          job={jobFor("job-1", true, true, "standard", structured)}
+          review={null}
+          structured={blocked}
+        />
+      );
       expect(
         screen.queryByRole("group", { name: /confirmar descarga confidencial/i })
       ).not.toBeInTheDocument();
@@ -517,7 +596,11 @@ describe("ExportStep — structured Confidential just-in-time guard (SPEC-1)", (
     resetXlsxLoaderForTests();
     const structured = readyInput();
     const view = render(
-      <ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
     );
     try {
       fireEvent.click(screen.getByRole("button", { name: CONF_XLSX_BUTTON }));
@@ -527,8 +610,13 @@ describe("ExportStep — structured Confidential just-in-time guard (SPEC-1)", (
       expect(capture.downloads).toHaveLength(0);
 
       // Another Job arrives while the generation window is open.
+      const nextInput = readyInput("job-2");
       view.rerender(
-        <ExportStep job={jobFor("job-2", true)} review={null} structured={structured} />
+        <ExportStep
+          job={jobFor("job-2", true, true, "standard", nextInput)}
+          review={null}
+          structured={nextInput}
+        />
       );
       expect(
         screen.queryByRole("group", { name: /confirmar descarga confidencial/i })
@@ -574,7 +662,11 @@ describe("ExportStep — structured Safe XLSX just-in-time guard (CORA-AUDIT-REC
     resetXlsxLoaderForTests();
     const structured = readyInput();
     const view = render(
-      <ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
     );
     try {
       // Safe downloads directly: no confirmation is involved.
@@ -585,7 +677,13 @@ describe("ExportStep — structured Safe XLSX just-in-time guard (CORA-AUDIT-REC
 
       // While the lazy-load window is open the preparation becomes blocked.
       const blocked = blockedInput();
-      view.rerender(<ExportStep job={jobFor("job-1", true)} review={null} structured={blocked} />);
+      view.rerender(
+        <ExportStep
+          job={jobFor("job-1", true, true, "standard", structured)}
+          review={null}
+          structured={blocked}
+        />
+      );
 
       // The now-irrelevant generation completes: no stale artifact may be
       // produced and nothing may be downloaded.
@@ -603,7 +701,11 @@ describe("ExportStep — structured Safe XLSX just-in-time guard (CORA-AUDIT-REC
     resetXlsxLoaderForTests();
     const structured = readyInput();
     const view = render(
-      <ExportStep job={jobFor("job-1", true)} review={null} structured={structured} />
+      <ExportStep
+        job={jobFor("job-1", true, true, "standard", structured)}
+        review={null}
+        structured={structured}
+      />
     );
     try {
       fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
@@ -612,8 +714,13 @@ describe("ExportStep — structured Safe XLSX just-in-time guard (CORA-AUDIT-REC
       expect(capture.downloads).toHaveLength(0);
 
       // Another Job arrives while the generation window is open.
+      const nextInput = readyInput("job-2");
       view.rerender(
-        <ExportStep job={jobFor("job-2", true)} review={null} structured={structured} />
+        <ExportStep
+          job={jobFor("job-2", true, true, "standard", nextInput)}
+          review={null}
+          structured={nextInput}
+        />
       );
 
       await completeXlsxGenerationWindow(injection as HTMLScriptElement);
@@ -663,9 +770,12 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     configuration = setStructuredDateRole(configuration, 1, "visit");
     configuration = setStructuredDateRole(configuration, 2, "birth");
     configuration = overrideColumnClass(configuration, 4, "insensitive");
+    expect(
+      confirmManualKeeps(configuration, [4], { jobId: "job-gap06-case-a", policyId: "external-ai" })
+    ).toBe(true);
     const plan = buildStructuredTransformPlan(configuration, {
       policyId: "external-ai",
-      jobSeed: "gap06-external-ai-a",
+      jobSeed: "job-gap06-case-a",
     });
     return { configuration, plan, preparation: prepareStructuredOutput(configuration, plan) };
   }
@@ -676,7 +786,7 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     // The whole authority chain is explicitly external-ai (Job, plan, prep).
     expect(structured.plan.policyId).toBe("external-ai");
     expect(structured.preparation.status).toBe("ready");
-    const job = jobFor("job-gap06-case-a", true, true, "external-ai");
+    const job = jobFor("job-gap06-case-a", true, true, "external-ai", structured);
     expect(job.policyId).toBe("external-ai");
     const capture = captureDownloads();
     try {
@@ -738,110 +848,231 @@ describe("ExportStep — structured Safe exports under external-ai (REC12-GAP-06
     ],
   };
 
-  function externalAiEdadNumInput() {
+  function externalAiEdadNumInput(seed = "job-gap06-case-b") {
     let configuration = createStructuredConfiguration(GAP06_EDAD_GRID, {
       selectedPatientIdColumn: "NHC",
     });
     configuration = overrideColumnClass(configuration, 1, "insensitive");
     configuration = overrideColumnClass(configuration, 2, "insensitive");
-    configuration = overrideColumnClass(configuration, 3, "insensitive");
+    // The unchanged diagnosis default is not an advanced KEEP override.
     const plan = buildStructuredTransformPlan(configuration, {
       policyId: "external-ai",
-      jobSeed: "gap06-external-ai-b",
+      jobSeed: seed,
     });
     return { configuration, plan, preparation: prepareStructuredOutput(configuration, plan) };
   }
 
-  it("case B — Safe CSV retains explicitly kept numeric ages under external-ai", async () => {
-    const structured = externalAiEdadNumInput();
-    expect(structured.plan.policyId).toBe("external-ai");
-    expect(structured.preparation.status).toBe("ready");
-    const job = jobFor("job-gap06-case-b", true, true, "external-ai");
-    expect(job.policyId).toBe("external-ai");
+  // GAP06, ratified 25/11: exact age allowed with an explicit current receipt.
+  // Generic KEEP alone remains insufficient; both channels must fail closed.
+  it.each([SAFE_CSV_BUTTON, SAFE_XLSX_BUTTON])(
+    "case B — denies unconfirmed numeric age KEEP under external-ai in %s",
+    async (button) => {
+      seedWindow();
+      const structured = externalAiEdadNumInput();
+      expect(structured.plan.policyId).toBe("external-ai");
+      expect(structured.preparation.status).toBe("ready");
+      const job = jobFor("job-gap06-case-b", true, true, "external-ai", structured);
+      const capture = captureDownloads();
+      try {
+        render(<ExportStep job={job} review={null} structured={structured} />);
+        expect(screen.getByRole("button", { name: button })).toBeDisabled();
+        fireEvent.click(screen.getByRole("button", { name: button }));
+        expect(capture.downloads).toHaveLength(0);
+        expect(screen.getByRole("button", { name: CONF_TXT_BUTTON })).toBeEnabled();
+      } finally {
+        capture.restore();
+      }
+    }
+  );
+  it("case B — confirmed exact ages in external-ai produce original numeric CSV/XLSX values; undo invalidates", async () => {
+    seedWindow();
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({ type: "files", files: [{ name: "synthetic.csv", extension: "csv" }] })
+    );
+    act(() => result.current.updatePolicy("external-ai"));
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.installStructuredGrid(GAP06_EDAD_GRID));
+    act(() => result.current.selectStructuredPatientId("NHC"));
+    act(() => result.current.overrideStructuredColumn(2, "insensitive"));
+    act(() => {
+      expect(
+        result.current.confirmExactStructuredClinical(result.current.structured!, 1, "exact-age")
+      ).toBe(true);
+    });
+    const scope = result.current.structured!,
+      job = result.current.job!;
+    expect(deriveOutputAuthorization(job, { kind: "structured", ...scope }).authorized).toBe(true);
+    const capture = captureDownloads();
+    try {
+      render(<ExportStep job={job} review={null} structured={scope} />);
+      fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
+      const rows = parseCsvRows(await textOf(capture.downloads[0]));
+      const index = rows[0].indexOf("Edad_Num");
+      expect(index).toBeGreaterThanOrEqual(0);
+      expect(rows.slice(1).map((r) => r[index])).toEqual(["34", "35", "41"]);
+      expect(rows.flat()).not.toContain("P-001");
+      fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
+      await waitFor(() => expect(capture.downloads).toHaveLength(2));
+      const workbook = readWorkbook(await bytesOf(capture.downloads[1]));
+      const col = String.fromCharCode(65 + index);
+      expect([2, 3, 4].map((n) => workbook.cell("Data", col + n)?.v)).toEqual([34, 35, 41]);
+      expect([2, 3, 4].map((n) => workbook.cell("Data", col + n)?.t)).toEqual(["n", "n", "n"]);
+      act(() => {
+        expect(result.current.undoExactStructuredClinical(scope, 1)).toBe(true);
+      });
+      expect(deriveOutputAuthorization(job, { kind: "structured", ...scope }).authorized).toBe(
+        false
+      );
+    } finally {
+      capture.restore();
+    }
+  });
+  it("case B — explicit age bands produce the corresponding CSV and XLSX values", async () => {
+    seedWindow();
+    const original = externalAiEdadNumInput();
+    const configuration = overrideColumnAction(
+      overrideColumnClass(original.configuration, 1, "quasi-identifier"),
+      1,
+      "age-band-10"
+    );
+    const plan = buildStructuredTransformPlan(configuration, {
+      policyId: "external-ai",
+      jobSeed: original.plan.jobSeed,
+    });
+    const structured = {
+      configuration,
+      plan,
+      preparation: prepareStructuredOutput(configuration, plan),
+    };
+    const job = jobFor(plan.jobSeed, true, true, "external-ai", structured);
     const capture = captureDownloads();
     try {
       render(<ExportStep job={job} review={null} structured={structured} />);
       fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
       const rows = parseCsvRows(await textOf(capture.downloads[0]));
-      expect(capture.downloads).toHaveLength(1);
-      expect(capture.downloads[0].fileName).toBe("salida-estructurada-segura.csv");
-      // Column + row exactness (never a whole-file substring scan).
-      expect(rows[0]).toEqual(["ID_ESTUDIO", "Edad_Num", "Flag", "Diagnostico"]);
-      expect(rows[1][0]).toBe("PAC_001");
-      expect(rows[2][0]).toBe("PAC_001");
-      expect(rows[3][0]).toBe("PAC_002");
-      // HUMAN DECISION 2026-10-14 (REC12-GAP-06 / D-021 clarification): the
-      // exact numeric ages 34/35/41 configured as insensitive/keep MUST be
-      // retained verbatim in Safe CSV under `external-ai`, so these are
-      // positive exact-cell assertions per COLUMN and ROW. This retention is
-      // not anonymization proof and does not permit sharing the data outside
-      // the controlled environment. History: commit 443f34e originally
-      // registered and reproduced this witness as a red falsifying test.
-      expect.soft(rows[1][1], "CSV Edad_Num cell row 1 (original 34) under external-ai").toBe("34");
-      expect.soft(rows[2][1], "CSV Edad_Num cell row 2 (original 35) under external-ai").toBe("35");
-      expect.soft(rows[3][1], "CSV Edad_Num cell row 3 (original 41) under external-ai").toBe("41");
+      expect(rows.map((r) => r[1])).toEqual(["Edad_Num", "30–39 años", "30–39 años", "40–49 años"]);
+      fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
+      await waitFor(() => expect(capture.downloads).toHaveLength(2));
+      const workbook = readWorkbook(await bytesOf(capture.downloads[1]));
+      expect(["B2", "B3", "B4"].map((cell) => workbook.cell("Data", cell)?.v)).toEqual([
+        "30–39 años",
+        "30–39 años",
+        "40–49 años",
+      ]);
     } finally {
       capture.restore();
     }
   });
+});
 
-  it("case B — Safe XLSX retains typed numeric ages under external-ai", async () => {
+describe("D026 E4b actual session, exact clinical CSV and XLSX bytes", () => {
+  it("preserves clinical values and typed age only after confirmation; undo revokes the exact prior result", async () => {
     seedWindow();
-    const structured = externalAiEdadNumInput();
-    expect(structured.plan.policyId).toBe("external-ai");
-    expect(structured.preparation.status).toBe("ready");
-    const job = jobFor("job-gap06-case-b-xlsx", true, true, "external-ai");
-    expect(job.policyId).toBe("external-ai");
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({ type: "files", files: [{ name: "clinical.csv", extension: "csv" }] })
+    );
+    act(() => result.current.navigate("configure"));
+    const input = {
+      headers: ["NHC", "DLQI", "Edad", "Fecha_Visita"],
+      rows: [
+        ["FICTICIO_001", 12, 45, "2024-01-01"],
+        ["FICTICIO_002", 0, 46, "2025-02-02"],
+      ],
+    };
+    act(() => result.current.installStructuredGrid(input));
+    act(() => result.current.selectStructuredPatientId("NHC"));
+    act(() => result.current.setStructuredColumnDateRole(3, "visit"));
+    act(() => {
+      expect(
+        result.current.confirmExactStructuredClinical(result.current.structured!, 2, "exact-age")
+      ).toBe(true);
+    });
+    act(() => {
+      expect(
+        result.current.confirmExactStructuredClinical(
+          result.current.structured!,
+          3,
+          "exact-care-date"
+        )
+      ).toBe(true);
+    });
+    act(() => {
+      expect(result.current.confirmClinicalPreservation(result.current.structured!, [1], [])).toBe(
+        true
+      );
+    });
+    const scope = result.current.structured!,
+      job = result.current.job!;
+    expect(scope.preparation.status).toBe("ready");
+    expect(deriveOutputAuthorization(job, { kind: "structured", ...scope }).authorized).toBe(true);
+    input.rows[0][1] = 999; // external mutation cannot alter the authorized snapshot
     const capture = captureDownloads();
     try {
-      render(<ExportStep job={job} review={null} structured={structured} />);
+      const view = render(<ExportStep job={job} review={null} structured={scope} />);
+      fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON }));
+      const csv = await textOf(capture.downloads[0]);
+      expect(csv).toContain("PAC_001");
+      expect(csv).toContain("12,45,2024-01-01");
+      expect(csv).not.toContain("FICTICIO");
+      expect(csv).not.toContain("999");
       fireEvent.click(screen.getByRole("button", { name: SAFE_XLSX_BUTTON }));
-      await waitFor(() => expect(capture.downloads).toHaveLength(1));
-      const workbook = readWorkbook(await bytesOf(capture.downloads[0]));
-      expect(workbook.sheetNames[0]).toBe("Data");
-      // Column + row exactness: B is Edad_Num; rows 2..4 are PAC_001, PAC_001,
-      // PAC_002.
-      expect(workbook.cell("Data", "B1")?.v).toBe("Edad_Num");
-      expect(workbook.cell("Data", "A2")?.v).toBe("PAC_001");
-      expect(workbook.cell("Data", "A3")?.v).toBe("PAC_001");
-      expect(workbook.cell("Data", "A4")?.v).toBe("PAC_002");
-      // HUMAN DECISION 2026-10-14 (REC12-GAP-06 / D-021 clarification): the
-      // exact numeric ages 34/35/41 configured as insensitive/keep MUST be
-      // retained as true typed numbers (cell type "n") per COLUMN, ROW and
-      // TYPE in Safe XLSX under `external-ai`, so these are positive exact
-      // assertions. This retention is not anonymization proof and does not
-      // permit sharing the data outside the controlled environment. History:
-      // commit 443f34e originally registered and reproduced this witness as
-      // a red falsifying test.
-      expect
-        .soft(workbook.cell("Data", "B2")?.t, "XLSX Edad_Num cell type row 1 under external-ai")
-        .toBe("n");
-      expect
-        .soft(
-          workbook.cell("Data", "B2")?.v,
-          "XLSX Edad_Num cell value row 1 (original 34) under external-ai"
-        )
-        .toBe(34);
-      expect
-        .soft(workbook.cell("Data", "B3")?.t, "XLSX Edad_Num cell type row 2 under external-ai")
-        .toBe("n");
-      expect
-        .soft(
-          workbook.cell("Data", "B3")?.v,
-          "XLSX Edad_Num cell value row 2 (original 35) under external-ai"
-        )
-        .toBe(35);
-      expect
-        .soft(workbook.cell("Data", "B4")?.t, "XLSX Edad_Num cell type row 3 under external-ai")
-        .toBe("n");
-      expect
-        .soft(
-          workbook.cell("Data", "B4")?.v,
-          "XLSX Edad_Num cell value row 3 (original 41) under external-ai"
-        )
-        .toBe(41);
+      await waitFor(() => expect(capture.downloads).toHaveLength(2));
+      const workbook = readWorkbook(await bytesOf(capture.downloads[1]));
+      expect(workbook.flat("Data")).not.toContain("FICTICIO");
+      for (const sheet of workbook.sheetNames)
+        expect(workbook.flat(sheet)).not.toContain("FICTICIO");
+      const rowCells = ["B2", "C2", "D2", "E2"].map((c) => workbook.cell("Data", c));
+      expect(rowCells.some((c) => c?.t === "n" && c.v === 45)).toBe(true);
+      expect(rowCells.some((c) => c?.t === "n" && c.v === 12)).toBe(true);
+      expect(rowCells.some((c) => c?.v === "2024-01-01")).toBe(true);
+      act(() => {
+        expect(result.current.undoExactStructuredClinical(scope, 2)).toBe(true);
+      });
+      expect(deriveOutputAuthorization(job, { kind: "structured", ...scope }).authorized).toBe(
+        false
+      );
+      fireEvent.click(screen.getByRole("button", { name: SAFE_CSV_BUTTON })); // no rerender: just-in-time guard
+      expect(capture.downloads).toHaveLength(2);
+      view.rerender(
+        <ExportStep
+          job={result.current.job!}
+          review={null}
+          structured={result.current.structured}
+        />
+      );
+      expect(screen.getByRole("button", { name: SAFE_CSV_BUTTON })).toBeDisabled();
     } finally {
       capture.restore();
     }
   });
+});
+
+it("B2 · renders only the current authorized canonical table and removes it when readiness is revoked", () => {
+  const input = readyInput();
+  if (input.preparation.status !== "ready") throw new Error("Fixture not ready");
+  const view = render(
+    <ExportStep
+      job={jobFor("job-1", true, true, "standard", input)}
+      review={null}
+      structured={input}
+    />
+  );
+  const region = screen.getByRole("region", { name: "Vista previa de la tabla preparada" });
+  const rows = Array.from(region.querySelectorAll("tbody tr")).map((tr) =>
+    Array.from(tr.querySelectorAll("td")).map((td) => td.textContent)
+  );
+  expect(rows).toEqual(
+    input.preparation.output.safe.rows.map((row) =>
+      row.map((cell) => (cell === null ? "" : String(cell)))
+    )
+  );
+  expect(region).not.toHaveTextContent("P-001");
+  view.rerender(
+    <ExportStep job={jobFor("job-1", false, false, "standard")} review={null} structured={input} />
+  );
+  expect(
+    screen.queryByRole("region", { name: "Vista previa de la tabla preparada" })
+  ).not.toBeInTheDocument();
 });

@@ -1,3 +1,64 @@
+import { deriveExceptionInventory } from "./structured/exception-inventory.d026";
+import {
+  manualKeepKind,
+  pendingManualKeeps,
+  confirmManualKeeps,
+  transferManualKeeps,
+  type ManualKeepKind,
+} from "./structured/manual-keep-confirmation.d026";
+import {
+  clinicalRecommendations,
+  stageClinicalRecommendations,
+  retainClinicalReconfirmationChoices,
+  type ClinicalReconfirmationChoice,
+} from "./structured/clinical-recommendations.d026";
+import { assessTextResidualRisk } from "./privacy-gate/residual-risk.d026";
+import {
+  bindBatchOutputAvailability,
+  type BatchSessions,
+} from "./privacy-gate/batch-authorization.d026";
+import { adjudicateTextFalsePositive } from "./review/text-false-positive.d026";
+import {
+  confirmExactStructuredTreatment,
+  validateExactStructuredTreatment,
+  transferExactStructuredTreatments,
+  revokeExactStructuredTreatment,
+  type ExactStructuredDecision,
+} from "./structured/exact-clinical.d026";
+import {
+  confirmExactTextTreatment,
+  type ExactClinicalTreatment,
+} from "./review/text-exact-clinical.d026";
+import {
+  confirmClinicalPreservationDecision,
+  currentClinicalPreservationDecision,
+  revokeClinicalPreservationDecision,
+  transferClinicalPreservationDecision,
+  type ClinicalPreservationScope,
+  type ClinicalPreservationDecision,
+} from "./structured/clinical-preservation-decision.d026";
+import {
+  confirmTextIdentityGroup,
+  confirmReferenceIdentityPlan,
+  type ReferenceKind,
+  type ReferenceIdentityPlan,
+  undoTextIdentityGroup,
+  assertTextIdentityDecisionAllowed,
+  assertTextIdentityManualAllowed,
+  type TextIdentityInput,
+} from "./review/text-identity.d026";
+import {
+  confirmDirectDeletions,
+  confirmSelectedTextProposals,
+  type SelectedProposalAction,
+} from "./review/text-exceptions.d026";
+import { confirmTextAgeBand } from "./review/text-age.d026";
+import {
+  confirmTextLocationTreatment,
+  type TextLocationTreatment,
+} from "./review/text-location.d026";
+import type { AgeBandWidth } from "./engine/age-operator";
+import { ageBandActionAllowed } from "./structured/age-band.d026";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
@@ -11,6 +72,8 @@ import {
   canFinalize,
   processBatchItem,
   startReviewSessionAsync,
+  withNarrativeDeletionMarker,
+  withNarrativeVisitNumbering,
 } from "./review/review-domain";
 import {
   type BatchItemReadOutcome,
@@ -28,12 +91,12 @@ import {
   beginItemProcessing,
   beginItemRead,
   beginProcessing,
+  beginStructuredCellProcessing,
   completeProcessing,
   createJob,
   failProcessing,
   goToStep,
   isBatchItemRetryable,
-  batchSafeSummaryReady,
   recordItemFailed,
   recordItemProcessed,
   recordItemRead,
@@ -51,16 +114,26 @@ import { createDefaultEngineLoader } from "./engine/production-engine";
 import type { ProcessingContext } from "./engine/types";
 import { classifyProcessingFailure } from "./processing-outcome";
 import {
+  applyStructuredBulkActions as applyStructuredBulkActionsConfig,
+  applyStructuredBulkClasses as applyStructuredBulkClassesConfig,
   createStructuredConfiguration,
   overrideColumnAction as overrideColumnActionConfig,
   overrideColumnClass,
   selectPatientIdColumn,
   setStructuredDateRole as setStructuredDateRoleConfig,
+  undoStructuredBulkClasses as undoStructuredBulkClassesConfig,
   type StructuredAction,
+  type StructuredBulkAction,
+  type StructuredBulkClassUndoEntry,
   type StructuredConfiguration,
   type StructuredDateRole,
 } from "./structured/configuration";
 import type { ColumnClass } from "./structured/classification";
+import {
+  applyExceptionTreatment,
+  applyBulkExceptionTreatment,
+  type ExceptionTreatment,
+} from "./structured/exception-treatment.d026";
 import {
   createEmptyFreeTextState,
   enumerateFreeTextCells,
@@ -69,6 +142,37 @@ import {
   replaceFreeTextCellSession,
   type StructuredFreeTextState,
 } from "./structured/free-text";
+
+/** Navigation only: a completed cell never decides the next cell. Prefer actual
+ * pending decisions, then other unresolved cells, in row-major cyclic order. */
+function nextStructuredReviewCell(state: StructuredFreeTextState, after: number): number | null {
+  const positions = state.cells.map((_, i) => i).filter((i) => i !== after);
+  const ordered = [...positions.filter((i) => i > after), ...positions.filter((i) => i < after)];
+  const pending = ordered.find((i) => {
+    const c = state.cells[i];
+    return c.ok && !canFinalize(c.session);
+  });
+  if (pending !== undefined) return pending;
+  return (
+    ordered.find((i) => {
+      const c = state.cells[i];
+      return !c.ok || !assessTextResidualRisk(c.session, state.policyId).checksPassed;
+    }) ?? null
+  );
+}
+function completedCellTarget(
+  previous: ReviewSession,
+  updated: ReviewSession,
+  state: StructuredFreeTextState,
+  position: number
+): number {
+  if (!canFinalize(updated) || !assessTextResidualRisk(updated, state.policyId).checksPassed)
+    return position;
+  if (canFinalize(previous) && assessTextResidualRisk(previous, state.policyId).checksPassed)
+    return position;
+  return nextStructuredReviewCell(state, position) ?? position;
+}
+
 import {
   createDefaultStructuredOutputOptions,
   resolveStudyIdPrefix,
@@ -83,11 +187,13 @@ import {
 } from "./structured/transform-plan";
 import {
   prepareStructuredOutput,
+  activateClinicalCandidate,
   type StructuredOutputPreparation,
 } from "./structured/transformed-dataset";
-
-/** Production engine loader: heavy processing runs in the engine Worker. */
-const DEFAULT_ENGINE_LOADER = createDefaultEngineLoader();
+import {
+  bindSingleOutputAvailability,
+  bindStructuredOutputAvailability,
+} from "./privacy-gate/output-authorization.d026";
 
 /**
  * State bridge between the React shell and the pure domain models (SPEC §3).
@@ -152,10 +258,10 @@ function withDerivedReviewState(job: Job, review: ReviewSession): Job {
   const safeOutputReady = canFinalize(review);
   return Object.freeze({
     ...withReviewState(job, { complete: safeOutputReady }),
-    outputs: Object.freeze({
-      safeOutputReady,
-      confidentialAuditReady: true,
-    }),
+    outputs:
+      job.kind === "text" || job.kind === "document"
+        ? bindSingleOutputAvailability(job, review)
+        : Object.freeze({ safeOutputReady, confidentialAuditReady: true }),
   }) as Job;
 }
 
@@ -181,16 +287,12 @@ function withDerivedReviewState(job: Job, review: ReviewSession): Job {
  * Audit. Single-document/text behavior is owned by
  * {@link withDerivedReviewState} and unchanged.
  */
-function withDerivedBatchReviewState(job: Job): Job {
-  const complete = batchReviewComplete(job);
-  const withReview = withReviewState(job, { complete });
+function withDerivedBatchReviewState(job: Job, sessions: BatchSessions | null = null): Job {
+  const withReview = withReviewState(job, { complete: batchReviewComplete(job) });
   return Object.freeze({
     ...withReview,
-    outputs: Object.freeze({
-      safeOutputReady: batchSafeSummaryReady(withReview),
-      confidentialAuditReady: batchSafeSummaryReady(withReview),
-    }),
-  }) as Job;
+    outputs: bindBatchOutputAvailability(withReview, sessions),
+  });
 }
 
 /**
@@ -253,13 +355,20 @@ function itemFileOf(job: Job, index: number): JobSourceFile {
  * and Confidential become available together, because both are produced from
  * the same reviewed configuration; any fail-closed block keeps both false.
  */
-function withDerivedStructuredState(job: Job, preparation: StructuredOutputPreparation): Job {
+function withDerivedStructuredState(
+  job: Job,
+  configuration: StructuredConfiguration,
+  plan: StructuredTransformPlan,
+  preparation: StructuredOutputPreparation
+): Job {
   const ready = preparation.status === "ready";
   return Object.freeze({
     ...withReviewState(job, { complete: ready }),
-    outputs: Object.freeze({
-      safeOutputReady: ready,
-      confidentialAuditReady: ready,
+    outputs: bindStructuredOutputAvailability(job, {
+      kind: "structured",
+      configuration,
+      plan,
+      preparation,
     }),
   }) as Job;
 }
@@ -358,6 +467,7 @@ export async function runBatchReviewAsync(
   job: Job,
   options: BatchReviewRunOptions = {}
 ): Promise<BatchReviewRun> {
+  const ownedLoader = options.engineLoader ? null : createDefaultEngineLoader();
   let working = job;
   const sessions: Record<number, ReviewSession> = {};
   // REC-02 WU-B: the FIRST item starts from the policy-owned initial context
@@ -370,7 +480,7 @@ export async function runBatchReviewAsync(
     // Inside the try (T22 #26 review correction): a rejected engine load is a
     // classified processing failure recorded on the job, never an unhandled
     // rejection or a permanently `running` attempt.
-    const engine = await (options.engineLoader ?? DEFAULT_ENGINE_LOADER)();
+    const engine = await (options.engineLoader ?? ownedLoader!)();
     const totalItems = job.source.type === "files" ? job.source.files.length : 0;
     for (let index = 0; index < totalItems; index += 1) {
       if (batchItemStatus(working, index) !== "queued") continue;
@@ -398,7 +508,7 @@ export async function runBatchReviewAsync(
     }
     return {
       ok: true,
-      job: withDerivedBatchReviewState(completeProcessing(working)),
+      job: withDerivedBatchReviewState(completeProcessing(working), Object.freeze(sessions)),
       sessions,
       activeIndex,
       // #78: the carried context survives the attempt so a failed item can be
@@ -408,6 +518,8 @@ export async function runBatchReviewAsync(
   } catch (error) {
     const failure = classifyProcessingFailure(error);
     return { ok: false, job: failProcessing(working, failure), failure };
+  } finally {
+    ownedLoader?.cancel();
   }
 }
 
@@ -441,6 +553,8 @@ type SingleAttemptGuard = {
 };
 
 export function useJobSession() {
+  const engineLoader = useMemo(createDefaultEngineLoader, []);
+  useEffect(() => () => engineLoader.cancel(), [engineLoader]);
   const [state, setState] = useState<SessionState>(EMPTY_STATE);
   const stateRef = useRef(state);
   stateRef.current = state;
@@ -501,12 +615,46 @@ export function useJobSession() {
    * alongside the job — never React-local UI state. It is keyed by job id so
    * a stale configuration can never leak onto a different job.
    */
-  const [structured, setStructured] = useState<{
-    readonly jobId: string;
-    readonly configuration: StructuredConfiguration;
-    readonly plan: StructuredTransformPlan;
-    readonly preparation: StructuredOutputPreparation;
-  } | null>(null);
+  const [structured, setStructured] = useState<ClinicalPreservationScope | null>(null);
+  // The pending preservation decision is job-domain state, not a class override.
+  // Every new preparation revokes it synchronously, even before the next render.
+  const [clinicalPreservation, setClinicalPreservation] =
+    useState<ClinicalPreservationDecision | null>(null);
+  const clinicalScopeRef = useRef<ClinicalPreservationScope | null>(null);
+  const clinicalDecisionRef = useRef<ClinicalPreservationDecision | null>(null);
+  const clinicalBaseRef = useRef<ClinicalPreservationScope | null>(null);
+  const [exactStructuredDecisions, setExactStructuredDecisions] = useState<
+    readonly ExactStructuredDecision[]
+  >([]);
+  const exactStructuredRef = useRef<readonly ExactStructuredDecision[]>([]);
+  const [clinicalReconfirmationChoices, setClinicalReconfirmationChoices] = useState<
+    readonly ClinicalReconfirmationChoice[]
+  >([]);
+  const reconfirmationRef = useRef<readonly ClinicalReconfirmationChoice[]>([]);
+
+  const replaceStructured = useCallback((next: ClinicalPreservationScope | null) => {
+    const prior = clinicalScopeRef.current;
+    const choices = retainClinicalReconfirmationChoices(prior, next, [
+      ...reconfirmationRef.current,
+      ...(clinicalDecisionRef.current?.columns.map((c) => ({
+        index: c.columnIndex,
+        action: "preserve-clinical" as const,
+      })) ?? []),
+      ...exactStructuredRef.current.map((c) => ({ index: c.columnIndex, action: c.treatment })),
+    ]);
+    reconfirmationRef.current = choices;
+    setClinicalReconfirmationChoices(choices);
+    revokeClinicalPreservationDecision(clinicalDecisionRef.current);
+    for (const receipt of exactStructuredRef.current) revokeExactStructuredTreatment(receipt);
+    exactStructuredRef.current = [];
+    setExactStructuredDecisions([]);
+
+    clinicalBaseRef.current = null;
+    clinicalScopeRef.current = next;
+    clinicalDecisionRef.current = null;
+    setClinicalPreservation(null);
+    setStructured(next);
+  }, []);
   const structuredRef = useRef(structured);
   structuredRef.current = structured;
 
@@ -551,22 +699,43 @@ export function useJobSession() {
     readonly state: StructuredFreeTextState;
     readonly activeCell: number | null;
   } | null>(null);
+  const freeTextAttemptRef = useRef<{
+    jobId: string;
+    policy: PrivacyPolicyId;
+    source: Job["source"];
+  } | null>(null);
   const freeTextRef = useRef(freeText);
   freeTextRef.current = freeText;
 
-  const create = useCallback((input: JobInput) => {
-    setStructured(null);
-    setStructuredOptions(null);
-    setFreeText(null);
-    setState({ job: createJob(input), review: null, batch: null });
-  }, []);
+  /**
+   * Create the Job and, when a policy is supplied, apply it to the NEW job in
+   * the SAME atomic write (D-025): `setPolicy(createJob(input), policyId)` is
+   * composed OUTSIDE the state updater (file convention above), so the very
+   * first processing attempt already runs under the chosen policy and the job
+   * is never processed as `standard` and re-tagged afterwards. The policy is
+   * optional and defaults to the domain's own `standard`, so every existing
+   * caller keeps its current behaviour; an unknown id is refused by the domain
+   * `setPolicy` before anything is written.
+   */
+  const create = useCallback(
+    (input: JobInput, policyId: PrivacyPolicyId = "standard") => {
+      const job = setPolicy(createJob(input), policyId);
+      engineLoader.cancel();
+      replaceStructured(null);
+      setStructuredOptions(null);
+      setFreeText(null);
+      setState({ job, review: null, batch: null });
+    },
+    [engineLoader, replaceStructured]
+  );
 
   const clear = useCallback(() => {
-    setStructured(null);
+    engineLoader.cancel();
+    replaceStructured(null);
     setStructuredOptions(null);
     setFreeText(null);
     setState(EMPTY_STATE);
-  }, []);
+  }, [engineLoader, replaceStructured]);
 
   const navigate = useCallback((step: FlowStep) => {
     setState((current) =>
@@ -594,26 +763,79 @@ export function useJobSession() {
     (
       configuration: StructuredConfiguration,
       freeTextState: StructuredFreeTextState | null,
-      outputOptions?: StructuredOutputOptions
+      outputOptions?: StructuredOutputOptions,
+      preserveColumns = false
     ): void => {
       const job = stateRef.current.job;
       if (!job || job.kind !== "structured") return;
-      const plan = buildStructuredTransformPlan(configuration, {
+      const jobId = job.id;
+      const policyId = job.policyId;
+      const source = job.source;
+      let plan = buildStructuredTransformPlan(configuration, {
         policyId: job.policyId,
         jobSeed: job.id,
       });
-      const preparation = prepareStructuredOutput(configuration, plan, {
+      let preparation = prepareStructuredOutput(configuration, plan, {
         freeText: freeTextState,
         ...(outputOptions === undefined ? {} : { outputOptions }),
       });
-      setStructured({ jobId: job.id, configuration, plan, preparation });
+      const base = Object.freeze({ jobId: job.id, configuration, plan, preparation });
+      const prior = clinicalScopeRef.current,
+        clinical = clinicalDecisionRef.current,
+        exact = exactStructuredRef.current;
+      let carried = false;
+      if (
+        preserveColumns &&
+        prior?.configuration === configuration &&
+        prior.jobId === job.id &&
+        prior.plan.policyId === job.policyId &&
+        (clinical || exact.length)
+      ) {
+        const options = {
+          freeText: freeTextState,
+          ...(outputOptions === undefined ? {} : { outputOptions }),
+        };
+        const pendingPlan = buildStructuredTransformPlan(configuration, {
+          policyId: job.policyId,
+          jobSeed: job.id,
+          ...(clinical ? { clinicalPreservation: { scope: prior, decision: clinical } } : {}),
+          ...(exact.length ? { exactClinical: { scope: prior, decisions: exact } } : {}),
+        });
+        const pending = Object.freeze({
+          jobId: job.id,
+          configuration,
+          plan: pendingPlan,
+          preparation: prepareStructuredOutput(configuration, pendingPlan, options),
+        });
+        if (
+          (!clinical || transferClinicalPreservationDecision(prior, pending, clinical, false)) &&
+          (!exact.length || transferExactStructuredTreatments(prior, pending, exact, false))
+        ) {
+          if (clinical) transferClinicalPreservationDecision(prior, pending, clinical);
+          if (exact.length) transferExactStructuredTreatments(prior, pending, exact);
+          const next = activateClinicalCandidate(pending, clinical, exact, options);
+          clinicalBaseRef.current = base;
+          clinicalScopeRef.current = next;
+          setStructured(next);
+          plan = next.plan;
+          preparation = next.preparation;
+          carried = true;
+        }
+      }
+      if (!carried) replaceStructured(base);
       setState((current) =>
-        current.job
-          ? { ...current, job: withDerivedStructuredState(current.job, preparation) }
+        current.job?.id === jobId &&
+        current.job.policyId === policyId &&
+        current.job.source === source &&
+        current.job.kind === "structured"
+          ? {
+              ...current,
+              job: withDerivedStructuredState(current.job, configuration, plan, preparation),
+            }
           : current
       );
     },
-    []
+    [replaceStructured]
   );
 
   /**
@@ -626,6 +848,207 @@ export function useJobSession() {
     const held = structuredOptionsRef.current;
     return held !== null && held.jobId === jobId ? held.options : undefined;
   }, []);
+
+  // All pending clinical decisions compose in one exact plan. Undo restores
+  // only the selected decision; source/options/policy changes revoke all.
+  const installPendingClinicalPlan = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      decision: ClinicalPreservationDecision | null,
+      exact: readonly ExactStructuredDecision[]
+    ): boolean => {
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        job.currentStep !== "configure" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId ||
+        clinicalScopeRef.current !== expected
+      )
+        return false;
+      const priorClinical = clinicalDecisionRef.current,
+        priorExact = exactStructuredRef.current;
+      const base = clinicalBaseRef.current ?? expected;
+      try {
+        let next: ClinicalPreservationScope;
+        if (!decision && exact.length === 0) {
+          next = Object.freeze({ ...base });
+        } else {
+          const plan = buildStructuredTransformPlan(expected.configuration, {
+            policyId: job.policyId,
+            jobSeed: job.id,
+            ...(decision ? { clinicalPreservation: { scope: expected, decision } } : {}),
+            ...(exact.length ? { exactClinical: { scope: expected, decisions: exact } } : {}),
+          });
+          const held = freeTextRef.current,
+            outputOptions = optionsForJob(job.id);
+          const preparation = prepareStructuredOutput(expected.configuration, plan, {
+            freeText: held?.jobId === job.id ? held.state : null,
+            ...(outputOptions === undefined ? {} : { outputOptions }),
+          });
+          next = Object.freeze({
+            jobId: job.id,
+            configuration: expected.configuration,
+            plan,
+            preparation,
+          });
+          // Check both receipts before either transfer; all writes synchronous.
+          if (
+            (decision && !transferClinicalPreservationDecision(expected, next, decision, false)) ||
+            (exact.length && !transferExactStructuredTreatments(expected, next, exact, false))
+          )
+            return false;
+          if (decision) transferClinicalPreservationDecision(expected, next, decision);
+          if (exact.length) transferExactStructuredTreatments(expected, next, exact);
+          next = activateClinicalCandidate(next, decision, exact, {
+            freeText: held?.jobId === job.id ? held.state : null,
+            ...(outputOptions === undefined ? {} : { outputOptions }),
+          });
+        }
+        if (priorClinical && priorClinical !== decision)
+          revokeClinicalPreservationDecision(priorClinical);
+        for (const receipt of priorExact)
+          if (!exact.includes(receipt)) revokeExactStructuredTreatment(receipt);
+        clinicalBaseRef.current = decision || exact.length ? base : null;
+        clinicalScopeRef.current = next;
+        clinicalDecisionRef.current = decision;
+        const frozen = Object.freeze([...exact]);
+        exactStructuredRef.current = frozen;
+        setStructured(next);
+        setClinicalPreservation(decision);
+        setExactStructuredDecisions(frozen);
+        // A fresh receipt consumes a preference; an undo cannot resurrect it.
+        const accepted = new Set([
+          ...(decision?.columns.map((c) => c.columnIndex) ?? []),
+          ...frozen.map((c) => c.columnIndex),
+        ]);
+        const remainingDrafts = Object.freeze(
+          reconfirmationRef.current.filter((c) => !accepted.has(c.index))
+        );
+        reconfirmationRef.current = remainingDrafts;
+        setClinicalReconfirmationChoices(remainingDrafts);
+        setState((current) =>
+          current.job?.id === job.id &&
+          current.job.source === job.source &&
+          current.job.policyId === job.policyId &&
+          current.job.kind === "structured"
+            ? {
+                ...current,
+                job: withDerivedStructuredState(
+                  current.job,
+                  next.configuration,
+                  next.plan,
+                  next.preparation
+                ),
+              }
+            : current
+        );
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    [optionsForJob]
+  );
+  const confirmClinicalPreservation = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      indices: readonly number[],
+      excluded: readonly number[]
+    ): boolean => {
+      if (clinicalDecisionRef.current !== null) return false;
+      const decision = confirmClinicalPreservationDecision(
+        clinicalScopeRef.current,
+        expected,
+        indices,
+        excluded
+      );
+      if (!decision) return false;
+      if (installPendingClinicalPlan(expected, decision, exactStructuredRef.current)) return true;
+      revokeClinicalPreservationDecision(decision);
+      return false;
+    },
+    [installPendingClinicalPlan]
+  );
+  const confirmExactStructuredClinical = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      index: number,
+      treatment: ExactClinicalTreatment
+    ): boolean => {
+      if (exactStructuredRef.current.some((r) => r.columnIndex === index)) return false;
+      const receipt = confirmExactStructuredTreatment(
+        clinicalScopeRef.current,
+        expected,
+        index,
+        treatment
+      );
+      if (!receipt) return false;
+      if (
+        installPendingClinicalPlan(expected, clinicalDecisionRef.current, [
+          ...exactStructuredRef.current,
+          receipt,
+        ])
+      )
+        return true;
+      revokeExactStructuredTreatment(receipt);
+      return false;
+    },
+    [installPendingClinicalPlan]
+  );
+  const undoExactStructuredClinical = useCallback(
+    (expected: ClinicalPreservationScope, index: number): boolean => {
+      if (!exactStructuredRef.current.some((r) => r.columnIndex === index)) return false;
+      return installPendingClinicalPlan(
+        expected,
+        clinicalDecisionRef.current,
+        exactStructuredRef.current.filter((r) => r.columnIndex !== index)
+      );
+    },
+    [installPendingClinicalPlan]
+  );
+  const undoClinicalPreservation = useCallback(
+    (expected: ClinicalPreservationScope): void => {
+      if (clinicalDecisionRef.current)
+        installPendingClinicalPlan(expected, null, exactStructuredRef.current);
+    },
+    [installPendingClinicalPlan]
+  );
+  const invalidateClinicalPreservation = useCallback(
+    (expected: ClinicalPreservationScope) => {
+      const job = stateRef.current.job;
+      if (
+        clinicalScopeRef.current !== expected ||
+        !job ||
+        job.kind !== "structured" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId
+      )
+        return;
+      const base = clinicalBaseRef.current ?? expected;
+      const restored = Object.freeze({ ...base });
+      replaceStructured(restored);
+      if (base !== expected)
+        setState((current) =>
+          current.job?.id === job.id &&
+          current.job.source === job.source &&
+          current.job.policyId === job.policyId &&
+          current.job.kind === "structured"
+            ? {
+                ...current,
+                job: withDerivedStructuredState(
+                  current.job,
+                  restored.configuration,
+                  restored.plan,
+                  restored.preparation
+                ),
+              }
+            : current
+        );
+    },
+    [replaceStructured]
+  );
 
   /**
    * Recompute the canonical structured plan + exact preparation from a
@@ -641,6 +1064,12 @@ export function useJobSession() {
   const applyStructuredConfiguration = useCallback(
     (configuration: StructuredConfiguration, outputOptions?: StructuredOutputOptions): void => {
       const job = stateRef.current.job;
+      const prior = structuredRef.current;
+      if (job?.kind === "structured" && prior?.jobId === job.id)
+        transferManualKeeps(prior.configuration, configuration, {
+          jobId: job.id,
+          policyId: job.policyId,
+        });
       const held = freeTextRef.current;
       const kept =
         job !== null &&
@@ -660,6 +1089,189 @@ export function useJobSession() {
     [installStructured, optionsForJob]
   );
 
+  /** One deliberate confirmation of the visible current proposals. Stage all
+   * configuration, receipts, output and derived job privately. Commit the
+   * whole candidate once, or revoke only the staged receipts on refusal.
+   * In particular, never install an intermediate configuration. */
+  const applyRecommendedClinicalTreatments = useCallback(
+    (
+      expected: ClinicalPreservationScope,
+      excluded: readonly number[],
+      acknowledgedExactIndices: readonly number[],
+      mode: "recommended" | "reconfirm" = "recommended"
+    ): boolean => {
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        job.currentStep !== "configure" ||
+        job.id !== expected.jobId ||
+        job.policyId !== expected.plan.policyId ||
+        clinicalScopeRef.current !== expected
+      )
+        return false;
+      const previousClinical = clinicalDecisionRef.current;
+      const previousExact = exactStructuredRef.current;
+      const confirmed = new Set([
+        ...(previousClinical?.columns.map((c) => c.columnIndex) ?? []),
+        ...previousExact.map((c) => c.columnIndex),
+      ]);
+      const excludedIndices = new Set(excluded);
+      const drafts = retainClinicalReconfirmationChoices(
+        expected,
+        expected,
+        reconfirmationRef.current
+      ).filter((c) => !excludedIndices.has(c.index) && !confirmed.has(c.index));
+      const choices =
+        mode === "reconfirm"
+          ? drafts
+          : clinicalRecommendations(
+              expected,
+              new Set([...excluded, ...drafts.map((c) => c.index)]),
+              confirmed
+            );
+      if (!choices.length) return false;
+      // A bulk action must disclose the exact columns it authorizes. Recompute
+      // the proposal under the current authority; reject stale or partial scope
+      // before making any change. Already-confirmed receipts are separate.
+      const exactIndices = choices
+        .filter((c) => c.action === "exact-age" || c.action === "exact-care-date")
+        .map((c) => c.index);
+      if (
+        !Array.isArray(acknowledgedExactIndices) ||
+        acknowledgedExactIndices.length !== exactIndices.length ||
+        new Set(acknowledgedExactIndices).size !== exactIndices.length ||
+        !exactIndices.every((index) => acknowledgedExactIndices.includes(index))
+      )
+        return false;
+      let decision: ClinicalPreservationDecision | null = null;
+      const exact: ExactStructuredDecision[] = [];
+      let committed = false;
+      try {
+        const configuration = stageClinicalRecommendations(expected, choices);
+        transferManualKeeps(expected.configuration, configuration, {
+          jobId: job.id,
+          policyId: job.policyId,
+        });
+        const clinicalIndices = [
+          ...(previousClinical?.columns.map((c) => c.columnIndex) ?? []),
+          ...choices.filter((c) => c.action === "preserve-clinical").map((c) => c.index),
+        ];
+        const exactChoices = [
+          ...previousExact.map((r) => ({ index: r.columnIndex, treatment: r.treatment })),
+          ...choices.flatMap((c) =>
+            c.action === "exact-age" || c.action === "exact-care-date"
+              ? [{ index: c.index, treatment: c.action }]
+              : []
+          ),
+        ];
+        const held = freeTextRef.current;
+        const kept =
+          held?.jobId === job.id &&
+          isFreeTextCellSetCurrent(configuration, held.state, job.policyId)
+            ? held
+            : null;
+        const outputOptions = optionsForJob(job.id);
+        const options = {
+          freeText: kept?.state ?? null,
+          ...(outputOptions === undefined ? {} : { outputOptions }),
+        };
+        const basePlan = buildStructuredTransformPlan(configuration, {
+          policyId: job.policyId,
+          jobSeed: job.id,
+        });
+        const base = Object.freeze({
+          jobId: job.id,
+          configuration,
+          plan: basePlan,
+          preparation: prepareStructuredOutput(configuration, basePlan, options),
+        });
+        decision = clinicalIndices.length
+          ? confirmClinicalPreservationDecision(base, base, clinicalIndices, excluded)
+          : null;
+        if (clinicalIndices.length && !decision) return false;
+        for (const item of exactChoices) {
+          const receipt = confirmExactStructuredTreatment(base, base, item.index, item.treatment);
+          if (!receipt) return false;
+          exact.push(receipt);
+        }
+        let next: ClinicalPreservationScope = base;
+        if (decision || exact.length) {
+          const plan = buildStructuredTransformPlan(configuration, {
+            policyId: job.policyId,
+            jobSeed: job.id,
+            ...(decision ? { clinicalPreservation: { scope: base, decision } } : {}),
+            ...(exact.length ? { exactClinical: { scope: base, decisions: exact } } : {}),
+          });
+          const pending = Object.freeze({
+            jobId: job.id,
+            configuration,
+            plan,
+            preparation: prepareStructuredOutput(configuration, plan, options),
+          });
+          if (
+            (decision && !transferClinicalPreservationDecision(base, pending, decision, false)) ||
+            (exact.length && !transferExactStructuredTreatments(base, pending, exact, false))
+          )
+            return false;
+          if (decision && !transferClinicalPreservationDecision(base, pending, decision))
+            return false;
+          if (exact.length && !transferExactStructuredTreatments(base, pending, exact))
+            return false;
+          next = activateClinicalCandidate(pending, decision, exact, options);
+        }
+        // Every fallible derivation, including gate binding, precedes the
+        // live commit. A blocked candidate can be a valid confirmation (text
+        // is not yet reviewed); it does not authorize an export.
+        const derivedJob = withDerivedStructuredState(
+          job,
+          configuration,
+          next.plan,
+          next.preparation
+        );
+        const frozenExact = Object.freeze([...exact]);
+        const accepted = new Set([
+          ...(decision?.columns.map((c) => c.columnIndex) ?? []),
+          ...exact.map((c) => c.columnIndex),
+        ]);
+        const remainingDrafts = Object.freeze(
+          retainClinicalReconfirmationChoices(expected, next, reconfirmationRef.current).filter(
+            (c) => !accepted.has(c.index)
+          )
+        );
+        if (clinicalScopeRef.current !== expected || stateRef.current.job !== job) return false;
+
+        // Single synchronous publication. Prior receipts are untouched until
+        // here; no intermediate render or gate can see a half-applied batch.
+        revokeClinicalPreservationDecision(previousClinical);
+        for (const receipt of previousExact) revokeExactStructuredTreatment(receipt);
+        clinicalBaseRef.current = decision || exact.length ? base : null;
+        clinicalScopeRef.current = next;
+        structuredRef.current = next;
+        clinicalDecisionRef.current = decision;
+        exactStructuredRef.current = frozenExact;
+        reconfirmationRef.current = remainingDrafts;
+        freeTextRef.current = kept;
+        setStructured(next);
+        setClinicalPreservation(decision);
+        setExactStructuredDecisions(frozenExact);
+        setClinicalReconfirmationChoices(remainingDrafts);
+        if (held !== kept) setFreeText(kept);
+        setState((current) => (current.job === job ? { ...current, job: derivedJob } : current));
+        committed = true;
+        return true;
+      } catch {
+        return false;
+      } finally {
+        if (!committed) {
+          revokeClinicalPreservationDecision(decision);
+          for (const receipt of exact) revokeExactStructuredTreatment(receipt);
+        }
+      }
+    },
+    [optionsForJob]
+  );
+
   const updatePolicy = useCallback(
     (policyId: PrivacyPolicyId) => {
       const current = stateRef.current;
@@ -671,6 +1283,7 @@ export function useJobSession() {
       // T17 #21 SD-8: for a batch the domain returns non-error items to
       // `queued`, so every per-item session is dropped in the same write.
       const next = setPolicy(current.job, policyId);
+      engineLoader.cancel();
       let job: Job = next;
       const structuredState = structuredRef.current;
       if (
@@ -684,25 +1297,28 @@ export function useJobSession() {
         // they were processed under the previous policy and must be
         // reprocessed explicitly under the new one, never reused.
         setFreeText(null);
-        const plan = buildStructuredTransformPlan(structuredState.configuration, {
+        const configuration = Object.freeze({ ...structuredState.configuration });
+        const plan = buildStructuredTransformPlan(configuration, {
           policyId: next.policyId,
           jobSeed: next.id,
         });
         const heldOptions = optionsForJob(next.id);
-        const preparation = prepareStructuredOutput(structuredState.configuration, plan, {
+        const preparation = prepareStructuredOutput(configuration, plan, {
           ...(heldOptions === undefined ? {} : { outputOptions: heldOptions }),
         });
-        setStructured({
-          jobId: next.id,
-          configuration: structuredState.configuration,
-          plan,
-          preparation,
-        });
-        job = withDerivedStructuredState(next, preparation);
+        replaceStructured(
+          Object.freeze({
+            jobId: next.id,
+            configuration,
+            plan,
+            preparation,
+          })
+        );
+        job = withDerivedStructuredState(next, configuration, plan, preparation);
       }
       setState({ job, review: null, batch: null });
     },
-    [optionsForJob]
+    [engineLoader, optionsForJob, replaceStructured]
   );
 
   /**
@@ -785,7 +1401,7 @@ export function useJobSession() {
     if (job.kind === "document-batch") {
       const begun = beginProcessing(job);
       setState((state) => (state.job ? { ...state, job: begun } : state));
-      const run = await runBatchReviewAsync(begun);
+      const run = await runBatchReviewAsync(begun, { engineLoader });
       if (!jobStillCurrent()) return null;
       if (!run.ok) {
         setState((state) =>
@@ -799,7 +1415,10 @@ export function useJobSession() {
       setState((state) =>
         jobStillCurrent() && state.job !== null
           ? {
-              job: rebaseRunOutcomeFiles(run.job, begun, state.job),
+              job: withDerivedBatchReviewState(
+                rebaseRunOutcomeFiles(run.job, begun, state.job),
+                sessions
+              ),
               review: null,
               batch: {
                 sessions,
@@ -912,7 +1531,7 @@ export function useJobSession() {
     // violation in composition is never masked as a typed attempt failure.
     let review: ReviewSession;
     try {
-      review = await startReviewSessionAsync(job, DEFAULT_ENGINE_LOADER);
+      review = await startReviewSessionAsync(job, engineLoader);
     } catch (error) {
       // Async gap guard: a cleared, replaced or policy-changed session drops
       // the stale outcome instead of attaching it to the wrong job. The
@@ -1013,7 +1632,7 @@ export function useJobSession() {
       };
     });
     return null;
-  }, []);
+  }, [engineLoader]);
 
   const decide = useCallback(
     (id: string, decision: ExplicitDecisionStatus, extras?: DecisionExtras) => {
@@ -1026,6 +1645,7 @@ export function useJobSession() {
       const structuredState = structuredRef.current;
       if (
         current.job?.kind === "structured" &&
+        current.job.processing !== "running" &&
         held !== null &&
         structuredState !== null &&
         held.jobId === current.job.id
@@ -1039,8 +1659,19 @@ export function useJobSession() {
           outcome.cell.rowIndex,
           session
         );
-        setFreeText({ ...held, state: nextState });
-        installStructured(structuredState.configuration, nextState, optionsForJob(current.job.id));
+        const nextHeld = {
+          ...held,
+          state: nextState,
+          activeCell: completedCellTarget(outcome.session, session, nextState, held.activeCell!),
+        };
+        freeTextRef.current = nextHeld;
+        setFreeText(nextHeld);
+        installStructured(
+          structuredState.configuration,
+          nextState,
+          optionsForJob(current.job.id),
+          true
+        );
         return;
       }
       if (current.batch) {
@@ -1056,11 +1687,12 @@ export function useJobSession() {
           activeIndex,
           canFinalize(review)
         );
+        const sessions = Object.freeze({ ...current.batch.sessions, [activeIndex]: review });
         setState({
-          job: withDerivedBatchReviewState(updatedJob),
+          job: withDerivedBatchReviewState(updatedJob, sessions),
           review: null,
           batch: {
-            sessions: Object.freeze({ ...current.batch.sessions, [activeIndex]: review }),
+            sessions,
             activeIndex,
             sharedContext: current.batch.sharedContext,
           },
@@ -1068,6 +1700,7 @@ export function useJobSession() {
         return;
       }
       if (!current.review) return;
+      assertTextIdentityDecisionAllowed(current.review, id, decision, extras);
       const review = applyDecision(current.review, id, decision, extras);
       setState({
         job: current.job ? withDerivedReviewState(current.job, review) : null,
@@ -1076,6 +1709,216 @@ export function useJobSession() {
       });
     },
     [installStructured, optionsForJob]
+  );
+
+  /** Shared narrative transaction: exact active session, material, policy and review step.
+   * Batch decisions preserve other documents and the engine's shared context.
+   * Identity groups stay single-material until a batch-wide code allocator exists.
+   */
+  const changeNarrative = useCallback(
+    (
+      expected: ReviewSession,
+      policy: PrivacyPolicyId | undefined,
+      change: (session: ReviewSession) => ReviewSession,
+      singleOnly = false
+    ) => {
+      const current = stateRef.current,
+        job = current.job;
+      if (!job || job.currentStep !== "review" || (policy !== undefined && job.policyId !== policy))
+        return;
+      if (job.kind === "structured") {
+        const held = freeTextRef.current,
+          scope = clinicalScopeRef.current;
+        if (
+          singleOnly ||
+          job.processing === "running" ||
+          !held ||
+          held.jobId !== job.id ||
+          !scope ||
+          scope.jobId !== job.id ||
+          scope.plan.policyId !== job.policyId ||
+          held.state.policyId !== job.policyId ||
+          held.activeCell === null
+        )
+          return;
+        const cell = held.state.cells[held.activeCell];
+        if (!cell?.ok || cell.session !== expected) return;
+        const session = change(expected);
+        const next = replaceFreeTextCellSession(
+          held.state,
+          cell.cell.columnIndex,
+          cell.cell.rowIndex,
+          session
+        );
+        const nextHeld = {
+          ...held,
+          state: next,
+          activeCell: completedCellTarget(expected, session, next, held.activeCell),
+        };
+        freeTextRef.current = nextHeld;
+        setFreeText(nextHeld);
+        installStructured(scope.configuration, next, optionsForJob(job.id), true);
+        return;
+      }
+      const index = current.batch?.activeIndex ?? null;
+      const batch = job.kind === "document-batch";
+      if (batch) {
+        if (singleOnly || index === null || current.batch?.sessions[index] !== expected) return;
+      } else if (
+        (job.kind !== "text" && job.kind !== "document") ||
+        current.review !== expected ||
+        current.batch
+      )
+        return;
+      const next = change(expected);
+      setState((live) => {
+        if (
+          live.job?.id !== job.id ||
+          live.job.source !== job.source ||
+          live.job.policyId !== job.policyId ||
+          live.job.currentStep !== "review"
+        )
+          return live;
+        if (batch) {
+          if (
+            index === null ||
+            live.job.kind !== "document-batch" ||
+            live.batch?.activeIndex !== index ||
+            live.batch.sessions[index] !== expected
+          )
+            return live;
+          const sessions = Object.freeze({ ...live.batch.sessions, [index]: next });
+          const updated = recordItemReviewCompletion(live.job, index, canFinalize(next));
+          return {
+            job: withDerivedBatchReviewState(updated, sessions),
+            review: null,
+            batch: { ...live.batch, sessions },
+          };
+        }
+        if (live.review !== expected || live.batch) return live;
+        return { job: withDerivedReviewState(live.job, next), review: next, batch: null };
+      });
+    },
+    [installStructured, optionsForJob]
+  );
+  const setNarrativeDeletionMarker = useCallback(
+    (expected: ReviewSession, enabled: boolean, policy: PrivacyPolicyId) => {
+      if (stateRef.current.job?.kind === "structured") return;
+      changeNarrative(expected, policy, (s) => withNarrativeDeletionMarker(s, enabled));
+    },
+    [changeNarrative]
+  );
+  const setNarrativeVisitNumbering = useCallback(
+    (expected: ReviewSession, enabled: boolean, policy: PrivacyPolicyId) => {
+      changeNarrative(
+        expected,
+        policy,
+        (session) => withNarrativeVisitNumbering(session, enabled),
+        true
+      );
+    },
+    [changeNarrative]
+  );
+  const confirmTextDirectDeletions = useCallback(
+    (expected: ReviewSession, ids: readonly string[]) =>
+      changeNarrative(expected, undefined, (s) => confirmDirectDeletions(s, expected, ids)),
+    [changeNarrative]
+  );
+  const confirmTextSelectedProposals = useCallback(
+    (
+      expected: ReviewSession,
+      ids: readonly string[],
+      action: SelectedProposalAction,
+      policy: PrivacyPolicyId
+    ) =>
+      changeNarrative(
+        expected,
+        policy,
+        (s) => confirmSelectedTextProposals(s, expected, ids, action),
+        true
+      ),
+    [changeNarrative]
+  );
+  const confirmNarrativeAgeBand = useCallback(
+    (expected: ReviewSession, id: string, width: AgeBandWidth, policy: PrivacyPolicyId) =>
+      changeNarrative(expected, policy, (s) => confirmTextAgeBand(s, expected, id, width, policy)),
+    [changeNarrative]
+  );
+  const confirmTextFalsePositive = useCallback(
+    (expected: ReviewSession, id: string, policy: PrivacyPolicyId, reason: string) =>
+      changeNarrative(expected, policy, (s) =>
+        adjudicateTextFalsePositive(s, expected, id, policy, reason)
+      ),
+    [changeNarrative]
+  );
+  const confirmNarrativeExactClinical = useCallback(
+    (
+      expected: ReviewSession,
+      id: string,
+      treatment: ExactClinicalTreatment,
+      policy: PrivacyPolicyId
+    ) =>
+      changeNarrative(expected, policy, (s) =>
+        confirmExactTextTreatment(s, expected, id, treatment, policy)
+      ),
+    [changeNarrative]
+  );
+  const confirmNarrativeLocationTreatment = useCallback(
+    (expected: ReviewSession, id: string, action: TextLocationTreatment, policy: PrivacyPolicyId) =>
+      changeNarrative(expected, policy, (s) =>
+        confirmTextLocationTreatment(s, expected, id, action, policy)
+      ),
+    [changeNarrative]
+  );
+  const confirmNarrativeIdentity = useCallback(
+    (expected: ReviewSession, input: TextIdentityInput, policy: PrivacyPolicyId, code: string) => {
+      if (policy === "standard")
+        changeNarrative(
+          expected,
+          policy,
+          (s) => confirmTextIdentityGroup(s, expected, input, policy, code),
+          true
+        );
+    },
+    [changeNarrative]
+  );
+  const confirmNarrativeReferencePlan = useCallback(
+    (
+      expected: ReviewSession,
+      kind: ReferenceKind,
+      ids: readonly string[],
+      policy: PrivacyPolicyId,
+      plan: ReferenceIdentityPlan
+    ) =>
+      changeNarrative(
+        expected,
+        policy,
+        (s) => confirmReferenceIdentityPlan(s, expected, kind, ids, policy, plan),
+        true
+      ),
+    [changeNarrative]
+  );
+  const undoNarrativeIdentity = useCallback(
+    (expected: ReviewSession, code: string, policy: PrivacyPolicyId) => {
+      if (policy === "standard")
+        changeNarrative(
+          expected,
+          policy,
+          (s) => undoTextIdentityGroup(s, expected, code, policy),
+          true
+        );
+    },
+    [changeNarrative]
+  );
+  const resetTextDecision = useCallback(
+    (expected: ReviewSession, id: string) => {
+      if (!expected.decisions[id]) return;
+      changeNarrative(expected, undefined, (s) => {
+        assertTextIdentityDecisionAllowed(s, id, "pending");
+        return applyDecision(s, id, "pending");
+      });
+    },
+    [changeNarrative]
   );
 
   const addManual = useCallback(
@@ -1087,6 +1930,7 @@ export function useJobSession() {
       const structuredState = structuredRef.current;
       if (
         current.job?.kind === "structured" &&
+        current.job.processing !== "running" &&
         held !== null &&
         structuredState !== null &&
         held.jobId === current.job.id
@@ -1101,7 +1945,12 @@ export function useJobSession() {
           session
         );
         setFreeText({ ...held, state: nextState });
-        installStructured(structuredState.configuration, nextState, optionsForJob(current.job.id));
+        installStructured(
+          structuredState.configuration,
+          nextState,
+          optionsForJob(current.job.id),
+          true
+        );
         return;
       }
       if (current.batch) {
@@ -1115,11 +1964,12 @@ export function useJobSession() {
           activeIndex,
           canFinalize(review)
         );
+        const sessions = Object.freeze({ ...current.batch.sessions, [activeIndex]: review });
         setState({
-          job: withDerivedBatchReviewState(updatedJob),
+          job: withDerivedBatchReviewState(updatedJob, sessions),
           review: null,
           batch: {
-            sessions: Object.freeze({ ...current.batch.sessions, [activeIndex]: review }),
+            sessions,
             activeIndex,
             sharedContext: current.batch.sharedContext,
           },
@@ -1127,6 +1977,7 @@ export function useJobSession() {
         return;
       }
       if (!current.review) return;
+      assertTextIdentityManualAllowed(current.review, detection);
       const review = addManualDetection(current.review, detection);
       setState({
         job: current.job ? withDerivedReviewState(current.job, review) : null,
@@ -1229,7 +2080,7 @@ export function useJobSession() {
 
         let outcome: BatchItemProcessing;
         try {
-          const engine = await (options?.engineLoader ?? DEFAULT_ENGINE_LOADER)();
+          const engine = await (options?.engineLoader ?? engineLoader)();
           outcome = await processBatchItem(started, index, sharedContextAtStart, engine);
         } catch (error) {
           // A throwing engine load is a classified processing failure like
@@ -1280,7 +2131,7 @@ export function useJobSession() {
         setState((state) =>
           jobStillCurrent() && state.batch !== null
             ? {
-                job: derivedJob,
+                job: withDerivedBatchReviewState(derivedJob, nextSessions),
                 review: null,
                 batch: {
                   sessions: nextSessions,
@@ -1295,7 +2146,7 @@ export function useJobSession() {
         if (retryInFlightRef.current === jobId) retryInFlightRef.current = null;
       }
     },
-    []
+    [engineLoader]
   );
 
   /**
@@ -1313,7 +2164,10 @@ export function useJobSession() {
       if (current.job === null || current.job.id !== jobId || current.job.policyId !== policyId) {
         return;
       }
-      const job = withDerivedBatchReviewState(removeBatchItem(current.job, index));
+      const job = withDerivedBatchReviewState(
+        removeBatchItem(current.job, index),
+        current.batch?.sessions ?? null
+      );
       setState((state) =>
         state.job !== null && state.job.id === jobId && state.job.policyId === policyId
           ? { ...state, job }
@@ -1335,7 +2189,10 @@ export function useJobSession() {
       if (current.job === null || current.job.id !== jobId || current.job.policyId !== policyId) {
         return;
       }
-      const job = withDerivedBatchReviewState(acknowledgeBatchItemError(current.job, index));
+      const job = withDerivedBatchReviewState(
+        acknowledgeBatchItemError(current.job, index),
+        current.batch?.sessions ?? null
+      );
       setState((state) =>
         state.job !== null && state.job.id === jobId && state.job.policyId === policyId
           ? { ...state, job }
@@ -1372,6 +2229,14 @@ export function useJobSession() {
         return null;
       }
       const job = current.job;
+      const inFlight = freeTextAttemptRef.current;
+      if (
+        job.processing === "running" ||
+        (inFlight?.jobId === job.id &&
+          inFlight.policy === job.policyId &&
+          inFlight.source === job.source)
+      )
+        return null;
       const configuration = structuredState.configuration;
       if (enumerateFreeTextCells(configuration).length === 0) {
         // SPEC-2: a routed `process-as-text` column whose current cells are
@@ -1386,17 +2251,49 @@ export function useJobSession() {
         setFreeText(
           emptyState === null ? null : { jobId: job.id, state: emptyState, activeCell: null }
         );
-        installStructured(configuration, emptyState, optionsForJob(job.id));
+        installStructured(configuration, emptyState, optionsForJob(job.id), true);
         return null;
       }
+      const attempt = { jobId: job.id, policy: job.policyId, source: job.source };
+      freeTextAttemptRef.current = attempt;
       const jobStillCurrent = (): boolean => {
         const latest = stateRef.current.job;
-        if (latest === null) return false;
-        return latest.id === job.id && latest.policyId === job.policyId;
+        if (latest === null || freeTextAttemptRef.current !== attempt) return false;
+        return (
+          latest.id === job.id &&
+          latest.policyId === job.policyId &&
+          latest.source === job.source &&
+          clinicalScopeRef.current?.configuration === configuration
+        );
       };
-      setState((state) => (state.job ? { ...state, job: beginProcessing(state.job) } : state));
+      const discardStale = () => {
+        const failure: ProcessingFailure = {
+          code: "processing-failed",
+          message:
+            "La configuración cambió durante el procesamiento. Vuelve a procesar las celdas vigentes.",
+        };
+        setState((state) =>
+          state.job?.id === job.id &&
+          state.job.policyId === job.policyId &&
+          state.job.source === job.source &&
+          state.job.processing === "running"
+            ? { ...state, job: failProcessing(state.job, failure) }
+            : state
+        );
+      };
+      freeTextRef.current = null;
+      setFreeText(null);
+      installStructured(configuration, null, optionsForJob(job.id), true);
+      setState((state) =>
+        state.job?.id === job.id &&
+        state.job.policyId === job.policyId &&
+        state.job.source === job.source
+          ? { ...state, job: beginStructuredCellProcessing(state.job) }
+          : state
+      );
+
       try {
-        const engine = await (options.engineLoader ?? DEFAULT_ENGINE_LOADER)();
+        const engine = await (options.engineLoader ?? engineLoader)();
         const produced = await processStructuredFreeTextCells({
           jobId: job.id,
           jobName: job.name,
@@ -1404,28 +2301,48 @@ export function useJobSession() {
           configuration,
           engine,
         });
-        if (!jobStillCurrent()) return null;
+        if (!jobStillCurrent()) {
+          if (freeTextAttemptRef.current === attempt) discardStale();
+          return null;
+        }
         setFreeText({
           jobId: job.id,
           state: produced,
-          activeCell: produced.cells.length > 0 ? 0 : null,
+          activeCell:
+            nextStructuredReviewCell(produced, -1) ?? (produced.cells.length > 0 ? 0 : null),
         });
-        installStructured(configuration, produced, optionsForJob(job.id));
+        installStructured(configuration, produced, optionsForJob(job.id), true);
         setState((state) =>
-          state.job && jobStillCurrent() ? { ...state, job: completeProcessing(state.job) } : state
+          state.job?.id === job.id &&
+          state.job.policyId === job.policyId &&
+          state.job.source === job.source &&
+          state.job.processing === "running"
+            ? { ...state, job: completeProcessing(state.job) }
+            : state
         );
         return null;
       } catch (error) {
-        if (!jobStillCurrent()) return null;
+        if (!jobStillCurrent()) {
+          if (freeTextAttemptRef.current === attempt) discardStale();
+          return null;
+        }
         const failure = classifyProcessingFailure(error);
         setState((state) => {
-          if (state.job === null || !jobStillCurrent()) return state;
+          if (
+            state.job?.id !== job.id ||
+            state.job.policyId !== job.policyId ||
+            state.job.source !== job.source ||
+            state.job.processing !== "running"
+          )
+            return state;
           return { ...state, job: failProcessing(state.job, failure) };
         });
         return failure;
+      } finally {
+        if (freeTextAttemptRef.current === attempt) freeTextAttemptRef.current = null;
       }
     },
-    [installStructured, optionsForJob]
+    [engineLoader, installStructured, optionsForJob]
   );
 
   /**
@@ -1458,7 +2375,11 @@ export function useJobSession() {
     (grid: StructuredGrid) => {
       const current = stateRef.current;
       if (!current.job || current.job.kind !== "structured") return;
-      const configuration = createStructuredConfiguration(grid);
+      const snapshot = Object.freeze({
+        headers: Object.freeze([...grid.headers]),
+        rows: Object.freeze(grid.rows.map((row) => Object.freeze([...row]))),
+      });
+      const configuration = createStructuredConfiguration(snapshot);
       const options = createDefaultStructuredOutputOptions(
         configuration.patientId.status === "resolved"
       );
@@ -1467,16 +2388,74 @@ export function useJobSession() {
     [applyStructuredConfiguration]
   );
 
-  /** Explicit reviewer override of one structured column's class (domain transition). */
-  const overrideStructuredColumn = useCallback(
-    (columnIndex: number, columnClass: ColumnClass) => {
-      const current = structuredRef.current;
-      if (current === null) return;
-      applyStructuredConfiguration(
-        overrideColumnClass(current.configuration, columnIndex, columnClass)
+  type ManualKeepPrompt = (
+    columns: readonly { index: number; header: string; kind: ManualKeepKind }[]
+  ) => boolean;
+  const applyManualKeepChange = useCallback(
+    (
+      configuration: StructuredConfiguration,
+      prompt?: ManualKeepPrompt,
+      reconfirmAll = false
+    ): boolean => {
+      const current = structuredRef.current,
+        job = stateRef.current.job;
+      if (!current || job?.kind !== "structured" || current.jobId !== job.id) return false;
+      const scope = { jobId: job.id, policyId: job.policyId };
+      transferManualKeeps(current.configuration, configuration, scope);
+      const priorPending = new Set(pendingManualKeeps(current.configuration, scope));
+      const indices = pendingManualKeeps(configuration, scope).filter(
+        (i) =>
+          reconfirmAll ||
+          !priorPending.has(i) ||
+          current.configuration.columns[i]?.effectiveClass !==
+            configuration.columns[i]?.effectiveClass ||
+          current.configuration.columns[i]?.effectiveAction !==
+            configuration.columns[i]?.effectiveAction
       );
+      if (prompt && indices.length) {
+        const inventory = deriveExceptionInventory(configuration);
+        if (
+          !prompt(
+            indices.map((index) => ({
+              index,
+              header: configuration.grid.headers[index] || "(columna sin nombre)",
+              kind: manualKeepKind(configuration, index, inventory.columns[index])!,
+            }))
+          )
+        )
+          return false;
+        if (
+          structuredRef.current !== current ||
+          stateRef.current.job !== job ||
+          !confirmManualKeeps(configuration, indices, scope)
+        )
+          return false;
+      }
+      applyStructuredConfiguration(configuration);
+      return true;
     },
     [applyStructuredConfiguration]
+  );
+  const reconfirmManualKeeps = useCallback(
+    (prompt: ManualKeepPrompt): boolean => {
+      const current = structuredRef.current;
+      if (!current) return false;
+      return applyManualKeepChange(Object.freeze({ ...current.configuration }), prompt, true);
+    },
+    [applyManualKeepChange]
+  );
+
+  /** Explicit reviewer override of one structured column's class (domain transition). */
+  const overrideStructuredColumn = useCallback(
+    (columnIndex: number, columnClass: ColumnClass, prompt?: ManualKeepPrompt) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyManualKeepChange(
+        overrideColumnClass(current.configuration, columnIndex, columnClass),
+        prompt
+      );
+    },
+    [applyManualKeepChange]
   );
 
   /**
@@ -1486,12 +2465,59 @@ export function useJobSession() {
    * gate state re-derived together, never a label-only edit.
    */
   const overrideStructuredColumnAction = useCallback(
-    (columnIndex: number, action: StructuredAction) => {
+    (columnIndex: number, action: StructuredAction, prompt?: ManualKeepPrompt) => {
       const current = structuredRef.current;
       if (current === null) return;
-      applyStructuredConfiguration(
-        overrideColumnActionConfig(current.configuration, columnIndex, action)
+      const job = stateRef.current.job;
+      if (
+        !job ||
+        job.kind !== "structured" ||
+        current.jobId !== job.id ||
+        !ageBandActionAllowed(action, job.policyId)
+      )
+        return;
+      applyManualKeepChange(
+        overrideColumnActionConfig(current.configuration, columnIndex, action),
+        prompt
       );
+    },
+    [applyManualKeepChange]
+  );
+
+  const chooseStructuredExceptionTreatment = useCallback(
+    (columnIndex: number, treatment: ExceptionTreatment) => {
+      const current = structuredRef.current;
+      const job = stateRef.current.job;
+      if (current === null || job === null || job.kind !== "structured" || current.jobId !== job.id)
+        return;
+      if (!ageBandActionAllowed(treatment, job.policyId)) return;
+      applyStructuredConfiguration(
+        applyExceptionTreatment(current.configuration, columnIndex, treatment)
+      );
+    },
+    [applyStructuredConfiguration]
+  );
+
+  const chooseBulkStructuredExceptionTreatment = useCallback(
+    (
+      expected: StructuredConfiguration,
+      indices: readonly number[],
+      treatment: ExceptionTreatment
+    ) => {
+      const current = structuredRef.current;
+      const job = stateRef.current.job;
+      if (
+        !current ||
+        !job ||
+        job.kind !== "structured" ||
+        current.jobId !== job.id ||
+        current.configuration !== expected
+      ) {
+        throw new Error("La configuración cambió. Revisa la selección vigente.");
+      }
+      if (!ageBandActionAllowed(treatment, job.policyId))
+        throw new Error("Tratamiento no permitido.");
+      applyStructuredConfiguration(applyBulkExceptionTreatment(expected, indices, treatment));
     },
     [applyStructuredConfiguration]
   );
@@ -1570,6 +2596,58 @@ export function useJobSession() {
   );
 
   /**
+   * D-025 C2.2 explicit bulk application: read the CURRENT canonical
+   * configuration once through the ref and rebuild it through the canonical
+   * all-or-nothing domain transition. A single callback carries the whole
+   * batch (never N stale per-column callbacks), the plan/gate re-derive in the
+   * same atomic write, and a stale free-text review session is invalidated by
+   * the existing bridge rule when the cell set changes.
+   */
+  const applyStructuredBulkActions = useCallback(
+    (columnIndices: readonly number[], action: StructuredBulkAction, prompt?: ManualKeepPrompt) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyManualKeepChange(
+        applyStructuredBulkActionsConfig(current.configuration, columnIndices, action),
+        prompt
+      );
+    },
+    [applyManualKeepChange]
+  );
+
+  /**
+   * D-025 C2.3 explicit group classification: read the CURRENT canonical
+   * configuration once through the ref and rebuild it through the canonical
+   * all-or-nothing group transition (ONE atomic write, never a per-column
+   * loop). The group mark keeps the structured export gate closed until the
+   * pending aggregated risk evaluation exists; the UI has no bypass.
+   */
+  const applyStructuredGroupClasses = useCallback(
+    (columnIndices: readonly number[], columnClass: ColumnClass) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyStructuredConfiguration(
+        applyStructuredBulkClassesConfig(current.configuration, columnIndices, columnClass)
+      );
+    },
+    [applyStructuredConfiguration]
+  );
+
+  /**
+   * D-025 C2.3 undo of exactly one group snapshot (ONE canonical rebuild).
+   * A stale snapshot is refused by the domain instead of overwriting later
+   * manual decisions.
+   */
+  const undoStructuredGroupClasses = useCallback(
+    (entries: readonly StructuredBulkClassUndoEntry[]) => {
+      const current = structuredRef.current;
+      if (current === null) return;
+      applyStructuredConfiguration(undoStructuredBulkClassesConfig(current.configuration, entries));
+    },
+    [applyStructuredConfiguration]
+  );
+
+  /**
    * Set (or clear) one column's explicit date role (HARDEN-01 WU-A). Orthogonal
    * to the classification; it is the only thing that can activate T19.
    */
@@ -1625,6 +2703,18 @@ export function useJobSession() {
     batchSessions: state.batch ? state.batch.sessions : null,
     batchActiveIndex: state.batch ? state.batch.activeIndex : null,
     structured,
+    clinicalPreservation: currentClinicalPreservationDecision(structured, clinicalPreservation),
+    exactStructuredDecisions: structured
+      ? exactStructuredDecisions.filter((r) => validateExactStructuredTreatment(structured, r))
+      : [],
+    confirmExactStructuredClinical,
+    undoExactStructuredClinical,
+    undoClinicalPreservation,
+
+    confirmClinicalPreservation,
+    clinicalReconfirmationChoices,
+    applyRecommendedClinicalTreatments,
+    invalidateClinicalPreservation,
     /**
      * Job-scoped structured output options (REC-04 WU-B, D-022), or `null`
      * while no structured job holds them. Domain state — never label-only —
@@ -1668,6 +2758,18 @@ export function useJobSession() {
     recordBatchItemRead,
     startReview,
     decide,
+    confirmTextDirectDeletions,
+    setNarrativeDeletionMarker,
+    setNarrativeVisitNumbering,
+    confirmTextSelectedProposals,
+    confirmNarrativeAgeBand,
+    confirmNarrativeExactClinical,
+    confirmTextFalsePositive,
+    confirmNarrativeLocationTreatment,
+    confirmNarrativeIdentity,
+    confirmNarrativeReferencePlan,
+    undoNarrativeIdentity,
+    resetTextDecision,
     addManual,
     selectDocument,
     /**
@@ -1687,6 +2789,12 @@ export function useJobSession() {
     installStructuredGrid,
     overrideStructuredColumn,
     overrideStructuredColumnAction,
+    reconfirmManualKeeps,
+    chooseStructuredExceptionTreatment,
+    chooseBulkStructuredExceptionTreatment,
+    applyStructuredBulkActions,
+    applyStructuredGroupClasses,
+    undoStructuredGroupClasses,
     selectStructuredPatientId,
     setStructuredStudyIdPrefix,
     setStructuredAddVisitNumber,

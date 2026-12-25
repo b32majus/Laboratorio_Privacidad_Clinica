@@ -1,3 +1,6 @@
+import { boundBatchFixture } from "./batch-test-fixtures.d026";
+import { bindSingleOutputAvailability } from "./output-authorization.d026";
+import { beginProcessing, completeProcessing } from "../domain/job";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import "@testing-library/jest-dom/vitest";
@@ -120,10 +123,13 @@ function renderGate(
  * The real bridge write is exercised end-to-end by the App flow tests.
  */
 function withBridgeOutputs(job: Job, review: ReviewSession): Job {
-  return {
+  const base = Object.freeze({
     ...job,
-    outputs: { safeOutputReady: canFinalize(review), confidentialAuditReady: true },
-  } as Job;
+    source: Object.freeze({ type: "pasted-text" as const, text: review.originalText }),
+    review: Object.freeze({ complete: canFinalize(review) }),
+  });
+  const processed = completeProcessing(beginProcessing(base));
+  return Object.freeze({ ...processed, outputs: bindSingleOutputAvailability(processed, review) });
 }
 
 afterEach(cleanup);
@@ -207,9 +213,12 @@ describe("PrivacyGate (T08 U3)", () => {
     );
     expect(warnings.textContent).not.toMatch(/leak/i);
 
-    // The review is complete (restored counts as decided): no blocked state.
+    // The decision is complete, but direct original retention blocks Safe.
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(screen.getByText("Preparada")).toBeInTheDocument();
+    expect(screen.queryByText("Preparada")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("region", { name: "Evaluación del resultado y riesgo residual" })
+    ).toHaveTextContent("Hallazgos que requieren resolución");
   });
 
   it("shows the privacy policy used", () => {
@@ -250,7 +259,7 @@ describe("PrivacyGate (T08 U3)", () => {
  */
 describe("PrivacyGate — low-confidence candidate facts (T14 #18 WU-C)", () => {
   const CANDIDATE_SOURCE = "Fisioterapeuta Nélida Otxoa realizó la sesión.";
-  const CANDIDATE_SPAN = "Fisioterapeuta Nélida Otxoa realizó";
+  const CANDIDATE_SPAN = "Fisioterapeuta Nélida Otxoa";
 
   function candidateSession(): ReviewSession {
     const start = CANDIDATE_SOURCE.indexOf(CANDIDATE_SPAN);
@@ -517,10 +526,11 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
     // batch-Confidential availability authority, so this oracle must supply
     // the COMPLETE current finalizable session set — a ready Job alone no
     // longer presents the batch Confidential artifact as available.
-    renderGate(withBatchOutputs(completedBatchJob()), null, {
-      0: completedBatchSession("batch-ready-0"),
-      1: completedBatchSession("batch-ready-1"),
-    });
+    const sessions = {
+      0: createReviewSession({ originalText: "Contenido sintético A.", detections: [] }),
+      1: createReviewSession({ originalText: "Contenido sintético B.", detections: [] }),
+    };
+    renderGate(boundBatchFixture(completedBatchJob(), sessions), null, sessions);
 
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     expect(

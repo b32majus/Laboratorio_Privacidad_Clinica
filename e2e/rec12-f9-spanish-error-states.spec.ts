@@ -1,3 +1,5 @@
+import { openPrivacyGate } from "./harness/flows";
+import { openAdvancedColumns } from "./harness/flows";
 /**
  * REC-12 F9: Spanish PROFESSIONAL error, blocked and confidential states.
  * New language witness, not a replacement for the existing domain/format suites.
@@ -34,7 +36,9 @@ test("Entrada: un formato inválido explica el rechazo en español y no crea tra
     "Convierte el archivo a un formato admitido e inténtalo de nuevo."
   );
   await expect(refusal).not.toContainText(/Convierta|inténtelo/);
-  await expect(page.getByRole("banner")).toContainText("Aún no hay trabajo");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Aún no hay trabajo"
+  );
   await expect(page.getByRole("button", { name: "Comprobación de privacidad" })).toHaveCount(0);
 });
 
@@ -46,7 +50,7 @@ test("Lote: PDF ilegible mantiene fallo y solución reales en español, sin desc
   await expect(queue).toContainText("corrupt.pdf");
   await expect(queue).toContainText("Error");
   await expect(page.getByRole("button", { name: "Reconocer error" })).toBeVisible();
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });
   await expect(checkpoint).toContainText("Necesita atención");
   const error = page
@@ -72,6 +76,7 @@ test("Estructurado: desconocida conserva bloqueo y pide corregir la clasificaci�
   await expect(block).toContainText(
     "La salida estructurada está bloqueada mientras 1 columna requiere revisión."
   );
+  await openAdvancedColumns(page);
   await page
     .getByRole("table", { name: "Lista de clasificación de columnas" })
     .locator("tbody tr")
@@ -106,14 +111,15 @@ test("Resultado: Safe y Confidencial son accesibles, y cancelar no descarga nada
   page.on("download", (download) => {
     events.push(download.suggestedFilename());
   });
-  await page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }).click();
+  await page.getByRole("button", { name: "Descargar informe de auditoría" }).click();
   const confirmation = page.getByRole("group", { name: "Confirmación de descarga confidencial" });
   await expect(confirmation).toBeVisible();
   await expect(confirmation).toContainText("confidencial");
   await page.getByRole("button", { name: "Cancelar descarga confidencial" }).click();
   await expect(confirmation).toHaveCount(0);
   await expect.poll(() => events.length).toBe(0);
-  await page.getByRole("button", { name: "Descargar auditoría confidencial (.txt)" }).click();
+  await page.getByRole("button", { name: "Descargar informe de auditoría" }).click();
+  await page.getByLabel("Formato de informe").selectOption("txt");
   const [audit] = await Promise.all([
     page.waitForEvent("download"),
     page.getByRole("button", { name: "Confirmar descarga confidencial" }).click(),

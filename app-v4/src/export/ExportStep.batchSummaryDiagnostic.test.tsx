@@ -1,3 +1,4 @@
+import { plainBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Focused witness for the fail-closed batch Safe-summary download path
  * (REC-07 #87). When the serializer refuses a nominally-ready batch the
@@ -83,7 +84,7 @@ describe("batch Safe summary fail-closed download (REC-07 #87)", () => {
     const createObjectUrl = vi.fn();
     URL.createObjectURL = createObjectUrl as typeof URL.createObjectURL;
     try {
-      render(<ExportStep job={readyBatchJob()} review={null} />);
+      render(<ExportStep {...plainBatchFixture(readyBatchJob())} review={null} />);
 
       fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
 
@@ -117,7 +118,7 @@ describe("batch Safe summary fail-closed download (REC-07 #87)", () => {
     summaryRefusal.unexpected = () =>
       Object.assign(new Error("DNI_SENTINEL_CSV"), { name: "NOMBRE_SINTETICO_CSV_SENTINEL" });
     try {
-      render(<ExportStep job={readyBatchJob()} review={null} />);
+      render(<ExportStep {...plainBatchFixture(readyBatchJob())} review={null} />);
 
       fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
 

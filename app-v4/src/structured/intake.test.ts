@@ -25,7 +25,7 @@ const repoLibPath = path.join(
 );
 
 type XlsxAuthoringLib = XlsxLib & {
-  write(workbook: unknown, options: { type: "array"; bookType: "xlsx" }): ArrayBuffer;
+  write(workbook: unknown, options: { type: "array"; bookType: "xlsx" | "biff8" }): ArrayBuffer;
   utils: XlsxLib["utils"] & {
     book_new(): Record<string, unknown>;
     book_append_sheet(workbook: Record<string, unknown>, sheet: unknown, name: string): void;
@@ -55,8 +55,63 @@ afterEach(() => {
 });
 
 function textFile(name: string, text: string): SourceFileLike {
-  return { name, text: async () => text };
+  // Byte-first double (RC-B 01, F-002): the adapters decode BYTES, so a
+  // text-only double would bypass the shared encoding authority entirely.
+  const bytes = new TextEncoder().encode(text);
+  return { name, arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer };
 }
+
+function byteFile(name: string, bytes: Uint8Array): SourceFileLike {
+  return { name, arrayBuffer: async () => bytes.slice().buffer as ArrayBuffer };
+}
+
+it("RC-B 01 F-002: the CSV intake refuses a CP1252 file instead of substituting characters", async () => {
+  // "id,nombre\n1,José" with 0xE9 for the accented vowel: valid CP1252, invalid
+  // UTF-8. Some other byte of the file is fine, so a non-fatal decode would
+  // succeed and hand over "Jos�" as if it were complete clinical content.
+  const bytes = new Uint8Array([
+    0x69, 0x64, 0x2c, 0x6e, 0x6f, 0x6d, 0x62, 0x72, 0x65, 0x0a, 0x31, 0x2c, 0x4a, 0x6f, 0x73, 0xe9,
+  ]);
+  const outcome = await readStructuredFile(byteFile("legacy-cp1252.csv", bytes));
+  expect(outcome.status).toBe("failed");
+  if (outcome.status === "failed") {
+    expect(outcome.code).toBe("unsupported-encoding");
+    expect(outcome.message).toMatch(/UTF-8/);
+  }
+  expect(JSON.stringify(outcome)).not.toContain("\uFFFD");
+});
+
+it("RC-B 01 F-002: the CSV intake decodes UTF-8 with accents and clinical codes exactly", async () => {
+  const note = "Diagnóstico: hipertensión arterial; TA 140/90, HbA1c 7,2 %";
+  const outcome = await readStructuredFile(textFile("utf8.csv", `id,nota\nSYN-001,"${note}"`));
+  expect(outcome).toEqual({
+    status: "parsed",
+    grid: { headers: ["id", "nota"], rows: [["SYN-001", note]] },
+  });
+});
+
+it("REC-12 STRUCT-003: the public CSV intake selects the header separator, not note punctuation", async () => {
+  const comma = await readStructuredFile(
+    textFile("synthetic-comma.csv", "id,nota\nSYN-001,observación; control; revisión; consulta")
+  );
+  expect(comma).toEqual({
+    status: "parsed",
+    grid: {
+      headers: ["id", "nota"],
+      rows: [["SYN-001", "observación; control; revisión; consulta"]],
+    },
+  });
+  const semi = await readStructuredFile(
+    textFile("synthetic-semicolon.csv", "id;nota\nSYN-002;TA, FC, IMC, HbA1c, glucosa")
+  );
+  expect(semi).toEqual({
+    status: "parsed",
+    grid: {
+      headers: ["id", "nota"],
+      rows: [["SYN-002", "TA, FC, IMC, HbA1c, glucosa"]],
+    },
+  });
+});
 
 function bytesFile(name: string, bytes: ArrayBuffer): SourceFileLike {
   return { name, arrayBuffer: async () => bytes };
@@ -137,6 +192,25 @@ describe("readStructuredFile — CSV through the consolidated parser", () => {
 });
 
 describe("readStructuredFile — workbook sheet selection (SPEC §9)", () => {
+  it("reads genuine BIFF8 .xls workbook bytes, not only the advertised extension", async () => {
+    window.XLSX = XLSX;
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(
+      wb,
+      XLSX.utils.aoa_to_sheet([
+        ["NHC", "Diagnostico", "Edad_Num"],
+        ["SINT-001", "Gripe A", 34],
+      ]),
+      "Datos"
+    );
+    const bytes = XLSX.write(wb, { type: "array", bookType: "biff8" });
+    const outcome = await readStructuredFile(bytesFile("hospital.xls", bytes));
+    expect(outcome.status).toBe("parsed");
+    if (outcome.status !== "parsed") return;
+    expect(outcome.grid.headers).toEqual(["NHC", "Diagnostico", "Edad_Num"]);
+    expect(outcome.grid.rows).toEqual([["SINT-001", "Gripe A", 34]]);
+  });
+
   it("requests an explicit sheet for a multi-sheet workbook", async () => {
     window.XLSX = XLSX;
     const outcome = await readStructuredFile(bytesFile("labs.xlsx", buildWorkbookBytes()));
@@ -347,5 +421,110 @@ describe("readStructuredFile/readStructuredSheet — workbook header authority (
       ["NHC", "Nombre", "Edad"],
       ["00123", "Ana", "33"],
     ]);
+  });
+});
+
+describe("F-009 pre-read structured budget", () => {
+  it.each(["csv", "xls", "xlsx"])("refuses oversized %s before reading", async (ext) => {
+    let reads = 0;
+    const file = {
+      name: "synthetic." + ext,
+      size: 10 * 1024 * 1024 + 1,
+      arrayBuffer: async () => {
+        reads++;
+        return new ArrayBuffer(0);
+      },
+    };
+    const outcome = await readStructuredFile(file);
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.code).toBe("input-too-large");
+    expect(reads).toBe(0);
+  });
+  it("refuses an oversized file on explicit sheet/header reselection", async () => {
+    let reads = 0;
+    const file = {
+      name: "synthetic.xlsx",
+      size: 10 * 1024 * 1024 + 1,
+      arrayBuffer: async () => {
+        reads++;
+        return new ArrayBuffer(0);
+      },
+    };
+    const outcome = await readStructuredSheet(file, "Datos", 0);
+    expect(outcome.status).toBe("failed");
+    if (outcome.status === "failed") expect(outcome.code).toBe("input-too-large");
+    expect(reads).toBe(0);
+  });
+});
+
+describe("F-009 workbook preflight before any SheetJS read", () => {
+  it.each(["xlsx", "xls"] as const)(
+    "refuses malformed or disguised ZIP on initial import and reselection (%s)",
+    async (ext) => {
+      const bytes = new Uint8Array(buildWorkbookBytes());
+      const view = new DataView(bytes.buffer);
+      const central = view.getUint32(bytes.length - 22 + 16, true);
+      view.setUint32(central + 24, 0xffffffff, true); // unsupported ZIP64 size
+      let reads = 0;
+      window.XLSX = {
+        ...XLSX,
+        read: () => {
+          reads++;
+          throw Error("must not parse");
+        },
+      };
+      const file = byteFile("synthetic." + ext, bytes);
+      expect(await readStructuredFile(file)).toMatchObject({
+        status: "failed",
+        code: "extraction-failed",
+      });
+      expect(await readStructuredSheet(file, "DatosClinicos", 0)).toMatchObject({
+        status: "failed",
+        code: "extraction-failed",
+      });
+      expect(reads).toBe(0);
+    }
+  );
+});
+
+describe("F-009 legacy XLS container resource preflight", () => {
+  it.each([
+    "oversized-stream",
+    "directory-cycle",
+    "invalid-fat-count",
+    "truncated-sector",
+    "directory-link-cycle",
+  ])("refuses %s before SheetJS materializes a legacy workbook", async (variant) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([["Dosis"], [2.5]]), "Datos");
+    let bytes = new Uint8Array(XLSX.write(wb, { type: "array", bookType: "biff8" }));
+    const v = new DataView(bytes.buffer);
+    const directory = v.getUint32(48, true);
+    const fat = v.getUint32(76, true);
+    if (variant === "oversized-stream")
+      v.setUint32((directory + 1) * 512 + 2 * 128 + 120, 0x7fffffff, true);
+    if (variant === "directory-link-cycle") v.setUint32((directory + 1) * 512 + 128 + 72, 1, true);
+    if (variant === "directory-cycle")
+      v.setUint32((fat + 1) * 512 + directory * 4, directory, true);
+    if (variant === "invalid-fat-count") v.setUint32(44, 0x7fffffff, true);
+    if (variant === "truncated-sector") bytes = bytes.slice(0, -1);
+    let reads = 0;
+    window.XLSX = {
+      ...XLSX,
+      read: () => {
+        reads++;
+        throw Error("must not parse");
+      },
+    };
+    const file = byteFile("synthetic.xls", bytes);
+    expect(await readStructuredFile(file)).toMatchObject({
+      status: "failed",
+      code: "extraction-failed",
+    });
+    expect(await readStructuredSheet(file, "Datos", 0)).toMatchObject({
+      status: "failed",
+      code: "extraction-failed",
+    });
+    expect(reads).toBe(0);
   });
 });

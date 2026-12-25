@@ -77,23 +77,30 @@ export function detectProfesionales(text, dictionaries, normalizeText) {
     const entities = [];
     let match;
 
-    const profesionalRegex = /\b(?:Dr\.|Dra\.|Doctor|Doctora|Facultativo|Enfermero|Enfermera|Enf\.|Fisioterapeuta|Psic[oó]log[oa]|Matrona|Farmac[eé]utic[oa]|Auxiliar|Técnico|T[eé]cnica)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,3})/gi;
+    const profesionalRegex = /\b(?:Dr\.|Dra\.|Doctor|Doctora|Facultativo|Enfermero|Enfermera|Enf\.|Fisioterapeuta|Psic[oó]log[oa]|Matrona|Farmac[eé]utic[oa]|Auxiliar|Técnico|T[eé]cnica)[ \t]+([\p{L}][\p{L}\p{M}]*(?:[ \t]+[\p{L}][\p{L}\p{M}]*){0,3})/giu;
 
     while ((match = profesionalRegex.exec(text)) !== null) {
         let nombreCapturado = match[1];
         let matchCompleto = match[0];
 
         // Limpiar trailing words
-        const palabrasNombre = nombreCapturado.split(/\s+/);
+        // The title is case-insensitive, but the following tokens must
+        // look like a name or have dictionary evidence. Stop at clinical
+        // predicates; never consume a lowercase verb after a surname.
+        const palabrasNombre = [...nombreCapturado.matchAll(/[^\s]+/gu)];
         const palabrasLimpias = [];
-
-        for (const palabra of palabrasNombre) {
+        let lastEnd = 0;
+        for (const token of palabrasNombre) {
+            const palabra = token[0];
             const palabraLower = palabra.toLowerCase();
             if (CONFIG.palabrasTrailingProfesional.includes(palabraLower) ||
-                CONFIG.palabrasExcluidasProfesional.includes(palabraLower)) {
-                break;
-            }
+                CONFIG.palabrasExcluidasProfesional.includes(palabraLower) ||
+                CONFIG.noApellidos.includes(palabraLower) ||
+                /^(?:confirm[oó]|indic[oó]|descart[oó]|prescribi[oó]|revis[oó]|firm[oó]|diagnostic[oó]|recomend[oó]|suspendi[oó]|solicit[oó]|valor[oó]|inform[oó]|administr[oó]|mant[uú]vo|niega|refiere|no|sin)$/iu.test(palabra)) break;
+            if (!/^\p{Lu}/u.test(palabra) &&
+                !verificarNombreEnDiccionarios([palabra], dictionaries, normalizeText)) break;
             palabrasLimpias.push(palabra);
+            lastEnd = token.index + palabra.length;
         }
 
         if (palabrasLimpias.length === 0) continue;
@@ -106,7 +113,7 @@ export function detectProfesionales(text, dictionaries, normalizeText) {
 
         if (!tieneNombreReal && palabrasLimpias.length < 2) continue;
 
-        const nombreLimpio = palabrasLimpias.join(' ');
+        const nombreLimpio = nombreCapturado.slice(0, lastEnd);
         const prefijo = matchCompleto.substring(0, matchCompleto.indexOf(match[1]));
         const textoLimpio = prefijo + nombreLimpio;
         const endPos = match.index + textoLimpio.length;
@@ -166,19 +173,43 @@ export function detectPacientes(text, dictionaries, normalizeText) {
         });
     }
 
-    // Nombre: etiqueta
-    const nombreLabelRegex = /Nombre\s*:\s*([A-ZÁÉÍÓÚÑ][a-záéíóúñ]+(?:(?:\s+(?:de|del|de la|de los|de las|y|i))?\s+[A-ZÁÉÍÓÚÑ][a-záéíóúñ]+){0,4})(?=\s*$|\s*\n|\r)/gmi;
+    // Explicit identity field: preserve the original UTF-16 offsets. Matching
+    // Unicode letters/marks directly avoids dropping a combining accent or
+    // reconstructing a span from normalized text. Restrict to a delimited field
+    // and validate capitalized name tokens (including all caps).
+    const nombreLabelRegex = /(?<![\p{L}\p{N}])(?:Nombre(?:[ \t]+y[ \t]+apellidos)?|Paciente)[ \t]*:[ \t]*([^\r\n.;,:]{1,160})(?=[ \t]*(?:[\r\n.;,:]|$))/giu;
     while ((match = nombreLabelRegex.exec(text)) !== null) {
-        const nombre = limpiarNombrePaciente(match[1]);
-        if (!nombre) continue;
-        const startPos = match.index + match[0].indexOf(match[1]);
+        const nombre = match[1].trim();
+        const tokens = nombre.split(/[ \t]+/);
+        if (tokens.length < 2 || tokens.length > 6) continue;
+        let count = 0;
+        let valid = true;
+        for (const token of tokens) {
+            const nfc = token.normalize('NFC');
+            const lower = nfc.toLowerCase();
+            if (esParticulaNombre(lower) && count > 0) continue;
+            if (!/^\p{Lu}[\p{L}\p{M}]+(?:[-'’]\p{Lu}[\p{L}\p{M}]+)*$/u.test(nfc) ||
+                CONFIG.palabrasExcluidasPaciente.includes(lower) ||
+                CONFIG.noApellidos.includes(lower)) {
+                valid = false;
+                break;
+            }
+            count++;
+        }
+        if (!valid || count < 2 || esParticulaNombre(tokens.at(-1).toLowerCase())) continue;
+        // "Paciente:" can introduce a clinical heading rather than a name.
+        // Require dictionary evidence there; the separate residual gate can
+        // still stop an unresolved ambiguous field without deleting its text.
+        if (/^Paciente[ \t]*:/i.test(match[0]) &&
+            !verificarNombreEnDiccionarios(tokens, dictionaries, normalizeText)) continue;
+        const startPos = match.index + match[0].lastIndexOf(nombre);
         addEntity({
             type: 'NOMBRE',
             subtype: 'paciente',
             text: nombre,
             original: nombre,
             position: { start: startPos, end: startPos + nombre.length },
-            confidence: 0.95
+            confidence: 0.99
         });
     }
 

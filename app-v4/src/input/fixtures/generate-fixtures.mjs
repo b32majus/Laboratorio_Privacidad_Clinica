@@ -16,8 +16,19 @@
  *                                a fixed DOS timestamp for determinism).
  *   sample-clinical-note.pdf   — minimal valid text-bearing PDF (hand-crafted
  *                                xref/trailer bytes, single Tj text operator).
- *   sample-scanned.pdf         — valid PDF with NO text operators (the
- *                                pdf-no-text-layer oracle).
+ *   sample-scanned.pdf         — valid PDF with NO text operators at all and
+ *                                no paint operators (an "empty" page).
+ *   sample-scanned-image.pdf   — RC-B 01 (F-001): valid PDF whose only page
+ *                                paints an image and has no text operators
+ *                                (the scanned-document oracle).
+ *   sample-mixed-text-image.pdf — RC-B 01 (F-001): two pages, page 1 digital
+ *                                text only, page 2 image only.
+ *   sample-text-plus-image.pdf — RC-B 01 (F-001): one page with digital text
+ *                                AND an image.
+ *   sample-blank-and-text.pdf  — RC-B 01 (F-001): page 1 authentically empty
+ *                                (no text, no paint), page 2 digital text.
+ *   sample-multipage-digital.pdf — RC-B 01 (F-001): three pages of digital
+ *                                text with no visual content.
  *   sample-legacy.doc          — tiny fake legacy .doc binary (OLE compound
  *                                file magic only; the V4 surface must reject
  *                                .doc by extension before any parsing).
@@ -28,6 +39,7 @@ import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import JSZip from "jszip";
+import { PDFDocument, StandardFonts } from "pdf-lib";
 
 const fixturesDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -118,6 +130,44 @@ const DOCX_PARAGRAPHS = [
 
 const PDF_TEXT_LINE = "Nota clinica sintetica de prueba para el laboratorio.";
 
+// ---------------------------------------------------------------------------
+// pdf-lib synthetic PDFs (RC-B 01, F-001). The mixed-page oracles need a real
+// image inside a real page, which the hand-crafted builder above cannot
+// express. `updateMetadata: false` and `useObjectStreams: false` keep the
+// bytes reproducible: re-running this script must not modify the fixtures.
+// ---------------------------------------------------------------------------
+
+/** 1x1 opaque white PNG: the smallest deterministic image pdf-lib can embed. */
+const PIXEL_PNG = Buffer.from(
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+  "base64"
+);
+
+/**
+ * Build a synthetic PDF from a page plan. Each entry lists the text lines and
+ * whether the page paints an image; a page with neither is authentically
+ * empty (no text operators, no paint operators).
+ */
+async function buildPlannedPdf(pages) {
+  const doc = await PDFDocument.create({ updateMetadata: false });
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  const image = await doc.embedPng(PIXEL_PNG);
+  for (const plan of pages) {
+    const page = doc.addPage([595, 842]);
+    plan.text.forEach((line, index) => {
+      page.drawText(line, { x: 60, y: 760 - index * 24, size: 12, font });
+    });
+    if (plan.image) {
+      page.drawImage(image, { x: 60, y: 120, width: 240, height: 240 });
+    }
+  }
+  return Buffer.from(await doc.save({ useObjectStreams: false, updateMetadata: false }));
+}
+
+const PDF_PAGE_ONE = "Pagina uno: texto digital sintetico SYN-001.";
+const PDF_PAGE_TWO = "Pagina dos: texto digital sintetico SYN-002.";
+const PDF_PAGE_THREE = "Pagina tres: texto digital sintetico SYN-003.";
+
 const fixtures = [
   { name: "sample-clinical-note.txt", bytes: Buffer.from(TXT_TEXT + "\n", "utf8") },
   { name: "sample-clinical-note.docx", bytes: buildDocx(DOCX_PARAGRAPHS) },
@@ -128,8 +178,43 @@ const fixtures = [
   {
     name: "sample-scanned.pdf",
     // Valid PDF, but the content stream contains NO text operators at all
-    // (only a stroked rectangle), i.e. the "scan without text layer" case.
+    // (only a stroked rectangle): an authentically empty page.
     bytes: buildPdf("0 0 612 792 re S"),
+  },
+  {
+    name: "sample-scanned-image.pdf",
+    // A scanned document: one page, no text operators, one painted image.
+    bytes: buildPlannedPdf([{ text: [], image: true }]),
+  },
+  {
+    name: "sample-mixed-text-image.pdf",
+    // Two mixed pages: digital text first, then an image-only page.
+    bytes: buildPlannedPdf([
+      { text: [PDF_PAGE_ONE], image: false },
+      { text: [], image: true },
+    ]),
+  },
+  {
+    name: "sample-text-plus-image.pdf",
+    // One page that carries digital text AND an image on the same page.
+    bytes: buildPlannedPdf([{ text: [PDF_PAGE_ONE], image: true }]),
+  },
+  {
+    name: "sample-blank-and-text.pdf",
+    // Page 1 is authentically empty (no text, no paint); page 2 has text.
+    bytes: buildPlannedPdf([
+      { text: [], image: false },
+      { text: [PDF_PAGE_ONE], image: false },
+    ]),
+  },
+  {
+    name: "sample-multipage-digital.pdf",
+    // Three pages of digital text, no visual content at all.
+    bytes: buildPlannedPdf([
+      { text: [PDF_PAGE_ONE], image: false },
+      { text: [PDF_PAGE_TWO], image: false },
+      { text: [PDF_PAGE_THREE], image: false },
+    ]),
   },
   {
     name: "sample-legacy.doc",

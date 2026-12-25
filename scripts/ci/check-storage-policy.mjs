@@ -10,8 +10,9 @@ import path from "path";
 //    patterns (clinical text / batch results) must not appear in repository
 //    sources, with the documented legacy whitelist.
 // 2. V4 PRODUCTION rule (T17 #21 SD-10a, debt BATCH-002): no V4 production
-//    source under `app-v4/src` may reference `sessionStorage` or
-//    `localStorage` at all. The scan covers `.ts`/`.tsx`, EXCLUDING `*.test.*`
+//    source under app-v4/src, app-v4/index.html or shared engine directories
+//    may reference the listed persistence APIs. Literal-token guard, not a
+//    proof against computed property names or dependency internals. EXCLUDING `*.test.*`
 //    files and the `app-v4/src/testing` directory; a violation exits non-zero
 //    naming file + line.
 //
@@ -38,9 +39,9 @@ const allowedFiles = new Set([
 ]);
 
 const LEGACY_EXTENSIONS = [".html", ".js", ".mjs", ".md"];
-const V4_SOURCE_EXTENSIONS = new Set([".ts", ".tsx"]);
-const V4_STORAGE_TOKENS = ["sessionStorage", "localStorage"];
-const V4_TEST_FILE_PATTERN = /\.test\.(ts|tsx)$/;
+const V4_SOURCE_EXTENSIONS = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".html"]);
+const V4_STORAGE_TOKENS = ["sessionStorage", "localStorage", "indexedDB", "IDBFactory", "openDatabase", "CacheStorage", "serviceWorker", "document.cookie", "cookieStore", "getDirectory", "createWritable", "caches.open", "caches.put", "caches.match", "caches.delete"];
+const V4_TEST_FILE_PATTERN = /\.(?:test|spec)\.(?:ts|tsx|js|jsx|mjs|cjs)$/;
 
 function getAllFiles(dir) {
   const output = [];
@@ -84,12 +85,13 @@ function collectLegacyViolations(rootDir) {
  * app-v4/src/testing helper directory are excluded (they legitimately spy on
  * storage to prove it stays empty).
  */
-function collectV4StorageViolations(rootDir) {
+function collectV4StorageViolations(rootDir, includeDist = false) {
   const v4Src = path.join(rootDir, "app-v4", "src");
-  if (!fs.existsSync(v4Src)) return [];
-
+  const sourcePaths = [v4Src, ...["core", "domain", "data"].map(dir => path.join(rootDir, "js", dir)), path.join(rootDir, "app-v4", "index.html")];
+  if (includeDist) sourcePaths.push(path.join(rootDir,"dist","assets"), path.join(rootDir,"dist","index.html"));
   const violations = [];
-  for (const filePath of getAllFiles(v4Src)) {
+  const files = sourcePaths.flatMap(p => !fs.existsSync(p) ? [] : fs.statSync(p).isDirectory() ? getAllFiles(p) : [p]);
+  for (const filePath of files) {
     const relParts = path.relative(rootDir, filePath).split(path.sep);
     const inTestingDir =
       relParts.length >= 3 &&
@@ -259,6 +261,26 @@ function runSelfTest() {
       );
     }
 
+    // F-011: independently planted storage mechanisms and production surfaces.
+    for (const [file, token] of [
+      ["app-v4/src/a.js", "indexedDB"],
+      ["app-v4/index.html", "caches.open"],
+      ["js/core/a.js", "localStorage"],
+      ["js/domain/a.mjs", "document.cookie"],
+      ["app-v4/src/a.tsx", "serviceWorker"],
+      ["app-v4/src/a.jsx", "getDirectory"],
+    ]) {
+      const root = writeCase("f011-" + cases.length, { [file]: token });
+      const found = collectV4StorageViolations(root);
+      addCase("F-011 " + file + " detects " + token, found.some(v => v.token === token), "missing token");
+    }
+
+    {
+      const root = writeCase("f011-dist", {"dist/assets/main.js": 'window.indexedDB.open("synthetic")', "dist/index.html": "<script>caches.open('synthetic')</script>"});
+      const found = collectV4StorageViolations(root, true);
+      addCase("F-011 dist assets and HTML detect planted persistence", found.length === 2, "expected 2 violations");
+    }
+
     // Case 8: the real repository satisfies both rules.
     {
       const legacy = collectLegacyViolations(repoRoot);
@@ -309,7 +331,12 @@ if (process.argv.includes("--self-test")) {
 }
 
 const legacyViolations = collectLegacyViolations(repoRoot);
-const v4Violations = collectV4StorageViolations(repoRoot);
+const checkDist = process.argv.includes("--dist");
+if (checkDist && !fs.existsSync(path.join(repoRoot,"dist","index.html"))) {
+  console.error("F-011: falta dist/index.html; compila antes de verificar.");
+  process.exit(1);
+}
+const v4Violations = collectV4StorageViolations(repoRoot, checkDist);
 reportViolations(legacyViolations, v4Violations);
 
 if (legacyViolations.length > 0 || v4Violations.length > 0) {
@@ -317,5 +344,5 @@ if (legacyViolations.length > 0 || v4Violations.length > 0) {
 }
 
 console.log(
-  "OK: politica de almacenamiento sensible verificada (legacy + V4 app-v4/src sin sessionStorage/localStorage)."
+  "OK: politica de almacenamiento sensible verificada (legacy + fuentes de produccion V4 y motor compartido)."
 );

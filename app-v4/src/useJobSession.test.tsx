@@ -594,7 +594,7 @@ describe("useJobSession batch review state (T17 #21 WU-B)", () => {
     expect(batchItemStatus(result.current.job!, 0)).toBe("completed");
     expect(batchItemStatus(result.current.job!, 1)).toBe("completed");
     expect(result.current.job!.review.complete).toBe(true);
-    expect(result.current.job!.outputs.safeOutputReady).toBe(true);
+    expect(result.current.job!.outputs.safeOutputReady).toBe(false);
     expect(result.current.job!.outputs.confidentialAuditReady).toBe(true);
 
     // A later mandatory manual detection re-opens A only and re-derives the gate.
@@ -910,8 +910,8 @@ describe("useJobSession zero-pending batch completion (T17 #21 CORR-A)", () => {
       },
     };
     const job = domainBatchJob([
-      { name: "doc-a.txt", read: { ok: true, extractedText: BATCH_DOC_A } },
-      { name: "doc-b.txt", read: { ok: true, extractedText: BATCH_DOC_B } },
+      { name: "doc-a.txt", read: { ok: true, extractedText: "Control estable." } },
+      { name: "doc-b.txt", read: { ok: true, extractedText: "Sin incidencias." } },
     ]);
 
     const run = await runBatchReviewAsync(beginProcessing(job), {
@@ -934,6 +934,24 @@ describe("useJobSession zero-pending batch completion (T17 #21 CORR-A)", () => {
     expect(run.job.outputs.safeOutputReady).toBe(true);
     expect(run.job.outputs.confidentialAuditReady).toBe(true);
     expect(run.activeIndex).toBe(0);
+  });
+
+  it("F-033: zero detections do not authorize a batch containing an explicit missed name", async () => {
+    const job = domainBatchJob([
+      { name: "doc-a.txt", read: { ok: true, extractedText: "Nombre: LUCÍA ZAFIRO" } },
+      { name: "doc-b.txt", read: { ok: true, extractedText: "Control estable." } },
+    ]);
+    const run = await runBatchReviewAsync(beginProcessing(job), {
+      engineLoader: async () => ({
+        process: async (input) => ({
+          result: zeroPendingResult(input.text),
+          context: input.context,
+        }),
+      }),
+    });
+    if (!run.ok) throw Error("fixture must complete processing");
+    expect(run.job.review.complete).toBe(true);
+    expect(run.job.outputs.safeOutputReady).toBe(false);
   });
 
   it("keeps a session with pending detections review-required in the same mixed run", async () => {
@@ -978,7 +996,7 @@ describe("useJobSession zero-pending batch completion (T17 #21 CORR-A)", () => {
  * batch-wide audit.
  */
 describe("useJobSession batch output authority (CORA-87-02)", () => {
-  it("keeps review.complete true and mirrors Safe-summary readiness while Confidential mirrors the same fact", async () => {
+  it("keeps review.complete true but blocks Safe for restored originals; Confidential remains available", async () => {
     const { result } = renderHook(() => useJobSession());
     reviewedBatch(result);
     await act(async () => {
@@ -988,7 +1006,7 @@ describe("useJobSession batch output authority (CORA-87-02)", () => {
     completeItem(result, 1);
 
     expect(result.current.job!.review.complete).toBe(true);
-    expect(result.current.job!.outputs.safeOutputReady).toBe(true);
+    expect(result.current.job!.outputs.safeOutputReady).toBe(false);
     // #89: the synchronized availability mirror; the Confidential builder
     // alone authorizes bytes (current session set + finalizability).
     expect(result.current.job!.outputs.confidentialAuditReady).toBe(true);
@@ -1501,7 +1519,7 @@ describe("useJobSession batch failure recovery (#78)", () => {
     // Removal resolves the active blocker: with no active failure and every
     // remaining item completed, the Safe summary is now authorized
     // (CORA-87-02) while the removed item stays error history.
-    expect(result.current.job!.outputs.safeOutputReady).toBe(true);
+    expect(result.current.job!.outputs.safeOutputReady).toBe(false);
     // Same preservation class for the removal (correction F4b): identity AND
     // decisions of both unrelated sessions survive.
     expect(result.current.batchSessions![0]).toBe(sessionsBeforeRemove[0]);
@@ -1712,5 +1730,134 @@ describe("useJobSession batch failure recovery (#78)", () => {
     // The removed items stay distinguishable from completed reviewed items.
     expect(batchItemStatus(result.current.job!, 0)).toBe("error");
     expect(result.current.batchSessions).toBeNull();
+  });
+});
+
+describe("D026 D1b narrative age authority", () => {
+  it("commits a compatible choice through the live job, refuses stale policy and reopens review", async () => {
+    const { result } = renderHook(() => useJobSession());
+    act(() => result.current.create({ type: "pasted-text", text: "Paciente de 47 años." }));
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const first = result.current.review!;
+    const id = first.detections.find((d) => d.type === "EDAD")!.id;
+    act(() => result.current.confirmNarrativeAgeBand(first, id, 5, "strict"));
+    expect(result.current.review).toBe(first);
+    act(() => result.current.confirmNarrativeAgeBand(first, id, 5, "standard"));
+    expect(result.current.review?.decisions[id]).toMatchObject({
+      status: "modified",
+      replacement: "45–49 años",
+    });
+    const confirmed = result.current.review!;
+    act(() => result.current.confirmNarrativeAgeBand(first, id, 20, "standard"));
+    expect(result.current.review).toBe(confirmed);
+    act(() => result.current.resetTextDecision(confirmed, id));
+    expect(result.current.review?.decisions[id]).toBeUndefined();
+    const reopened = result.current.review!;
+    act(() => result.current.updatePolicy("strict"));
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const strict = result.current.review!;
+    act(() => result.current.confirmNarrativeAgeBand(reopened, id, 5, "standard"));
+    expect(result.current.review).toBe(strict);
+  });
+});
+
+describe("D026 D2 narrative location authority", () => {
+  it("applies an existing alias/generalization only under the live session and policy", async () => {
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({
+        type: "pasted-text",
+        text: "Se derivó al Hospital Virgen del Rocío desde Sevilla para pruebas complementarias.",
+      })
+    );
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const s = result.current.review!,
+      center = s.detections.find((d) => d.type === "UBICACION" && d.subtype === "hospital")!,
+      city = s.detections.find((d) => d.type === "UBICACION" && d.subtype === "ciudad")!;
+    expect(center).toBeDefined();
+    expect(city).toBeDefined();
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(s, center.id, "generalize", "strict")
+    );
+    expect(result.current.review).toBe(s);
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(s, center.id, "generalize", "standard")
+    );
+    expect(result.current.review?.decisions[center.id]).toMatchObject({
+      status: "modified",
+      replacement: "Centro Sanitario",
+    });
+    const next = result.current.review!;
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(s, city.id, "pseudonymize", "standard")
+    );
+    expect(result.current.review).toBe(next);
+    act(() =>
+      result.current.confirmNarrativeLocationTreatment(next, city.id, "pseudonymize", "standard")
+    );
+    expect(result.current.review?.decisions[city.id]).toMatchObject({
+      status: "modified",
+      replacement: city.proposed,
+    });
+    const done = result.current.review!;
+    act(() => result.current.resetTextDecision(done, center.id));
+    expect(result.current.review?.decisions[center.id]).toBeUndefined();
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
+  });
+});
+
+describe("D026 D4b narrative identity live bridge", () => {
+  it("commits, blocks individual changes, rejects stale requests and undoes atomically", async () => {
+    const { result } = renderHook(() => useJobSession());
+    act(() =>
+      result.current.create({
+        type: "pasted-text",
+        text: "Nombre: Carmen Sanchez. NHC: 00012345. Control clínico estable.",
+      })
+    );
+    act(() => result.current.navigate("configure"));
+    act(() => result.current.navigate("review"));
+    await act(async () => {
+      await result.current.startReview();
+    });
+    const s = result.current.review!,
+      ref = s.detections.find((d) => d.type === "IDENTIFICADOR" && d.subtype === "nhc")!,
+      name = s.detections.find((d) => d.type === "NOMBRE" && d.subtype === "paciente")!;
+    expect(ref).toBeDefined();
+    expect(name).toBeDefined();
+    const input = { referenceId: ref.id, memberIds: [ref.id, name.id] };
+    act(() => result.current.confirmNarrativeIdentity(s, input, "strict", "PAC_001"));
+    expect(result.current.review).toBe(s);
+    act(() => result.current.confirmNarrativeIdentity(s, input, "standard", "PAC_001"));
+    const a = result.current.review!;
+    expect(a.identityGroups).toHaveLength(1);
+    expect(a.decisions[name.id]).toMatchObject({ replacement: "PAC_001" });
+    expect(a.decisions[ref.id]).toMatchObject({ replacement: "" });
+    expect(() =>
+      act(() => result.current.decide(name.id, "modified", { replacement: "otro" }))
+    ).toThrow();
+    expect(() => act(() => result.current.resetTextDecision(a, ref.id))).toThrow();
+    expect(() =>
+      act(() => result.current.addManual({ start: name.start, end: name.end, type: "NOMBRE" }))
+    ).toThrow();
+    expect(result.current.review).toBe(a);
+    act(() => result.current.undoNarrativeIdentity(s, "PAC_001", "standard"));
+    expect(result.current.review).toBe(a);
+    act(() => result.current.undoNarrativeIdentity(a, "PAC_001", "standard"));
+    expect(result.current.review?.identityGroups).toBeUndefined();
+    expect(result.current.review?.decisions).toEqual({});
+    expect(result.current.job?.outputs.safeOutputReady).toBe(false);
   });
 });

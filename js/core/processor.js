@@ -428,7 +428,7 @@ export const Processor = {
      * @returns {string}
      */
     generateId() {
-        return Math.random().toString(36).substr(2, 8);
+        return globalThis.crypto.randomUUID();
     },
 
     /**

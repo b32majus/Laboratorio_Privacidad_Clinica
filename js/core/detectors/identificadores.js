@@ -18,6 +18,24 @@ export function detectIdentificadores(text) {
         entities.push(entity);
     };
 
+    // An identity label followed by dotted uppercase initials is ambiguous
+    // even beside a clinical reading. Require individual review; never
+    // silently exempt or link identities. Typography is not identity evidence.
+    const initialsRegex = /(?<![\p{L}\p{N}])(?:Paciente|Nombre(?:[ \t]+y[ \t]+apellidos)?|(?:Dr\.|Dra\.)|Profesional)[\p{Zs}\t\p{Ps}\p{Pe}\p{Pi}\p{Pf}\p{Pd}:/"']+((?:\p{L}\p{M}*\.[\p{Zs}\t]*){1,3}\p{L}\p{M}*\.)(?![\p{Zs}\t]*\p{L}\p{M}*\.)(?=$|[\p{Zs}\t\r\n\p{P}])/giu;
+    while ((match = initialsRegex.exec(text)) !== null) {
+        const value = match[1];
+        if (!/^(?:\p{Lu}\p{M}*\.[\p{Zs}\t]*){1,3}\p{Lu}\p{M}*\.$/u.test(value)) continue;
+        const start = match.index + match[0].lastIndexOf(value);
+        addEntity({
+            type: 'IDENTIFICADOR',
+            subtype: 'iniciales_identificativas',
+            text: value,
+            original: value,
+            position: { start, end: start + value.length },
+            confidence: 0.95
+        });
+    }
+
     // DNI: 8 dígitos + letra
     const dniRegex = /\b\d{8}[A-Za-z]\b/g;
     while ((match = dniRegex.exec(text)) !== null) {
@@ -83,12 +101,18 @@ export function detectIdentificadores(text) {
         });
     }
 
-    // DNI después de etiqueta
-    const docLabelRegex = /(?:Documento|DNI|NIF)\s*:\s*([^\n\r]+?)(?=\s*$|\s*\n|\r)/gmi;
+    // DNI/NIF/NIE después de etiqueta: formatos documentales acotados.
+    // Se captura SOLO el valor (compacto, con guiones/espacios admitidos),
+    // nunca el resto de la línea ni la frase clínica que siga.
+    const docValuePattern = '(?:(?:[XYZxyz][\\s\\-]?\\d{7}|\\d{4}[\\s\\-]?\\d{4})[\\s\\-]?[A-Za-z]|[A-Za-z]{0,3}[\\s\\-]?\\d{4,}[A-Za-z0-9/\\-]*)';
+    const docLabelRegex = new RegExp(
+        `\\b(?:Documento|DNI|NIF|NIE)\\s*:?\\s*(${docValuePattern})(?=$|[^\\p{L}\\p{N}])`,
+        'giu'
+    );
     while ((match = docLabelRegex.exec(text)) !== null) {
         const doc = match[1].trim();
         if (doc.length > 0) {
-            const startPos = match.index + match[0].indexOf(doc);
+            const startPos = match.index + match[0].lastIndexOf(doc);
             addEntity({
                 type: 'IDENTIFICADOR',
                 subtype: 'dni',
@@ -100,21 +124,62 @@ export function detectIdentificadores(text) {
         }
     }
 
-    // NHC (Historia Clínica)
-    const nhcRegex = /\b(?:NHC|Historia|H\.?C\.?)\s*:?\s*(\d+)/gi;
+    // Explicit identity codes only. A clinical code without an identity label
+    // is not evidence of a person or institution. Do not infer associations.
+    const identityCodeRegex = /\b(?:(?:c(?:ó|o\u0301?)digo|identificador|ID)[ \t]+(?:(?:de|del)[ \t]+(?:la[ \t]+)?)?(?:paciente|profesional|centro)|(?:centro|profesional)[ \t]+fictici[oa]|paciente[ \t]+identificad[oa][ \t]+como|n(?:ú|u\u0301?)mero[ \t]+de[ \t]+colegiad[oa])(?:[ \t]*[:\-][ \t]*|[ \t]+)(?=[A-Z0-9_/-]{4,64}(?![A-Z0-9_/-]))(?=[A-Z0-9_/-]*\d)([A-Z0-9]+(?:[_/-][A-Z0-9]+)*)(?![\p{L}\p{N}_/-])/giu;
+    while ((match = identityCodeRegex.exec(text)) !== null) {
+        const code = match[1];
+        const start = match.index + match[0].lastIndexOf(code);
+        addEntity({
+            type: 'IDENTIFICADOR',
+            subtype: 'codigo_identidad',
+            text: code,
+            original: code,
+            position: { start, end: start + code.length },
+            confidence: 0.98
+        });
+    }
+
+    // Passport: explicit documentary label and one bounded alphanumeric
+    // code, never the subsequent clinical clause. No country inference.
+    const passportRegex = /\b(?:pasaporte|passport)(?:[ \t]+(?:fictici[oa]|n[úu]mero|n[º°]|number))?[ \t]*[:.\-]?[ \t]*(?=[A-Z0-9/-]{5,40}(?![A-Z0-9/-]))(?=[A-Z0-9/-]*\d)([A-Z0-9]+(?:[-/][A-Z0-9]+)*)(?![\p{L}\p{N}/-])/giu;
+    while ((match = passportRegex.exec(text)) !== null) {
+        const code = match[1];
+        const start = match.index + match[0].lastIndexOf(code);
+        addEntity({
+            type: 'IDENTIFICADOR',
+            subtype: 'pasaporte',
+            text: code,
+            original: code,
+            position: { start, end: start + code.length },
+            confidence: 0.98
+        });
+    }
+
+    // NHC (Historia Clínica). Separadores admitidos entre etiqueta y valor
+    // (dos puntos, guion, espacios) y dentro del código; se captura solo el
+    // código alfanumérico acotado, no texto clínico posterior.
+    const nhcLabelPattern = '(?:NHC|N\\.H\\.C\\.|N[º°]?\\s*Historia(?:\\s+Cl[ií]nica)?|Historia(?:\\s+Cl[ií]nica)?|H\\.?C\\.?)';
+    const nhcCodePattern = '([A-Z0-9][A-Z0-9/.\\-]*\\d[A-Z0-9/.\\-]*)';
+    const nhcRegex = new RegExp(`\\b${nhcLabelPattern}\\s*[:.\\-]?\\s*${nhcCodePattern}\\b`, 'giu');
     while ((match = nhcRegex.exec(text)) !== null) {
+        const code = match[1].trim();
+        const startPos = match.index + match[0].lastIndexOf(code);
         addEntity({
             type: 'IDENTIFICADOR',
             subtype: 'nhc',
-            text: match[0],
-            original: match[0],
-            position: { start: match.index, end: match.index + match[0].length },
+            text: code,
+            original: code,
+            position: { start: startPos, end: startPos + code.length },
             confidence: 0.95
         });
     }
 
     // NHC con separadores: "2024/089756", "2023-456789", etc.
-    const nhcFormatRegex = /\b(?:NHC|N[º°]?\s*Historia|H\.?C\.?)\s*:?\s*([A-Z0-9]{2,}[\/\-][A-Z0-9]{3,}|\d{4}[\/\-]\d{5,8})\b/gi;
+    const nhcFormatRegex = new RegExp(
+        `\\b${nhcLabelPattern}\\s*[:.\\-]?\\s*([A-Z0-9]{2,}[/\\-][A-Z0-9]{3,}|\\d{4}[/\\-]\\d{5,8})\\b`,
+        'giu'
+    );
     while ((match = nhcFormatRegex.exec(text)) !== null) {
         const code = match[1];
         const startPos = match.index + match[0].lastIndexOf(code);
@@ -141,8 +206,14 @@ export function detectIdentificadores(text) {
         });
     }
 
-    // Tarjeta sanitaria: CIP/SIP/TIS/TSI con etiqueta
-    const tarjetaSanitariaRegex = /\b(?:CIP|SIP|TIS|TSI|Tarjeta\s+Sanitaria|N[úu]mero\s+de\s+Tarjeta\s+Sanitaria)\s*:?\s*([A-Z]{0,4}\d{6,16}[A-Z0-9]{0,4})\b/gi;
+    // Tarjeta sanitaria: CIP/SIP/TIS/TSI/TS con etiqueta. Separadores
+    // admitidos entre etiqueta y valor y dentro del código; solo variantes
+    // alfanuméricas acotadas con dígitos.
+    const tarjetaSanitariaRegex = new RegExp(
+        '\\b(?:CIP|SIP|TIS|TSI|TS|Tarjeta\\s+Sanitaria|N[úu]mero\\s+de\\s+Tarjeta\\s+Sanitaria)(?:[ \\t]+auton(?:ó|o\\u0301?)mic[oa])?' +
+            '\\s*[:.\\-]?\\s*([A-Z]{0,4}[\\s\\-]?\\d(?:[\\s\\-]?\\d){5,15}[A-Z0-9]{0,4})\\b',
+        'giu'
+    );
     while ((match = tarjetaSanitariaRegex.exec(text)) !== null) {
         const codigo = match[1].trim();
         const startPos = match.index + match[0].lastIndexOf(codigo);
@@ -214,15 +285,26 @@ export function detectIdentificadores(text) {
         });
     }
 
+    // OBS-RCC-02: extend only explicit comma-delimited dwelling ordinals,
+    // never arbitrary sentence boundaries. Postal code/locality are handled
+    // by their existing recognizers.
+    const extendDwellingOrdinal = (start, value) => {
+        if (!/,[ \t]*(?:(?:piso|planta)[ \t]+)?\d{1,3}$/iu.test(value)) return value;
+        const tail = text.slice(start + value.length, start + value.length + 100);
+        const suffix = /^\.[ºª°](?:[ \t]+(?:[A-Z](?![\p{L}\p{N}])|planta\b))?(?:[ \t]*,[ \t]*(?:puerta|portal|escalera|bloque)[ \t]+(?:\d{1,3}[A-Z]?|[A-Z])(?=$|[^\p{L}\p{N}])){0,3}(?=[ \t]*(?:[.,;\r\n]|$))/iu.exec(tail);
+        return suffix ? value + suffix[0] : value;
+    };
+
     // Direcciones
     const direccionRegex = /\b(?:Calle|C\/|Avda\.?|Avenida|Plaza|Pza\.?|Paseo|Camino)\s+[^\n\r\.]{3,120}/gi;
     while ((match = direccionRegex.exec(text)) !== null) {
+        const dir = extendDwellingOrdinal(match.index, match[0]);
         addEntity({
             type: 'UBICACION',
             subtype: 'direccion',
-            text: match[0],
-            original: match[0],
-            position: { start: match.index, end: match.index + match[0].length },
+            text: dir,
+            original: dir,
+            position: { start: match.index, end: match.index + dir.length },
             confidence: 0.97
         });
     }
@@ -230,9 +312,10 @@ export function detectIdentificadores(text) {
     // Direcciones con etiqueta
     const dirLabelRegex = /(?:Direcci[oó]n|Domicilio)\s*:\s*([^\n\r\.]{5,140})/gmi;
     while ((match = dirLabelRegex.exec(text)) !== null) {
-        const dir = match[1].trim();
-        if (dir.length > 5) {
-            const startPos = match.index + match[0].indexOf(dir);
+        const rawDir = match[1].trim();
+        if (rawDir.length > 5) {
+            const startPos = match.index + match[0].indexOf(rawDir);
+            const dir = extendDwellingOrdinal(startPos, rawDir);
             addEntity({
                 type: 'UBICACION',
                 subtype: 'direccion',

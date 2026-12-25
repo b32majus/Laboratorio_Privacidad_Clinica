@@ -1,0 +1,32 @@
+[
+  {
+    "width": 1440,
+    "columns": 32,
+    "initial": 19,
+    "after": 17,
+    "visiblePending": 17,
+    "derivedNotSelectable": true,
+    "freeTextExplained": true,
+    "independentResult": true,
+    "resultFromLoadTopAndBottom": true,
+    "noDownloads": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  },
+  {
+    "width": 375,
+    "columns": 32,
+    "initial": 19,
+    "after": 17,
+    "visiblePending": 17,
+    "derivedNotSelectable": true,
+    "freeTextExplained": true,
+    "independentResult": true,
+    "resultFromLoadTopAndBottom": true,
+    "noDownloads": true,
+    "overflow": false,
+    "errors": [],
+    "external": []
+  }
+]

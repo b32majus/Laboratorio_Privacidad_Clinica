@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * REC-03 WU-D composed structured E2E: one synthetic multi-row Job with
  * repeated patients, visit/birth dates, a center quasi-identifier, a kept
@@ -34,7 +35,9 @@ async function createComposedJob(page: Page): Promise<void> {
   // Quiet shell (#84): the structured job lands in its real Configure
   // workspace. Issue #84 correction: the internal kind is not header chrome,
   // so the persistent header fact asserted here is the job NAME.
-  await expect(page.locator("header")).toContainText(path.basename(CSV));
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    path.basename(CSV)
+  );
 }
 
 function columnRow(page: Page, header: string) {
@@ -54,6 +57,9 @@ async function selectColumn(page: Page, header: string): Promise<void> {
 /** Fully configure the composed job: patient ID, date roles, free-text action. */
 async function configureComposedJob(page: Page): Promise<void> {
   await page.getByLabel("Columna de identificación del paciente").selectOption("NHC");
+  const advanced = page.getByText("Revisión avanzada", { exact: true });
+  if (!(await page.getByRole("table", { name: "Lista de clasificación de columnas" }).isVisible()))
+    await advanced.click();
   await selectColumn(page, "Fecha_Visita");
   await page.getByLabel("Rol de fecha para Fecha_Visita").selectOption("visit");
   await selectColumn(page, "Fecha_Nacimiento");
@@ -113,10 +119,29 @@ async function decideActiveCell(page: Page): Promise<void> {
     exact: true,
   });
   const pendingCount = workspaceProgress.locator('dt:text-is("Pendientes:") + dd');
+  const queue = page.getByRole("navigation", { name: "Celdas de texto libre" });
+  const activeLabel = await queue
+    .locator('button[aria-current="true"] span.font-semibold')
+    .innerText();
   for (let guard = 0; guard < 30; guard += 1) {
+    const current = await queue
+      .locator('button[aria-current="true"] span.font-semibold')
+      .innerText();
+    if (current !== activeLabel) {
+      // The new cell has its own inspector/filter. Prove the original cell
+      // completed, rather than inadvertently deciding the new cell here.
+      await expect(
+        queue.getByRole("button", { name: new RegExp(activeLabel + " Preparada") })
+      ).toBeVisible();
+      return;
+    }
     if ((await pendingCount.innerText()).trim() === "0") break;
-    await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
-    const accept = page.getByRole("button", { name: "Aceptar detección" });
+    await page
+      .getByRole("list", { name: "Hallazgos", exact: true })
+      .getByRole("button")
+      .first()
+      .click();
+    const accept = page.getByRole("button", { name: "Aceptar propuesta", exact: true });
     if (await accept.isEnabled()) await accept.click();
     else await keepOriginalThroughUi(page);
   }
@@ -145,7 +170,7 @@ test("composed structured Job traverses Configure → Review → Privacy Gate �
   await expect(columnRow(page, "Fecha_Visita")).toContainText("Política de fechas");
   await expect(columnRow(page, "Centro")).toContainText("Seudonimizar");
   await expect(columnRow(page, "Diagnostico")).toContainText("Conservar");
-  await expect(columnRow(page, "Notas")).toContainText("Procesar como texto");
+  await expect(columnRow(page, "Notas")).toContainText("Revisar el texto de las celdas");
 
   // No new step/mode appears: the quiet shell (#84) has no universal
   // navigation and offers exactly the canonical onward task action.
@@ -168,7 +193,7 @@ test("composed structured Job traverses Configure → Review → Privacy Gate �
   await expect(progress).toContainText("Revisión de texto libre preparada: Sí");
 
   // Privacy Gate: the composed readiness is factual and complete.
-  await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+  await openPrivacyGate(page);
   const gateFacts = page.getByRole("status", { name: "Datos de la salida estructurada" });
   await expect(gateFacts).toContainText("Columnas: 7");
   await expect(gateFacts).toContainText("Columnas que requieren revisión: 0");
@@ -253,6 +278,7 @@ test("switching policy drops the free-text review and closes the gate (no stale 
 
   // A real policy change invalidates the sessions processed under the
   // previous policy: Review returns to the unprocessed state.
+  page.once("dialog", (dialog) => dialog.accept());
   await page.getByLabel("Política de privacidad:").selectOption("external-ai");
   await expect(page.getByRole("status")).toContainText(/no se han procesado/);
   await expect(page.getByRole("button", { name: "Procesar celdas de texto libre" })).toBeVisible();

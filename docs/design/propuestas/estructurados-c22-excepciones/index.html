@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laboratorio · Preparación rápida de Excel · D-025 C2.2</title>
+<style>
+@font-face{font-family:Inter;src:url("../../../../fonts/inter-latin-400-normal.woff2") format("woff2");font-weight:400;font-display:swap}
+@font-face{font-family:Inter;src:url("../../../../fonts/inter-latin-600-normal.woff2") format("woff2");font-weight:600;font-display:swap}
+@font-face{font-family:Cormorant;src:url("../../../../fonts/cormorant-garamond-latin-600-normal.woff2") format("woff2");font-weight:600;font-display:swap}
+:root{--bg:#FAF8F5;--card:#fff;--text:#2D2926;--muted:#746963;--rose:#B88A7F;--roseDark:#966A60;--line:#E6DCD7;--soft:#F9F2EE;--okbg:#E8F1E9;--ok:#356248;--warnbg:#FFF7E4;--warn:#785A28}
+*{box-sizing:border-box}body{margin:0;font:13px/1.5 Inter,Arial,sans-serif;background:var(--bg);color:var(--text)}button,select,input{font:inherit}button,select{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.58}button:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #78534B;outline-offset:3px}header{background:#fff;border-bottom:1px solid var(--line)}.top{max-width:1190px;display:flex;align-items:center;justify-content:space-between;margin:auto;padding:17px 23px;gap:12px}.brand{font:600 28px/1.05 Cormorant,Georgia,serif}.micro{font-size:11px;color:var(--muted);margin-top:4px}.pill{background:#F7EBE6;color:#70463C;border-radius:6px;padding:5px 10px;font-size:11px;font-weight:600}
+.banner{background:#FFF8F3;text-align:center;padding:9px 16px;border-bottom:1px solid #ECDCD4;color:#80574c;font-size:11px}
+main{max-width:1180px;margin:28px auto 70px;padding:0 20px}.breadcrumb{color:var(--muted);font-size:12px;margin-bottom:13px}.eyebrow{font-size:11px;letter-spacing:.7px;color:var(--roseDark);font-weight:600;text-transform:uppercase}h1,h2,h3{font-family:Cormorant,Georgia,serif;font-weight:600;line-height:1.15}h1{font-size:38px;margin:7px 0}h2{font-size:26px;margin:0 0 8px}h3{font-size:23px;margin:0 0 10px}p{margin:6px 0 12px}.muted{color:var(--muted)}.small{font-size:11px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;min-width:0}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:21px 0}.stat{background:#fff;border:1px solid var(--line);padding:13px 16px;border-radius:10px}.stat .number{font-size:26px;font-weight:600;line-height:1.15}.stat .desc{color:var(--muted);font-size:11px;margin-top:5px}.stat .number.warn{color:var(--roseDark)}.layout{display:grid;grid-template-columns:minmax(0,2fr) minmax(280px,.85fr);gap:17px;align-items:start}
+.section-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px}.section-heading h2{margin:0}.btn{padding:9px 12px;border:1px solid #D8C1BA;border-radius:8px;background:#fff;color:var(--roseDark);font-weight:600}.btn.primary{background:var(--roseDark);color:#fff;border-color:var(--roseDark)}.btn:hover:not(:disabled){filter:brightness(.98)}
+.tools{display:flex;gap:9px;align-items:center;flex-wrap:wrap;margin:12px 0 11px}.search{flex:1 1 220px;background:#fff;border:1px solid #D6C7C1;border-radius:8px;padding:10px}.tabs{display:flex;gap:6px;flex-wrap:wrap}.tabs button{padding:7px 11px;background:#fff;border:1px solid var(--line);border-radius:7px;font-size:12px}.tabs button[aria-pressed=true]{background:#F6E7E1;border-color:#D1ACA2;color:#613D34;font-weight:600}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:14px 0}.toolbar select{background:#fff;border:1px solid #D7C4BE;border-radius:8px;padding:9px;min-width:170px}.toolbar .selection{margin-right:auto;color:var(--muted);font-size:12px}.tablebox{overflow-x:auto;border:1px solid var(--line);border-radius:8px}table{width:100%;min-width:690px;border-collapse:collapse}th{text-align:left;background:#FAF8F5;border-bottom:1px solid var(--line);font-size:10px;text-transform:uppercase;letter-spacing:.4px;color:#86594d;padding:11px 9px}td{border-top:1px solid var(--line);padding:10px 9px;vertical-align:middle}tr:hover td{background:#FCF8F6}tr.selected td{background:#FBF0EB}.colname{display:block;color:#775045;font-weight:600;text-align:left;border:0;background:transparent;cursor:pointer;padding:2px 0}.colname:hover{text-decoration:underline}.example{font-size:11px;color:var(--muted)}.status{display:inline-block;border-radius:5px;padding:3px 7px;font-size:10px;font-weight:600;white-space:nowrap}.status.identified{background:#F6E8E3;color:#704537}.status.attention{background:var(--warnbg);color:var(--warn)}.status.other{background:#F2EEEC;color:#695B56}.treat{border:1px solid #D8C9C4;background:#fff;padding:6px 7px;border-radius:7px;max-width:170px;width:100%;font-size:11px}.pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:14px 0 0}.page-actions{display:flex;align-items:center;gap:8px}.page-actions button{min-width:34px}.hint{font-size:11px;color:var(--muted)}
+.aside{position:sticky;top:15px}.aside .card+.card{margin-top:15px}.reason{background:#FAF7F4;border-radius:8px;border:1px solid var(--line);padding:12px;margin:12px 0;color:#5C514D}.reason strong{display:block;margin-bottom:3px}.key{display:flex;align-items:center;justify-content:space-between;gap:9px;border-bottom:1px solid var(--line);padding:8px 0;font-size:12px}.key:last-child{border:0}.tag{background:#F7EEEA;color:#704B40;padding:4px 7px;border-radius:6px;font-size:11px;font-weight:600}.preview{border:1px solid var(--line);border-radius:8px;padding:9px;max-height:260px;overflow:auto;background:#FCFAF8}.preview table{min-width:0}.preview td,.preview th{padding:6px 7px;font-size:11px;word-break:break-word}.rule{margin-top:10px;color:var(--muted);font-size:11px}details{background:#FAF8F5;border:1px solid var(--line);border-radius:8px;padding:11px;margin:12px 0}summary{font-weight:600;cursor:pointer;color:#765349}
+.plan{margin-top:18px}.plan-grid{display:grid;grid-template-columns:1.7fr 1fr;gap:15px;align-items:start}.flag{border-radius:8px;background:var(--warnbg);color:#6B552D;padding:11px 13px;font-size:12px;border:1px solid #EAD7A8}.good{border-radius:8px;background:var(--okbg);color:var(--ok);padding:11px 13px;font-size:12px;border:1px solid #BDD0C1}
+.identity-panel{margin:0 0 18px}
+.identity-grid{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);gap:22px;align-items:start}.identity-grid > *{min-width:0}
+.identity-fields{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(155px,.7fr);gap:14px;align-items:start}.identity-fields > div{min-width:0}
+.identity-fields label,.visit-label{display:block;font-weight:600;font-size:12px;margin-bottom:5px}.identity-fields label{min-height:34px;display:flex;align-items:flex-end;line-height:1.3}
+.identity-fields input,.identity-fields select{display:block;background:#fff;width:100%;border:1px solid #D6C4BD;border-radius:8px;padding:10px;color:var(--text)}
+.identity-fields .field-note{font-size:11px;color:var(--muted);margin:5px 0 0}
+.identity-example{background:#FAF8F5;border:1px solid var(--line);border-radius:8px;padding:14px}
+.identity-example strong{font-weight:600}
+/* Borders belong to cards only: never style the nested "Paciente A" text as another card. */
+.identity-example .id-rows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+.identity-example .id-rows > span{display:flex;flex-direction:column;gap:3px;min-width:0;min-height:66px;padding:9px 10px;border:1px solid var(--line);border-radius:6px;background:#fff;font-size:11px}
+.identity-example .id-rows > span > span{display:block;border:0;background:none;padding:0;font-size:11px;color:var(--muted);line-height:1.3}
+.identity-example .id-rows code{display:block;font:600 11px/1.45 Inter,Arial,sans-serif;color:#704A40;white-space:normal;overflow-wrap:anywhere}
+.identity-error{border:1px solid #C18A80;background:#FFF4F1;color:#8B4139;border-radius:7px;padding:8px 11px;font-size:12px;margin:9px 0}
+.identity-error:empty{display:none}
+.visit-label{display:flex;align-items:center;gap:8px;cursor:pointer;margin-top:16px;margin-bottom:8px}.visit-label input{accent-color:var(--roseDark)}
+.identity-example .hint{margin-bottom:0}
+/* Stack before either side becomes cramped; keep responsive rules inside the identity block. */
+@media(max-width:1100px){.identity-grid{grid-template-columns:1fr}}
+@media(max-width:700px){.identity-fields{grid-template-columns:1fr}.identity-fields label{min-height:0;display:block}.identity-example .id-rows{grid-template-columns:1fr}}
+@media(max-width:480px){.identity-example .id-rows > span{flex-direction:row;align-items:center;justify-content:space-between;gap:8px;min-height:0}.identity-example .id-rows code{max-width:65%;text-align:right}}
+.footer{text-align:center;font-size:10px;color:var(--muted);margin:27px 0}
+@media(max-width:950px){.layout,.plan-grid{grid-template-columns:1fr}.aside{position:static}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:460px){main{padding:0 12px;margin-top:17px}.top{padding:12px}.brand{font-size:22px}.card{padding:14px}.stats{gap:8px}.stat{padding:11px}.stat .number{font-size:23px}h1{font-size:30px}h2{font-size:23px}.toolbar select{flex:1 1 100%}.toolbar .btn{flex:1}.tabs button{flex:1}.tools .search{flex-basis:100%}.pill{font-size:10px}}
+</style></head><body>
+<header><div class="top"><div><div class="brand">Laboratorio de Privacidad Clínica</div><div class="micro">Archivos y tablas · Preparación de datos estructurados</div></div><div class="pill">Propuesta C2.2</div></div></header>
+<div class="banner">MAQUETA SINTÉTICA · 400 columnas inventadas · No carga archivos, no procesa datos y no habilita exportaciones</div>
+<main>
+<div class="breadcrumb">Datos estructurados › Archivo Excel › Preparar transformaciones</div><div class="eyebrow">Paso 2 de 3 · Revisión por excepciones</div>
+<h1>Prepara tu Excel sin revisar 400 columnas una por una</h1>
+<p class="muted">Localiza los identificadores y aplica cambios solo donde sean necesarios. La aplicación deberá comprobar después los riesgos del conjunto: <strong>sin transformación propuesta no significa seguro</strong>.</p>
+<section class="stats" aria-label="Resumen de columnas"><div class="stat"><div class="number">400</div><div class="desc">Columnas detectadas</div></div><div class="stat"><div class="number" id="n-proposed">4</div><div class="desc">Con transformación sugerida</div></div><div class="stat"><div class="number warn">2</div><div class="desc">Requieren mirar con atención</div></div><div class="stat"><div class="number" id="n-changed">0</div><div class="desc">Con tratamiento elegido por ti</div></div></section>
+<section class="card identity-panel" aria-labelledby="identity-title">
+<div class="section-heading"><div><h2 id="identity-title">Cómo identificar a cada paciente en el estudio</h2><p class="hint">Se configura una sola vez para todo el archivo, sin tener que revisar pacientes o columnas individualmente.</p></div><span class="pill">ID_ESTUDIO · V4</span></div>
+<div class="identity-grid">
+<div>
+<div class="identity-fields">
+<div><label for="patient-source">Columna original que identifica al paciente</label><select id="patient-source" aria-describedby="patient-source-help"><option value="">Elegir columna de paciente…</option></select><p class="field-note" id="patient-source-help">Es una única columna. Su valor original no se publica en lugar del código generado.</p></div>
+<div><label for="study-prefix">Prefijo del identificador</label><input id="study-prefix" type="text" value="PAC" autocomplete="off" spellcheck="false" aria-describedby="prefix-help prefix-error"/><p class="field-note" id="prefix-help">PAC por defecto. Letras y números, máximo 10, empieza por letra. Vacío = PAC.</p></div>
+</div>
+<p id="prefix-error" class="identity-error" role="alert"></p>
+<p id="authority-error" class="identity-error" role="alert"></p>
+<label class="visit-label" for="include-visits"><input type="checkbox" id="include-visits" disabled/> Añadir columna Visita_Num</label>
+<p class="hint">Opcional: 1, 2, 3… por paciente, en el orden de las filas del archivo; no indica necesariamente el orden cronológico de las consultas.</p>
+</div>
+<div class="identity-example" aria-live="polite">
+<strong>Ejemplo del identificador resultante</strong><p class="hint">Pacientes A y B completamente ficticios: las visitas de A mantienen el mismo ID.</p>
+<div id="id-rows" class="id-rows"><span>Paciente A · Sin configurar</span></div>
+<p class="hint" id="identity-note">Selecciona primero la columna que vincula las visitas.</p>
+<p class="hint">«Generar ID_ESTUDIO» es automático para esa columna; no es lo mismo que seudonimizar, eliminar o conservar otras columnas.</p>
+</div>
+</div>
+</section>
+<div class="layout">
+<section class="card" aria-labelledby="allcolumns"><div class="section-heading"><div><h2 id="allcolumns">Columnas del archivo</h2><p class="hint">Busca por encabezado. Consulta muestras y selecciona varias para aplicar la misma acción.</p></div><button class="btn" id="open-plan" type="button">Ver plan de transformaciones</button></div>
+<div class="tools"><input class="search" type="search" id="search" placeholder="Buscar columna, p. ej. DNI, Fecha, HLA..." aria-label="Buscar por nombre de columna"/>
+<div class="tabs" role="group" aria-label="Filtros de columnas"><button data-filter="priority" aria-pressed="true">Prioritarias (6)</button><button data-filter="suggested" aria-pressed="false">Identificadores (4)</button><button data-filter="attention" aria-pressed="false">Revisar riesgo (2)</button><button data-filter="all" aria-pressed="false">Todas (400)</button><button data-filter="changed" aria-pressed="false">Modificadas</button></div></div>
+<div class="toolbar"><div class="selection" id="selected">0 columnas seleccionadas</div><select id="bulk" aria-label="Tratamiento para columnas seleccionadas"><option value="">Aplicar tratamiento a seleccionadas…</option><option value="remove">Eliminar</option><option value="pseudo">Seudonimizar</option><option value="text">Revisar texto libre</option><option value="none">Quitar tratamiento asignado</option></select><button class="btn primary" type="button" id="apply" disabled>Aplicar</button></div>
+<div class="tablebox" role="region" tabindex="0" aria-label="Columnas con scroll horizontal interno"><table><thead><tr><th><input id="select-page" type="checkbox" aria-label="Seleccionar columnas visibles de esta página"/></th><th>Columna</th><th>Ejemplos de contenido</th><th>Señal</th><th>Tratamiento</th></tr></thead><tbody id="rows"></tbody></table></div>
+<div class="pager"><div class="hint" id="page-caption">Mostrando 1–6 de 6 prioritarias</div><div class="page-actions"><button class="btn" id="prev" type="button">Anterior</button><span id="page-label">1/8</span><button class="btn" id="next" type="button">Siguiente</button></div></div>
+<p class="rule">Los ejemplos son ficticios. En el producto real, cualquier muestra de celdas se leerá localmente y los identificadores estarán ocultos por defecto.</p>
+</section>
+<aside class="aside">
+<section class="card" aria-labelledby="inspect-title"><h3 id="inspect-title">Explorar una columna</h3><div id="inspect-name" class="tag">ID_Paciente</div><p class="hint" id="inspect-hint">Puedes examinar ejemplos sin recorrer las 400 columnas.</p>
+<div class="reason"><strong id="inspect-signal">Identificador sugerido</strong><span id="inspect-reason">La cabecera puede contener un identificador directo.</span></div>
+<div class="key"><span>Tratamiento elegido</span><strong id="inspect-action">Ninguno</strong></div>
+<div class="key"><span>Muestra</span><button class="btn" id="reveal" type="button">Mostrar valores ficticios</button></div>
+<div class="preview"><table><thead><tr><th>Fila</th><th>Valor sintético</th></tr></thead><tbody id="examples"></tbody></table></div><div class="pager"><span class="hint" id="sample-caption">Filas 1–20 de 120 sintéticas</span><div class="page-actions"><button class="btn" type="button" id="sample-prev">Anterior</button><button class="btn" type="button" id="sample-next">Más filas</button></div></div>
+<details><summary>¿Por qué no se considera seguro lo que no modificas?</summary><p class="hint">Fechas, ubicación, enfermedades infrecuentes y combinaciones de variables pueden reidentificar. El control de privacidad V4 debe evaluar el conjunto antes de permitir Safe. Esta maqueta no certifica un archivo.</p></details></section>
+<section class="card"><h3>Qué puedes hacer</h3><p>1. Revisa las columnas señaladas y los ejemplos que necesites.</p><p>2. Selecciona las que quieres eliminar o seudonimizar.</p><p>3. Comprueba el plan completo, incluidos los riesgos pendientes.</p><div class="flag">El producto real no permitirá exportar si el control de privacidad sigue encontrando riesgos sin resolver.</div></section>
+</aside>
+</div>
+<section class="card plan" id="plan" aria-labelledby="plan-title"><div class="section-heading"><div><h2 id="plan-title">Plan de transformaciones</h2><p class="hint">Resumen de lo que has marcado, sin ejecutar ningún cambio.</p></div><button class="btn" id="reset" type="button">Restablecer ejemplo</button></div>
+<div class="plan-grid"><div><div class="key"><span>Identificador del paciente generado (ID_ESTUDIO)</span><strong id="plan-studyid">Sin configurar</strong></div><div class="key"><span>Eliminar</span><strong id="plan-remove">0</strong></div><div class="key"><span>Seudonimizar</span><strong id="plan-pseudo">0</strong></div><div class="key"><span>Revisar texto libre</span><strong id="plan-text">0</strong></div><div class="key"><span>Columnas sin acción manual propuesta o elegida</span><strong id="plan-none">400</strong></div><p class="hint">Puedes modificar el plan en cualquier momento. «Sin acción» no significa «conservar de forma segura».</p></div><div><div id="gate" class="flag" role="status">Evaluación del conjunto pendiente. No hay autorización para generar Safe ni Confidential en esta maqueta.</div><button class="btn primary" type="button" disabled style="margin-top:12px;width:100%">Continuar al resultado (no disponible en maqueta)</button></div></div>
+</section>
+<div class="footer">D-025 C2.2 · Diseño pendiente de aprobación · V3 visual + controles V4 como condición obligatoria</div>
+</main>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const FLAGGED=[
+ ["ID_PACIENTE","identifier","Sugerida: seudonimizar","Identificador clínico original",["001245","001245","001246","001247"]],
+ ["NOMBRE_PACIENTE","identifier","Sugerida: eliminar","Nombre completo",["Ana Ejemplo","Ana Ejemplo","Lucía Ficticia","Luis Demo"]],
+ ["DNI","identifier","Sugerida: eliminar","Documento nacional de identidad",["12345678Z","12345678Z","87654321X","11111111H"]],
+ ["DIRECCION","identifier","Sugerida: eliminar","Domicilio o dirección",["Calle Ficticia 2","Calle Ficticia 2","Avenida Prueba 10","Calle Demo 3"]],
+ ["FECHA_VISITA","attention","Revisar: fecha y combinación de datos","Fecha de visita; puede contribuir a reidentificar",["2026-01-03","2026-02-10","2026-01-09","2026-03-11"]],
+ ["OBSERVACIONES","attention","Revisar: posible texto libre identificativo","Puede contener nombres u otros datos dentro del texto",["Consulta de seguimiento","Vino acompañada de Ana","Revisión sin incidencias","Texto ficticio"]]
+];
+const OTHER=["SEXO","HLA_B27","DIAGNOSTICO","TRATAMIENTO","EDAD","GRUPO","RESULTADO","DOSIS","CENTRO","CODIGO_VISITA","FECHA_ALTA","ESTADIO","PESO","ALTURA","PROCEDIMIENTO","LOCALIZACION"];
+const rows=Array.from({length:400},(_,i)=>{
+ const f=FLAGGED[i];if(f)return{id:i,name:f[0],category:f[1],signal:f[2],why:f[3],values:f[4],action:""};
+ const name=i-6<OTHER.length?OTHER[i-6]:"VARIABLE_T1_"+String(i-5).padStart(3,"0");
+ return {id:i,name,category:"other",signal:"Sin propuesta automática",why:"Sin tratamiento sugerido. V4 deberá evaluar los riesgos de esta columna junto al resto.",values:["dato sintético A","dato sintético B","dato sintético C","dato sintético D"],action:""};
+});
+const byId=i=>rows[i];
+const selected=new Set();let filter="priority",page=0,inspect=0,revealed=false,search="",samplePage=0;
+let patientAuthority="",prefixRaw="PAC",visitsEnabled=false;
+// Mirror ONLY the documented V4 format for this offline synthetic illustration.
+// React integration must reuse output-options.ts and study-id.ts, never this demo parser.
+function normalizedPrefix(raw){
+ const p=raw.trim().toUpperCase()||"PAC";
+ return /^[A-Z][A-Z0-9]{0,9}$/.test(p)?p:null;
+}
+function isAuthority(c){return patientAuthority!==""&&String(c.id)===patientAuthority}
+function renderIdentity(){
+ const p=normalizedPrefix(prefixRaw),hasPatient=patientAuthority!=="";
+ $("prefix-error").textContent=p===null?"Prefijo no válido. Empieza por una letra y usa solo letras o números, hasta 10 caracteres. Corrígelo antes de obtener IDs.":"";
+ $("study-prefix").setAttribute("aria-invalid",String(p===null));
+ $("include-visits").disabled=!hasPatient;$("include-visits").checked=hasPatient&&visitsEnabled;
+ $("id-rows").replaceChildren();
+ if(!hasPatient||p===null){
+  const span=document.createElement("span");span.textContent=p===null?"Prefijo no válido: ejemplo bloqueado":"Selecciona una columna identificadora";$("id-rows").append(span);
+ }else{
+  for(const [label,id,visit] of [["Paciente A",p+"_001",1],["Paciente A",p+"_001",2],["Paciente B",p+"_002",1]]){
+   const el=document.createElement("span"),name=document.createElement("span"),code=document.createElement("code");
+   name.textContent=label;code.textContent=id+(visitsEnabled?" · Visita "+visit:"");el.append(name,code);$("id-rows").append(el);
+  }
+ }
+ $("identity-note").textContent=!hasPatient?"Sin selección: no se genera ID_ESTUDIO ni Visita_Num.":p===null?"Debes corregir el prefijo; no se utilizará PAC silenciosamente.":"Generación automática en este trabajo: el mismo original recibe el mismo ID_ESTUDIO en todas sus filas.";
+ $("plan-studyid").textContent=hasPatient?(p===null?"Prefijo inválido":rows[Number(patientAuthority)].name+" → "+p+"_001…"):"Sin configurar";
+}
+const formatAction=a=>a==="remove"?"Eliminar":a==="pseudo"?"Seudonimizar":a==="text"?"Revisar texto libre":"Sin acción asignada";
+function filtered(){return rows.filter(c=>c.name.toLowerCase().includes(search)&&(
+filter==="all"||(filter==="priority"&&c.category!=="other")||(filter==="suggested"&&c.category==="identifier")||(filter==="attention"&&c.category==="attention")||(filter==="changed"&&(c.action!==""||isAuthority(c)))
+))}
+function visible(){return filtered().slice(page*50,(page+1)*50)}
+function renderInspector(){
+ const c=byId(inspect);$("inspect-name").textContent=c.name;$("inspect-signal").textContent=isAuthority(c)?"Columna de paciente (autoridad V4)":c.signal;$("inspect-reason").textContent=isAuthority(c)?"Se sustituye por ID_ESTUDIO en Safe; no se admite un tratamiento manual contradictorio para esta misma columna.":c.why;$("inspect-action").textContent=isAuthority(c)?"Generar ID_ESTUDIO (derivado)":formatAction(c.action);
+ $("reveal").textContent=revealed?"Ocultar valores ficticios":"Mostrar valores ficticios";
+ $("examples").replaceChildren();
+ for(let i=samplePage*20;i<Math.min((samplePage+1)*20,120);i++){
+  const tr=document.createElement("tr"),num=document.createElement("td"),val=document.createElement("td");
+  num.textContent=String(i+1);val.textContent=revealed?c.values[i%c.values.length]:"••••••";tr.append(num,val);$("examples").append(tr);
+ }
+ $("sample-caption").textContent="Filas "+(samplePage*20+1)+"–"+Math.min((samplePage+1)*20,120)+" de 120 ficticias";
+ $("sample-prev").disabled=samplePage===0;$("sample-next").disabled=samplePage>=5;
+}
+function renderTable(){
+ const vis=visible();$("rows").replaceChildren();
+ for(const c of vis){
+  const tr=document.createElement("tr");if(selected.has(c.id))tr.className="selected";
+  const td0=document.createElement("td"),check=document.createElement("input");
+ check.type="checkbox";check.checked=selected.has(c.id);check.disabled=isAuthority(c);
+ check.setAttribute("aria-label","Seleccionar "+c.name);
+ check.onchange=()=>{if(check.checked)selected.add(c.id);else selected.delete(c.id);render()};td0.append(check);
+  const td1=document.createElement("td"),button=document.createElement("button");button.className="colname";button.textContent=c.name;button.type="button";button.onclick=()=>{inspect=c.id;revealed=false;samplePage=0;renderInspector()};td1.append(button);
+  const td2=document.createElement("td"),ex=document.createElement("span");ex.className="example";ex.textContent=c.category==="identifier"?"Valores ocultos":c.category==="attention"?"Pulsa en la columna para examinar":c.values[0];td2.append(ex);
+  const td3=document.createElement("td"),status=document.createElement("span");status.className="status "+(c.category==="identifier"?"identified":c.category==="attention"?"attention":"other");status.textContent=c.category==="identifier"?"Identificador propuesto":c.category==="attention"?"Revisar riesgo":"Sin propuesta";td3.append(status);
+  const td4=document.createElement("td"),sel=document.createElement("select");sel.className="treat";sel.setAttribute("aria-label","Tratamiento de "+c.name);
+ if(isAuthority(c)){const o=document.createElement("option");o.textContent="Generar ID_ESTUDIO (derivado)";o.value="study-id";sel.append(o);sel.value="study-id";sel.disabled=true}
+ else {
+  for(const [value,text] of [["","Sin acción"],["remove","Eliminar"],["pseudo","Seudonimizar"],["text","Revisar texto libre"]]){
+   const o=document.createElement("option");o.value=value;o.textContent=text;sel.append(o);
+  }
+  sel.value=c.action;sel.onchange=()=>{c.action=sel.value;render()};}td4.append(sel);
+  tr.append(td0,td1,td2,td3,td4);$("rows").append(tr);
+ }
+ const total=filtered().length,from=total?page*50+1:0,to=Math.min((page+1)*50,total);
+ $("page-caption").textContent="Mostrando "+from+"–"+to+" de "+total+" columnas";
+ $("page-label").textContent=total?(page+1)+"/"+Math.ceil(total/50):"0/0";
+ $("prev").disabled=page===0;$("next").disabled=(page+1)*50>=total;
+ const eligible=vis.filter(c=>!isAuthority(c));
+ $("select-page").checked=eligible.length>0&&eligible.every(c=>selected.has(c.id));
+ $("select-page").indeterminate=eligible.some(c=>selected.has(c.id))&&!eligible.every(c=>selected.has(c.id));
+ $("select-page").disabled=eligible.length===0;
+}
+function renderPlan(){
+ let removed=0,pseudo=0,text=0;
+ for(const c of rows){if(c.action==="remove")removed++;if(c.action==="pseudo")pseudo++;if(c.action==="text")text++}
+ $("plan-remove").textContent=String(removed);$("plan-pseudo").textContent=String(pseudo);$("plan-text").textContent=String(text);$("plan-none").textContent=String(400-removed-pseudo-text-(patientAuthority===""?0:1));$("n-changed").textContent=String(removed+pseudo+text);
+ $("selected").textContent=selected.size+" columnas seleccionadas";$("apply").disabled=selected.size===0||$("bulk").value==="";
+ $("gate").textContent="Plan ilustrativo: "+(removed+pseudo+text)+" columnas con acción manual, "+(patientAuthority===""?"sin autoridad de paciente":"1 ID_ESTUDIO derivado")+"; aún hay "+rows.filter(x=>x.category==="attention"&&x.action==="").length+" señales que merecen revisión y un control de privacidad de todo el archivo pendiente. No se permite exportar desde esta maqueta.";
+}
+function render(){renderIdentity();renderTable();renderInspector();renderPlan();document.querySelectorAll("[data-filter]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.filter===filter)))}
+$("search").oninput=()=>{search=$("search").value.trim().toLowerCase();page=0;render()};
+document.querySelectorAll("[data-filter]").forEach(b=>b.onclick=()=>{filter=b.dataset.filter;page=0;render()});
+$("prev").onclick=()=>{if(page>0)page--;render()};$("next").onclick=()=>{if((page+1)*50<filtered().length)page++;render()};
+$("select-page").onchange=()=>{for(const c of visible().filter(c=>!isAuthority(c))){if($("select-page").checked)selected.add(c.id);else selected.delete(c.id)}render()};
+$("bulk").onchange=renderPlan;
+$("apply").onclick=()=>{const action=$("bulk").value;if(!action||selected.size===0)return;for(const id of selected){if(!isAuthority(byId(id)))byId(id).action=action==="none"?"":action}selected.clear();$("bulk").value="";render()};
+$("patient-source").replaceChildren();
+{const empty=document.createElement("option");empty.value="";empty.textContent="Elegir columna…";$("patient-source").append(empty);
+for(const [title,items] of [["Posibles identificadores",rows.filter(c=>c.category==="identifier")],["Otras columnas",rows.filter(c=>c.category!=="identifier")]]){
+ const group=document.createElement("optgroup");group.label=title;
+ for(const c of items){const o=document.createElement("option");o.value=String(c.id);o.textContent=c.name;group.append(o)}
+ $("patient-source").append(group);
+}}
+$("patient-source").onchange=()=>{
+ const next=$("patient-source").value;
+ if(next!==""&&rows[Number(next)].action!==""){
+  $("authority-error").textContent="Esa columna ya tiene un tratamiento manual. Retíralo antes de establecerla como identificadora del paciente; no se modificará en silencio.";
+  $("patient-source").value=patientAuthority;return;
+ }
+ $("authority-error").textContent="";patientAuthority=next;visitsEnabled=next!=="";
+ if(next!=="")selected.delete(Number(next));render();
+};
+$("study-prefix").oninput=()=>{prefixRaw=$("study-prefix").value;renderIdentity()};
+$("include-visits").onchange=()=>{visitsEnabled=$("include-visits").checked;renderIdentity()};
+$("reveal").onclick=()=>{revealed=!revealed;renderInspector()};
+$("sample-prev").onclick=()=>{if(samplePage>0)samplePage--;renderInspector()};
+$("sample-next").onclick=()=>{if(samplePage<5)samplePage++;renderInspector()};
+$("open-plan").onclick=()=>$("plan").scrollIntoView({block:"start",behavior:"smooth"});
+$("reset").onclick=()=>{for(const c of rows)c.action="";selected.clear();patientAuthority="";prefixRaw="PAC";visitsEnabled=false;$("patient-source").value="";$("study-prefix").value="PAC";$("authority-error").textContent="";search="";filter="priority";page=0;inspect=0;revealed=false;samplePage=0;$("search").value="";$("bulk").value="";render()};
+render();
+})();
+</script></body></html>

@@ -1,3 +1,4 @@
+import { boundBatchFixture } from "../privacy-gate/batch-test-fixtures.d026";
 /**
  * Stale/awaited-window witnesses for the REC-07 #89 batch Confidential Audit
  * (same accepted pattern as ExportStep.unmount.test.tsx and the #88 batch
@@ -95,7 +96,10 @@ function readyBatch(): { job: Job; sessions: Record<number, ReviewSession> } {
       sessionId: "stale-witness-1",
     }),
   };
-  return { job: withReviewState(job, { complete: batchReviewComplete(job) }), sessions };
+  return {
+    job: boundBatchFixture(withReviewState(job, { complete: batchReviewComplete(job) }), sessions),
+    sessions,
+  };
 }
 
 // ---------------------------------------------------------------------------

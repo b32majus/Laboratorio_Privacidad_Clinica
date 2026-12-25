@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { excelSerialToIsoDate } from "./excel-serial";
 import { isDateFormatted, listSheetNames, parseStructuredWorkbook, worksheetToGrid } from "./excel";
+import { cellsFailureFor } from "../engine/input-limits";
 import {
   resetXlsxLoaderForTests,
   type XlsxCell,
@@ -277,4 +278,261 @@ describe("excel-serial round trip against the governed bundle", () => {
     expect(cell?.t).toBe("n");
     expect(excelSerialToIsoDate(cell?.v as number)).toBe("2025-01-01");
   });
+});
+
+/**
+ * RC-B 01 (F-003): the used range is validated BEFORE any cell is
+ * materialized. A worksheet can declare a used range of 16 384 × 1 048 576
+ * cells; iterating it would allocate gigabytes and block the browser, and the
+ * adapter used to walk it first and only then notice the size. The sentinel
+ * here is `encode_cell`: it is called once per materialized cell, so zero calls
+ * proves nothing was materialized.
+ */
+describe("worksheet range budget before materialization (RC-B 01, F-003)", () => {
+  type Range = { s: { r: number; c: number }; e: { r: number; c: number } };
+
+  /**
+   * A governed-SheetJS double whose decoded range is fixed by the test and
+   * whose `encode_cell` counts every materialized cell.
+   */
+  function fakeLib(range: Range): { lib: XlsxLib; encoded: () => number } {
+    let calls = 0;
+    const lib = {
+      version: "test-double",
+      SSF: { is_date: () => false },
+      utils: {
+        decode_range: () => range,
+        encode_cell: () => {
+          calls += 1;
+          return "A1";
+        },
+      },
+    } as unknown as XlsxLib;
+    return { lib, encoded: () => calls };
+  }
+
+  function sheetWithRef(ref: string): XlsxWorksheet {
+    return { "!ref": ref } as unknown as XlsxWorksheet;
+  }
+
+  it("refuses a whole-sheet range without materializing a single cell", () => {
+    const { lib, encoded } = fakeLib({ s: { r: 0, c: 0 }, e: { r: 1_048_575, c: 16_383 } });
+    const result = worksheetToGrid(sheetWithRef("A1:XFD1048576"), lib);
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.code).toBe("input-too-large");
+    expect(encoded()).toBe(0);
+  });
+
+  it("refuses one cell above the supported budget without materializing anything", () => {
+    // 1 001 × 1 000 = 1 001 000 cells > 1 000 000.
+    const { lib, encoded } = fakeLib({ s: { r: 0, c: 0 }, e: { r: 1_000, c: 999 } });
+    const result = worksheetToGrid(sheetWithRef("A1:ALL1001"), lib);
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.code).toBe("input-too-large");
+    expect(encoded()).toBe(0);
+  });
+
+  it("refuses coordinates that are not whole, non-negative and ordered", () => {
+    const invalidRanges: Range[] = [
+      // fractional row
+      { s: { r: 0.5, c: 0 }, e: { r: 3, c: 3 } },
+      // negative column
+      { s: { r: 0, c: -1 }, e: { r: 3, c: 3 } },
+      // end before start (row order)
+      { s: { r: 3, c: 0 }, e: { r: 1, c: 3 } },
+      // end before start (column order)
+      { s: { r: 0, c: 3 }, e: { r: 1, c: 1 } },
+      // beyond the Excel row limit (1 048 576 rows, 0-based)
+      { s: { r: 0, c: 0 }, e: { r: 1_048_576, c: 1 } },
+      // beyond the Excel column limit (16 384 columns, 0-based)
+      { s: { r: 0, c: 0 }, e: { r: 1, c: 16_384 } },
+    ];
+    for (const range of invalidRanges) {
+      const { lib, encoded } = fakeLib(range);
+      const result = worksheetToGrid(sheetWithRef("A1:B2"), lib);
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") {
+        expect(result.code).toBe("invalid-cell-range");
+        expect(result.message.length).toBeGreaterThan(0);
+      }
+      expect(encoded()).toBe(0);
+    }
+  });
+
+  it("refuses non-finite and unsafe coordinates", () => {
+    const invalidRanges: Range[] = [
+      { s: { r: Number.NaN, c: 0 }, e: { r: 3, c: 3 } },
+      { s: { r: 0, c: 0 }, e: { r: Number.POSITIVE_INFINITY, c: 3 } },
+      { s: { r: 0, c: 0 }, e: { r: Number.MAX_SAFE_INTEGER + 1, c: 1 } },
+    ];
+    for (const range of invalidRanges) {
+      const { lib, encoded } = fakeLib(range);
+      const result = worksheetToGrid(sheetWithRef("A1:B2"), lib);
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") expect(result.code).toBe("invalid-cell-range");
+      expect(encoded()).toBe(0);
+    }
+  });
+
+  it("still materializes a valid wide sheet (497 columns) exactly once per cell", () => {
+    const { lib, encoded } = fakeLib({ s: { r: 0, c: 0 }, e: { r: 1, c: 496 } });
+    const result = worksheetToGrid(sheetWithRef("A1:SR2"), lib);
+    expect(result.status).toBe("success");
+    if (result.status === "success") {
+      expect(result.grid.headers).toHaveLength(497);
+      expect(result.grid.rows).toHaveLength(1);
+    }
+    // Two rows × 497 columns, each materialized exactly once.
+    expect(encoded()).toBe(994);
+  });
+
+  it("shares ONE cell budget authority with the supported-size module", () => {
+    // Pure predicate: the limit itself is allowed, one more cell is refused.
+    expect(cellsFailureFor(1_000, 1_000)).toBeNull();
+    const refused = cellsFailureFor(1_000, 1_001);
+    expect(refused?.code).toBe("input-too-large");
+    expect(refused?.message).toContain("1000000");
+    expect(refused?.message).not.toContain("1.000.000");
+  });
+});
+
+describe("RC-B F-031/F-032 workbook integrity", () => {
+  it.each(["xlsx", "xls"] as const)(
+    "normalizes both date epochs identically in %s",
+    async (bookType) => {
+      seedWindow();
+      for (const date1904 of [false, true]) {
+        const book = XLSX.utils.book_new();
+        book.Workbook = { WBProps: { date1904 } };
+        const sheet = XLSX.utils.aoa_to_sheet([
+          ["Fecha", "Dosis"],
+          [null, 2.5],
+        ]);
+        sheet.A2 = { t: "n", v: date1904 ? 43890 : 45352, z: "dd/mm/yyyy" };
+        XLSX.utils.book_append_sheet(book, sheet, "Datos");
+        const bytes = XLSX.write(book, { type: "array", bookType: bookType as "xlsx" });
+        const result = await parseStructuredWorkbook(
+          Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes,
+          {
+            sheetName: "Datos",
+            headerRowIndex: 0,
+          }
+        );
+        expect(result.status).toBe("success");
+        if (result.status === "success") expect(result.grid.rows).toEqual([["2024-03-01", 2.5]]);
+      }
+    }
+  );
+  it.each([undefined, 999, 10])(
+    "refuses real XLSX formula with cached value %s",
+    async (cached) => {
+      seedWindow();
+      const book = XLSX.utils.book_new();
+      const sheet = XLSX.utils.aoa_to_sheet([["Dosis"], [null]]);
+      sheet.A2 = { t: "n", f: "5+5", v: cached } as XlsxCell;
+      XLSX.utils.book_append_sheet(book, sheet, "Datos");
+      const bytes = XLSX.write(book, { type: "array", bookType: "xlsx" });
+      const result = await parseStructuredWorkbook(
+        Array.isArray(bytes) ? Uint8Array.from(bytes) : bytes,
+        {
+          sheetName: "Datos",
+          headerRowIndex: 0,
+        }
+      );
+      expect(result.status).toBe("failed");
+      if (result.status === "failed") {
+        expect(result.code).toBe("excel-formula-unverified");
+        expect(result.message).toContain("A2");
+        expect(result.message).not.toContain("5+5");
+      }
+    }
+  );
+  it.each([
+    { t: "z", f: "A1+1" },
+    { t: "n", v: 999, F: "A2:A3" },
+    { t: "e", v: 42, f: "1/0" },
+    { t: "n", v: 42, f: "[External.xlsx]Sheet1!A1" },
+  ])("rejects formula provenance before scalar or blank normalization", (cell) => {
+    const result = worksheetToGrid(
+      { "!ref": "A1:A2", A1: { t: "s", v: "Dosis" }, A2: cell as XlsxCell },
+      XLSX
+    );
+    expect(result.status).toBe("failed");
+    if (result.status === "failed") expect(result.code).toBe("excel-formula-unverified");
+  });
+  it("preserves verified literal values and ordinary blanks, not formulas", () => {
+    const result = worksheetToGrid(
+      { "!ref": "A1:A3", A1: { t: "s", v: "Dosis" }, A2: { t: "n", v: 2.5 } },
+      XLSX
+    );
+    expect(result).toEqual({
+      status: "success",
+      grid: { headers: ["Dosis"], rows: [[2.5], [null]] },
+    });
+  });
+});
+
+/** Synthetic BIFF8 fixture: the governed XLS writer emits literal cached
+ * numbers rather than FORMULA records. Replace its A2 NUMBER record with
+ * an actual BIFF8 FORMULA (5+5, stale cache 999). Single sheet, so the
+ * worksheet start offset remains valid. No external dependency or workbook. */
+it("F-032 refuses an actual legacy XLS formula with a stale cached result", async () => {
+  seedWindow();
+  const book = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(book, XLSX.utils.aoa_to_sheet([["Dosis"], [999]]), "Datos");
+  const bytes = XLSX.write(book, { type: "array", bookType: "xls" as "xlsx" });
+  const cfb = (
+    XLSX as unknown as {
+      CFB: {
+        read(bytes: Uint8Array, options: { type: "array" }): unknown;
+        find(container: unknown, name: string): { content: Uint8Array; size: number };
+        write(container: unknown, options: { type: "array" }): Uint8Array;
+      };
+    }
+  ).CFB;
+  const container = cfb.read(new Uint8Array(bytes), { type: "array" });
+  const stream = cfb.find(container, "Workbook");
+  const raw = Buffer.from(stream.content);
+  let replaced = false;
+  for (let pos = 0; pos + 4 <= raw.length;) {
+    const record = raw.readUInt16LE(pos),
+      length = raw.readUInt16LE(pos + 2);
+    if (pos + 4 + length > raw.length) break;
+    if (
+      record === 0x0203 &&
+      length === 14 &&
+      raw.readUInt16LE(pos + 4) === 1 &&
+      raw.readUInt16LE(pos + 6) === 0
+    ) {
+      const payload = Buffer.alloc(29);
+      raw.copy(payload, 0, pos + 4, pos + 18); // row, col, XF and stale numeric cache
+      payload.writeUInt16LE(7, 20); // expression length
+      Buffer.from([0x1e, 5, 0, 0x1e, 5, 0, 3]).copy(payload, 22); // integer 5, integer 5, add
+      const header = Buffer.alloc(4);
+      header.writeUInt16LE(6, 0);
+      header.writeUInt16LE(payload.length, 2);
+      const changed = Buffer.concat([
+        raw.subarray(0, pos),
+        header,
+        payload,
+        raw.subarray(pos + 4 + length),
+      ]);
+      stream.content = Uint8Array.from(changed);
+      stream.size = changed.length;
+      replaced = true;
+      break;
+    }
+    pos += 4 + length;
+  }
+  expect(replaced).toBe(true);
+  const formulaBytes = cfb.write(container, { type: "array" });
+  expect(
+    (XLSX.read(formulaBytes, { type: "array", cellFormula: true }).Sheets.Datos.A2 as XlsxCell).f
+  ).toBe("5+5");
+  const result = await parseStructuredWorkbook(formulaBytes, {
+    sheetName: "Datos",
+    headerRowIndex: 0,
+  });
+  expect(result.status).toBe("failed");
+  if (result.status === "failed") expect(result.code).toBe("excel-formula-unverified");
 });

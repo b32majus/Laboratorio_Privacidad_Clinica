@@ -28,6 +28,7 @@
  */
 import type { JobKind, PrivacyPolicyId } from "./domain/job";
 import { PolicyError, lookupPolicyProfile } from "./engine/policy";
+import { purposeTreatmentAllowed } from "./privacy-gate/purpose-policy.d026";
 import {
   StructuredDateAgePolicyError,
   resolveStructuredDateAgePolicy,
@@ -55,7 +56,7 @@ export const POLICY_AVAILABILITY_LABELS: Readonly<Record<"available" | "unavaila
 
 /** Honest note shown before any job exists (no job kind to evaluate). */
 export const NO_JOB_AVAILABILITY_NOTE =
-  "Cree un trabajo para ver qué políticas están disponibles para su tipo.";
+  "Crea un trabajo para ver qué políticas están disponibles para ese tipo.";
 
 function isTypedPolicyFailure(error: unknown): boolean {
   return error instanceof PolicyError || error instanceof StructuredDateAgePolicyError;
@@ -139,16 +140,34 @@ const DOCUMENT_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
 const STRUCTURED_GUIDANCE: Readonly<Record<PrivacyPolicyId, string>> = {
   standard: "Las fechas de visita/evento y las fechas de nacimiento se generalizan a nivel de mes.",
   "external-ai":
-    "Las fechas de visita/evento se desplazan con un desfase determinista por paciente que conserva el orden y los intervalos de cada paciente; las fechas de nacimiento se convierten en bandas de edad en el evento.",
+    "Las fechas de visita/evento se generalizan a nivel de mes y las fechas de nacimiento se convierten en bandas de edad en el evento. No se conservan intervalos exactos entre fechas.",
   "longitudinal-research":
-    "El mismo desfase de fecha de visita por paciente y las mismas bandas de edad para las fechas de nacimiento que la política IA externa, conservando la cronología de cada paciente.",
+    "Aplica un desfase de fecha de visita por paciente que conserva el orden y los intervalos, y bandas de edad para las fechas de nacimiento en el evento.",
   strict:
     "Las mismas reglas estructuradas de fecha/edad que la política Estándar: las fechas de visita/evento y las de nacimiento se generalizan a nivel de mes.",
 };
 
 function guidanceFor(policyId: PrivacyPolicyId, jobKind: JobKind | null): string {
   if (jobKind === null) return GENERIC_GUIDANCE[policyId];
-  return jobKind === "structured" ? STRUCTURED_GUIDANCE[policyId] : DOCUMENT_GUIDANCE[policyId];
+  const base =
+    jobKind === "structured" ? STRUCTURED_GUIDANCE[policyId] : DOCUMENT_GUIDANCE[policyId];
+  const age = purposeTreatmentAllowed(policyId, "exact-age")
+    ? " La edad se generaliza por defecto; se puede conservar la edad exacta de un dato elegible mediante confirmación específica."
+    : " La edad se generaliza por defecto; no se permite conservar la edad exacta con esta finalidad.";
+  const date = purposeTreatmentAllowed(policyId, "exact-care-date")
+    ? " También se puede conservar una fecha asistencial exacta elegible mediante confirmación específica; no la fecha de nacimiento."
+    : " La conservación exacta de fechas asistenciales no está autorizada con esta finalidad.";
+  return base + age + date;
+}
+
+/** Compact entry card; the policy dialog retains the complete guidance. */
+export function entryPolicySummary(policyId: PrivacyPolicyId): string {
+  const age = purposeTreatmentAllowed(policyId, "exact-age");
+  const date = purposeTreatmentAllowed(policyId, "exact-care-date");
+  if (age && date)
+    return "Edad y fecha asistencial exactas elegibles: solo con confirmación específica.";
+  if (age) return "Edad exacta elegible: confirmar. Fechas exactas no autorizadas.";
+  return "Edad y fechas asistenciales exactas no autorizadas.";
 }
 
 /**

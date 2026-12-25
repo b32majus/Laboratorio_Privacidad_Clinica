@@ -139,7 +139,8 @@ export type EngineErrorCode =
   | "invalid-text"
   | "empty-text"
   | "input-too-large"
-  | "invalid-engine-result";
+  | "invalid-engine-result"
+  | "processing-timeout";
 
 /** Typed engine error; carries a machine-readable code (D-009 fail-closed). */
 export class EngineError extends Error {

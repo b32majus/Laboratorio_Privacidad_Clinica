@@ -1,3 +1,5 @@
+import { openPrivacyGate } from "./harness/flows";
+import { openAdvancedColumns, expectProgressFacts, openDetailedReview } from "./harness/flows";
 /**
  * UX-CLOSEOUT-01 transversal browser evidence (GitHub #63 / audit #62).
  *
@@ -77,17 +79,19 @@ test.describe("canonical flow traversal by Job kind", () => {
     // Quiet shell: the no-op Configure stop is never rendered for a text job
     // (issue #84 acceptance B) — the job lands on its real Review work.
     await expect(page.getByRole("heading", { name: "Preparar datos" })).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Hallazgos" })).toBeVisible();
+    await expect(page.getByRole("list", { name: "Hallazgos", exact: true })).toBeVisible();
     await completeReview(page);
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toContainText("Preparado");
     await expectNoMigrationCopy(page, "text Privacy Gate");
 
     await page.getByRole("button", { name: "Ir al resultado" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeVisible();
     await expectNoMigrationCopy(page, "text Export");
   });
 
@@ -97,15 +101,19 @@ test.describe("canonical flow traversal by Job kind", () => {
     // Quiet shell: the no-op Configure stop is never rendered for a document
     // job (issue #84 acceptance B) — the job lands on its real Review work.
     await expect(page.getByRole("heading", { name: "Preparar datos" })).toHaveCount(0);
-    await expect(page.getByRole("list", { name: "Hallazgos" }).getByRole("button")).toHaveCount(4);
+    await expect(
+      page.getByRole("list", { name: "Hallazgos", exact: true }).getByRole("button")
+    ).toHaveCount(4);
     await completeReview(page);
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toContainText("Preparado");
     await page.getByRole("button", { name: "Ir al resultado" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeVisible();
   });
 
   test("document-batch job: direct Review landing and a fail-closed Gate", async ({ page }) => {
@@ -123,7 +131,7 @@ test.describe("canonical flow traversal by Job kind", () => {
       "Pendientes:"
     );
 
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("group", { name: "Recuentos de documentos del lote" })
     ).toContainText("Con error: 0");
@@ -155,7 +163,7 @@ test.describe("canonical flow traversal by Job kind", () => {
     // «Continuar a la revisión» detour and the no-op Review never renders;
     // the canonical onward action is the factual privacy check.
     await expect(page.getByRole("button", { name: "Continuar a la revisión" })).toHaveCount(0);
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("status", { name: "Datos de la salida estructurada" })
     ).toBeVisible();
@@ -177,11 +185,15 @@ for (const width of [375, 768, 1280]) {
     // including a mobile selection state.
     await gotoReviewWithDetections(page);
     await assertNoHorizontalOverflow(page, `active Review @${width}px`);
-    await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
+    await page
+      .getByRole("list", { name: "Hallazgos", exact: true })
+      .getByRole("button")
+      .first()
+      .click();
     await assertNoHorizontalOverflow(page, `Review selection @${width}px`);
 
     // Pending Gate.
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toBeVisible();
@@ -190,17 +202,19 @@ for (const width of [375, 768, 1280]) {
     // Completed Gate + Export.
     await page.getByRole("button", { name: "Volver a la revisión" }).click();
     await completeReview(page);
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await assertNoHorizontalOverflow(page, `completed Gate @${width}px`);
     await page.getByRole("button", { name: "Ir al resultado" }).click();
-    await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Tu información preparada" })
+    ).toBeVisible();
     await assertNoHorizontalOverflow(page, `Export @${width}px`);
 
     // Structured comparative Configure + its factual gate (issue #85 changed
     // state): no overflow on either changed surface.
     await createStructuredJob(page, STRUCTURED_CSV);
     await assertNoHorizontalOverflow(page, `structured Configure @${width}px`);
-    await page.getByRole("button", { name: "Comprobación de privacidad", exact: true }).click();
+    await openPrivacyGate(page);
     await expect(
       page.getByRole("status", { name: "Datos de la salida estructurada" })
     ).toBeVisible();
@@ -221,8 +235,6 @@ test("mobile selection routes directly to the decision controls without recordin
   const progress = page.getByRole("status", { name: "Progreso de la revisión" });
   await expect(progress).toContainText("Pendientes: 4");
 
-  await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
-
   const jump = page.locator(
     'button:has-text("Ir a los controles de decisión del hallazgo seleccionado")'
   );
@@ -232,24 +244,39 @@ test("mobile selection routes directly to the decision controls without recordin
   // Focus is handed to the inspector, so the decision controls are directly operable.
   const inspector = page.getByRole("complementary", { name: "Inspector del hallazgo" });
   await expect(inspector).toBeFocused();
-  await expect(inspector.getByRole("button", { name: "Aceptar detección" })).toBeVisible();
+  await expect(inspector.getByRole("button", { name: "Aceptar propuesta", exact: true })).toBeVisible();
 
   // The route is navigation only: selection never records a decision.
-  await expect(progress).toContainText("Pendientes: 4");
+  await expectProgressFacts(page, "Pendientes: 4");
+  await openDetailedReview(page);
+  await page
+    .getByRole("list", { name: "Hallazgos", exact: true })
+    .getByRole("button")
+    .first()
+    .click();
+  await expect(inspector).toBeVisible();
+  await expectProgressFacts(page, "Pendientes: 4");
 });
 
-test("desktop Review stays three-column and hides the mobile route", async ({ page }) => {
+test("desktop Review stays two-column and hides the mobile route", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await gotoReviewWithDetections(page);
-  await page.getByRole("list", { name: "Hallazgos" }).getByRole("button").first().click();
+  await page
+    .getByRole("list", { name: "Hallazgos", exact: true })
+    .getByRole("button")
+    .first()
+    .click();
 
   const workspace = page.getByRole("region", { name: "Espacio de revisión" });
   await expect(workspace).toHaveClass(/sx-review-grid/);
-  // The observable desktop contract is three computed CSS grid columns at 1280px.
-  const columnCount = await workspace.evaluate(
-    (element) => getComputedStyle(element).gridTemplateColumns.split(" ").length
-  );
-  expect(columnCount).toBe(3);
+  // D026 approved aside/main composition, two columns and three unique zones.
+  const layout = workspace.locator(".sx-v3-review-layout");
+  expect(
+    await layout.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(" ").length)
+  ).toBe(2);
+  await expect(workspace.locator(".sx-review-findings")).toHaveCount(1);
+  await expect(workspace.locator(".sx-review-document")).toHaveCount(1);
+  await expect(workspace.locator(".sx-review-inspector")).toHaveCount(1);
 
   const jump = page.locator(
     'button:has-text("Ir a los controles de decisión del hallazgo seleccionado")'
@@ -268,14 +295,17 @@ for (const width of [375, 1280]) {
     const region = page.getByRole("region", { name: "Política de privacidad" });
     const list = policyGuidanceList(page);
 
-    // No job: four entries and an honest no-availability note. The detailed
-    // cards are on demand behind the disclosure (CORA-84-01).
+    // B1 approved entry: policy guidance lives in the pre-job selector,
+    // not the duplicate footer; job-dependent availability remains explicit.
     await page.goto("/");
-    await expandPolicyGuidance(page);
-    await expect(list.getByRole("listitem")).toHaveCount(4);
-    await expect(region).toContainText(
-      "Cree un trabajo para ver qué políticas están disponibles para su tipo."
-    );
+    await page.getByRole("button", { name: "Elegir política" }).click();
+    const dialog = page.getByRole("dialog", { name: "¿Cómo utilizarás el resultado?" });
+    await expect(dialog.getByRole("radio")).toHaveCount(4);
+    for (const name of POLICY_NAMES) {
+      await expect(dialog.getByRole("radio", { name, exact: true })).toBeEnabled();
+    }
+    await expect(dialog).toContainText("La disponibilidad y los tratamientos concretos dependen del tipo de información.");
+    await dialog.getByRole("button", { name: "Cancelar", exact: true }).click();
 
     // Text job: all four entries, all four available (REC-02), current policy.
     await createTextJob(page);
@@ -295,7 +325,7 @@ for (const width of [375, 1280]) {
       await expect(guidanceItem(page, name)).toContainText("Disponible");
     }
     await expect(region).toContainText("Política actual: Estándar");
-    await expect(guidanceItem(page, "IA externa")).toContainText(
+    await expect(guidanceItem(page, "IA externa")).not.toContainText(
       "Requiere una columna explícita de identificador de paciente."
     );
     await expect(guidanceItem(page, "Investigación longitudinal")).toContainText(
@@ -327,6 +357,7 @@ test("structured Configure keeps UNKNOWN, blockers and authority facts reachable
     page.getByRole("alert", { name: "Motivos de bloqueo de la exportación estructurada" })
   ).toContainText("La salida estructurada está bloqueada mientras 1 columna requiere revisión.");
 
+  await openAdvancedColumns(page);
   const freeRow = page
     .getByRole("table", { name: "Lista de clasificación de columnas" })
     .locator("tbody tr")
@@ -344,7 +375,7 @@ test("structured Configure keeps UNKNOWN, blockers and authority facts reachable
   await expect(inspector.getByText("Rol de fecha:")).toBeVisible();
 
   await expect(inspector.getByText("Acción propuesta:")).toBeHidden();
-  await inspector.locator("summary").click();
+  await inspector.getByText(/Evidencia y detalles detectados de CampoLibre1/).click();
   await expect(inspector.getByText("Acción propuesta:")).toBeVisible();
   await expect(inspector).toContainText("Acción propuesta:Requiere revisión");
 

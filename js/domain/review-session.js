@@ -388,12 +388,47 @@ export function addManualDetection(session, { start, end, type, subtype, note })
  * - modified                  → explicit replacement
  * - restored                  → exact original span
  */
-function resolveSpan(session, detection) {
+export function resolveSpan(session, detection) {
   const decision = session.decisions[detection.id];
   const status = decision ? decision.status : 'pending';
-  if (status === 'modified') return decision.replacement;
-  if (status === 'accepted') return detection.proposed !== undefined ? detection.proposed : detection.original;
-  return detection.original;
+  const replacement = status === 'modified' ? decision.replacement
+    : status === 'accepted' ? (detection.proposed ?? detection.original) : detection.original;
+  // An explicit narrative deletion leaves a constant marker, not a value
+  // proportional to original length. Pending and restored spans are unchanged.
+  return replacement === '' && (status === 'accepted' || status === 'modified')
+    ? (session.deletionMarker === 'XXX' ? 'XXX' : '') : replacement;
+}
+
+/**
+ * B2 longitudinality: only explicit encounter labels at a line or sentence
+ * boundary. The sentence boundary also supports flattened digital PDF text. The
+ * reviewer attests that they describe encounters of one patient; dates or
+ * narrative paragraphs alone are never inferred to be visits. The complete
+ * plan is suppressed if existing numbering, overlap or known distinct
+ * patient groups would make it ambiguous. No text from the source is copied
+ * into the plan. Offsets refer only to the immutable original source.
+ */
+export function getVisitHeadingPlan(session) {
+  assertSession(session);
+  const source = session.originalText;
+  if (source.length > 1000000 || (session.identityGroups?.length ?? 0) > 1 ||
+      /(?:^|[\r\n]|[.!?][ \t]+)[ \t]*(?:Visita|Consulta)[ \t]+[0-9]+\b/imu.test(source)) return Object.freeze([]);
+  const headings = [];
+  const pattern = /(^|[\r\n]|[.!?][ \t]+)([ \t]*)(Visita|Consulta)([ \t]+(?:inicial|de seguimiento))?([ \t]*):(?=[ \t\r\n]|$)/gimu;
+  const known = [...session.detections].sort((a,b) => a.start-b.start || a.end-b.end);
+  let cursor = 0;
+  for (const match of source.matchAll(pattern)) {
+    const start = match.index + match[1].length;
+    const end = match.index + match[0].length;
+    while (cursor < known.length && known[cursor].end <= start) cursor++;
+    if (cursor < known.length && known[cursor].start < end) return Object.freeze([]);
+    if (headings.length >= 1000) return Object.freeze([]);
+    const number = headings.length + 1;
+    const insertionOffset = start + match[2].length + match[3].length + (match[4]?.length ?? 0);
+    const suffix = /^visita$/iu.test(match[3]) && !match[4] ? ` ${number}` : ` (Visita ${number})`;
+    headings.push(Object.freeze({ insertionOffset, suffix }));
+  }
+  return Object.freeze(headings.length >= 2 ? headings : []);
 }
 
 /**
@@ -405,14 +440,121 @@ function resolveSpan(session, detection) {
 function composeText(session) {
   const sorted = [...session.detections].sort((a, b) => a.start - b.start || a.end - b.end);
   let cursor = 0;
+  const headingPlan = session.visitNumbering === true ? getVisitHeadingPlan(session) : [];
+  // Only augment copied source segments, never an engine/manual replacement.
+  // The plan contains no insertion within a reviewed detection.
+  let headingCursor = 0;
+  const sourceSegment = (start, end) => {
+    let text = '';
+    let from = start;
+    while (headingCursor < headingPlan.length && headingPlan[headingCursor].insertionOffset < end) {
+      const heading = headingPlan[headingCursor++];
+      if (heading.insertionOffset < from) continue;
+      text += session.originalText.slice(from, heading.insertionOffset) + heading.suffix;
+      from = heading.insertionOffset;
+    }
+    return text + session.originalText.slice(from, end);
+  };
   let out = '';
-  for (const detection of sorted) {
+  let afterDeletedField = false;
+  let priorAddressGeneralization = false;
+  let priorAddressPostal = false;
+  for (const [index, detection] of sorted.entries()) {
     if (detection.end <= cursor) continue; // fully covered by a previous span
-    out += session.originalText.slice(cursor, Math.max(cursor, detection.start));
-    out += resolveSpan(session, detection);
+    let before = sourceSegment(cursor, Math.max(cursor, detection.start));
+    let replacement = resolveSpan(session, detection);
+    const decision = session.decisions[detection.id];
+    if (
+      replacement === '' && (decision?.status === 'accepted' || decision?.status === 'modified') &&
+      (detection.type === 'IDENTIFICADOR' || (detection.type === 'FECHA' && decision.status === 'accepted' && detection.source === 'engine'))
+    ) {
+      // Match only a recognized label for this specific deleted identifier.
+      // No global cleanup, no inference about clinical prose, and no edits
+      // to undecided/restored spans. Horizontal whitespace only.
+      // A standalone DNI at the end of a field may have no colon or
+      // closing punctuation. Keep the preceding clinical sentence intact.
+      const lastDni = detection.subtype === 'dni' &&
+        /^[ \t]*\.?[ \t]*$/u.test(session.originalText.slice(detection.end)) &&
+        /(^|[.;\r\n])[ \t]*DNI(?:[ \t]*:[ \t]*|[ \t]+)$/iu.exec(before);
+      if (lastDni && (lastDni[1] || cursor === 0 || afterDeletedField) &&
+          index === sorted.length - 1) {
+        out += before.slice(0, lastDni.index) + lastDni[1];
+        cursor = session.originalText.length;
+        continue;
+      }
+      const labels = {
+        email: /(^|[.;\n\r][ \t]*)(?:Correo|Email|E-mail)[ \t]*:[ \t]*$/iu,
+        telefono: /(^|[.;\n\r][ \t]*)(?:(?:Tel[eé]fono|Tfno|M[oó]vil|Tel)[ \t]*(?::[ \t]*|[ \t]+)(?:\+34[ \t]+)?|\+34[ \t]+)$/iu,
+        nhc: /(^|[.;\n\r][ \t]*)(?:N[úu]mero[ \t]+de[ \t]+historia(?:[ \t]+cl[ií]nica)?|NHC)[ \t]*[:\-][ \t]*$/iu,
+        tarjeta_sanitaria: /(^|[.;\n\r][ \t]*)(?:CIP|SIP|TIS|TSI|Tarjeta[ \t]+sanitaria)(?:[ \t]+auton(?:ó|o\u0301?)mic[oa])?[ \t]*[:\-][ \t]*$/iu,
+        dni: /(^|[.;\n\r][ \t]*)(?:DNI|NIF|NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+        nie: /(^|[.;\n\r][ \t]*)(?:NIE)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+        fecha_completa: /(^|[.;\n\r][ \t]*)(?:Fecha[ \t]+(?:de[ \t]+)?nacimiento)[ \t]*:?[ \t]*$/iu,
+        pasaporte: /(^|[.;\n\r][ \t]*)(?:pasaporte|passport)(?:[ \t]+fictici[oa][ \t]*:?[ \t]*|[ \t]*:[ \t]*)$/iu,
+      };
+      const label = Object.prototype.hasOwnProperty.call(labels, detection.subtype)
+        ? labels[detection.subtype] : null;
+      const prefix = label?.exec(before);
+      const suffix = /^(?:\.[ \t]*(?=[A-ZÁÉÍÓÚÑ]|[\r\n]|$)|[ \t]*;[ \t]*(?=\S))/u.exec(session.originalText.slice(detection.end));
+      // An earlier edited span is not a new field boundary unless it was
+      // itself a complete deleted field. Keep the preceding delimiter.
+      if (prefix && suffix &&
+          (prefix[1] !== '' || cursor === 0 || afterDeletedField) &&
+          (sorted[index + 1]?.start ?? Infinity) >= detection.end + suffix[0].length) {
+        out += before.slice(0, prefix.index) + prefix[1];
+        cursor = detection.end + suffix[0].length;
+        // Only drop the line terminator of a fully removed leading field.
+        // Never trim source whitespace generally.
+        if (out === '' && (sorted[index + 1]?.start ?? Infinity) > cursor) {
+          const leadingBreak = /^(?:\r\n|\n|\r)/.exec(session.originalText.slice(cursor));
+          if (leadingBreak) cursor += leadingBreak[0].length;
+        }
+        priorAddressGeneralization = false;
+        priorAddressPostal = false;
+        afterDeletedField = true;
+        continue;
+      }
+    }
+    // Repair a duplicate label only at the seam of an accepted engine
+    // transformation. Manual edits and existing literal repetitions remain
+    // untouched; restoration recomposes the original.
+    const acceptedEngine = decision?.status === 'accepted' && detection.source === 'engine';
+    if (acceptedEngine && detection.type === 'FECHA' &&
+        /^Visita[ \t]+\d+\b/u.test(replacement) &&
+        /(?:^|[.;\n\r][ \t]*)Visita[ \t]*:?[ \t]+$/iu.test(before)) {
+      before = before.replace(/\bVisita[ \t]*:?[ \t]+$/iu, '');
+    }
+    if (acceptedEngine && detection.type === 'UBICACION' &&
+        detection.subtype === 'direccion' && replacement === 'Zona Geografica') {
+      before = before.replace(/(^|[.;\n\r][ \t]*)(direcci[oó]n)[ \t]+$/iu, '$1$2: ');
+    }
+    // A single address followed by its postal code/locality can yield two
+    // identical generalizations. Collapse only that exact adjacent seam;
+    // do not merge separate location mentions or modified/restored spans.
+    if (priorAddressPostal && acceptedEngine &&
+        detection.type === 'UBICACION' && detection.subtype === 'ciudad' &&
+        replacement === 'Zona Geografica' && /^[, \t]*$/u.test(before)) {
+      before = '';
+      replacement = '';
+    }
+    const next = sorted[index + 1];
+    const retainAddressSeam = priorAddressGeneralization && acceptedEngine &&
+      detection.type === 'IDENTIFICADOR' && detection.subtype === 'codigo_postal' &&
+      replacement === '' && /^[, \t]*$/u.test(before) &&
+      next?.type === 'UBICACION' && next.subtype === 'ciudad' &&
+      next.source === 'engine' && session.decisions[next.id]?.status === 'accepted' &&
+      next.proposed === 'Zona Geografica' &&
+      /^[ \t]*$/u.test(session.originalText.slice(detection.end, next.start));
+    if (retainAddressSeam) before = '';
+    priorAddressPostal = retainAddressSeam;
+    priorAddressGeneralization = acceptedEngine && detection.type === 'UBICACION' &&
+        detection.subtype === 'direccion' && replacement === 'Zona Geografica';
+    afterDeletedField = false;
+    out += before;
+    out += replacement;
     cursor = detection.end;
   }
-  out += session.originalText.slice(cursor);
+  out += sourceSegment(cursor, session.originalText.length);
   return out;
 }
 

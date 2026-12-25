@@ -1,3 +1,5 @@
+> **D-025 · AUTORIDAD VISUAL/SEGURIDAD VIGENTE (23/11/2026) — PRIMER VERTICAL REACT + UX-F01 VERIFICADOS, GO GLOBAL PENDIENTE.** Sil probó la Revisión real, confirmó su buen funcionamiento y pidió distinguir visualmente cada hallazgo aceptado y anunciar el final. UX-F01 quedó implementado en commit local `3dd5ba1`: estado real V4 en documento/lista y aviso «Todas las propuestas revisadas» sustituyendo Aceptar tras resolver el último pendiente, sin bloquear correcciones. `npm run test:v4`: 99/99 archivos, 1608/1608 casos PASS; typecheck, build, storage/external/pdfjs, Chrome 1440/375 PASS; revisor independiente DIA M sensible OK. **Sil NO ha aprobado la estética global ni release**: paleta V3 pendiente según `REVISION_HUMANA_PENDIENTE_D025.md`. Antes de editar, leer `/srv/kairos-lab/proyectos/laboratorio-privacidad/AGENTS.md`, `HANDOFF.md` y `DESIGN.md`; normas de privacidad/estado/exports V4 prevalecen. PR #141 y producción intactas. NO push/PR/merge/deploy sin GO; Herdr exclusivamente, sin tmux/screen, preservar sesiones.
+
 # Atenea — Repository Policy
 
 Status: **CURRENT AUTHORITY — C-087**

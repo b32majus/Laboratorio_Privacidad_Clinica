@@ -1,3 +1,4 @@
+import { confirmManualKeeps } from "./manual-keep-confirmation.d026";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -182,6 +183,7 @@ describe("WU-B — deterministic QID pseudonymization (column-local, Confidentia
     let config = createStructuredConfiguration(GRID, { selectedPatientIdColumn: "NHC" });
     config = overrideColumnAction(config, 2, "pseudonymize");
     config = overrideColumnClass(config, 4, "insensitive");
+    expect(confirmManualKeeps(config, [4], { jobId: "wub-qid", policyId: "standard" })).toBe(true);
     return config;
   }
 
@@ -229,13 +231,15 @@ describe("WU-B — deterministic QID pseudonymization (column-local, Confidentia
   });
 
   it("is deterministic: the same input twice yields identical tokens", () => {
+    const firstConfig = productiveConfig();
     const first = prepareStructuredOutput(
-      productiveConfig(),
-      buildStructuredTransformPlan(productiveConfig(), { policyId: "standard", jobSeed: "wub-qid" })
+      firstConfig,
+      buildStructuredTransformPlan(firstConfig, { policyId: "standard", jobSeed: "wub-qid" })
     );
+    const secondConfig = productiveConfig();
     const second = prepareStructuredOutput(
-      productiveConfig(),
-      buildStructuredTransformPlan(productiveConfig(), { policyId: "standard", jobSeed: "wub-qid" })
+      secondConfig,
+      buildStructuredTransformPlan(secondConfig, { policyId: "standard", jobSeed: "wub-qid" })
     );
     expect(first.status).toBe("ready");
     expect(second.status).toBe("ready");

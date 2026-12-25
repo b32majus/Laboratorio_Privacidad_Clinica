@@ -1,3 +1,4 @@
+import { openPrivacyGate } from "./harness/flows";
 /**
  * Document-batch contracts E2E (Work Order T21 #25; SPEC_V4_QUALITY_SECURITY_
  * DEPLOY.md §1 E2E list, D-011).
@@ -98,14 +99,14 @@ test("a failed batch item stays visible and never blocks the rest of the batch s
   const progress = page.getByRole("status", { name: "Progreso de la revisión" });
   await expect(progress).toContainText("Pendientes: 1");
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await expect(docList.filter({ hasText: "batch-doc-1.txt" })).toContainText("Completado");
 
   // Privacy Gate: the failed item and the real per-item counts are factual.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const batchCounts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
   await expect(batchCounts).toContainText("Con error: 1");
   await expect(batchCounts).toContainText("Pendientes: 1");
@@ -150,25 +151,25 @@ test("navigation never fabricates review completion and a reviewed batch has no 
 
   // First document completed — the batch is still not complete.
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await expect(docList.filter({ hasText: "batch-doc-1.txt" })).toContainText("Completado");
   await expect(docList.filter({ hasText: "batch-doc-2.txt" })).toContainText("Requiere revisión");
 
   // Complete the second document: the batch review is now truly complete.
   await docList.getByRole("button", { name: /batch-doc-2\.txt/ }).click();
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /87654321B/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await expect(docList.filter({ hasText: "batch-doc-2.txt" })).toContainText("Completado");
 
   // A completed batch review reaches the ready batch Result: exactly one
   // primary Safe action producing the deterministic Safe manifest.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Completados: 2"
   );
@@ -207,17 +208,17 @@ test("batch failure recovery (#78): acknowledge and remove act only on the faile
   // UNRELATED documents carry completed review decisions BEFORE any recovery
   // action, so the assertions below can falsify loss of pre-existing work.
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await expect(docList.filter({ hasText: "batch-doc-1.txt" })).toContainText("Completado");
   await docList.getByRole("button", { name: /batch-doc-2\.txt/ }).click();
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /87654321B/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await expect(docList.filter({ hasText: "batch-doc-2.txt" })).toContainText("Completado");
 
   // Acknowledge is immediate and never claims resolution: the control
@@ -261,7 +262,7 @@ test("batch failure recovery (#78): acknowledge and remove act only on the faile
   // "Retirado del lote" names the disposition) but it is NO longer an active
   // blocker, so the fail-closed batch-failure alert is gone; the acknowledged
   // fact stays visible.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Completados: 2"
   );
@@ -333,7 +334,7 @@ test("batch failure recovery (#78): an all-failed batch with every item removed 
   // Privacy Gate boundary: with nothing pending, no active failure and no job
   // error, the checkpoint still NEVER asserts review completion (no
   // evaluable document remains) and never re-blocks on the resolved failures.
-  await page.getByRole("button", { name: "Comprobación de privacidad" }).click();
+  await openPrivacyGate(page);
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });
   await expect(checkpoint).toContainText("Necesita atención");
   await expect(checkpoint).not.toContainText("Preparado");
@@ -418,10 +419,10 @@ test("batch work-queue orientation (#86): realistic 12-document batch is orienta
   // without scanning the queue, while the open document keeps its workspace.
   await docList.getByRole("button", { name: /synth-doc-01\.txt/ }).click();
   await page
-    .getByRole("list", { name: "Hallazgos" })
+    .getByRole("list", { name: "Hallazgos", exact: true })
     .getByRole("button", { name: /12345678A/ })
     .click();
-  await page.getByRole("button", { name: "Aceptar detección" }).click();
+  await page.getByRole("button", { name: "Aceptar propuesta", exact: true }).click();
   await expect(filterButton(/^Listos \(1\)/)).toBeVisible();
   await expect(filterButton(/^Necesitan atención \(11\)/)).toBeVisible();
   await expect(page.getByText(/no pertenece al filtro actual/i)).toBeVisible();
