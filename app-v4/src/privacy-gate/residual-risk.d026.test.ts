@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { createReviewSession, applyDecision } from "../review/review-domain";
+import { createReviewSession, applyDecision, addManualDetection } from "../review/review-domain";
 import { buildSafeOutput } from "../output/safe-output";
 import { createStructuredConfiguration } from "../structured/configuration";
 import { buildStructuredTransformPlan } from "../structured/transform-plan";
 import { prepareStructuredOutput } from "../structured/transformed-dataset";
 import { assessTextResidualRisk, assessStructuredResidualRisk } from "./residual-risk.d026";
+import { hasDirectSignal } from "../structured/direct-signal.d026";
 const name = "Persona Ficticia";
 const text = "Paciente: " + name + ". Control estable.";
 const make = () =>
@@ -194,4 +195,43 @@ it("distinguishes the exact document-removal label from names and surviving iden
     "Documento del paciente: DNI XXX García.",
   ])
     expect(inspect(text)).toContain("direct-signal");
+});
+
+it("H1: accepts both document masks after manual label removal, without allowing other direct signals", () => {
+  const prefix = "Documento del paciente: ";
+  const input = createReviewSession({
+    originalText: prefix + "DNI 12345670A. Control.",
+    detections: [
+      { type: "IDENTIFICADOR", start: prefix.length + 4, end: prefix.length + 13, proposed: "XXX" },
+    ],
+  });
+  const reviewed = applyDecision(input, input.detections[0].id, "accepted");
+  const marked = addManualDetection(reviewed, {
+    start: prefix.length,
+    end: prefix.length + 3,
+    type: "Documento",
+  });
+  const label = marked.detections.find((d) => d.source === "manual")!;
+  const removed = applyDecision(marked, label.id, "modified", { replacement: "XXX" });
+  expect(buildSafeOutput(removed).text).toBe(prefix + "XXX XXX. Control.");
+  expect(assessTextResidualRisk(removed, "standard").checksPassed).toBe(true);
+  expect(hasDirectSignal(prefix + "XXX XXX.")).toBe(true);
+  for (const originalText of [
+    "Paciente: XXX XXX.",
+    "Nombre: XXX XXX.",
+    prefix + "XXX García.",
+    prefix + "XXX XXX García.",
+    prefix + "XXX XXX. Paciente: Carmen Sánchez.",
+    prefix + "XXX XXX. DNI 12345678Z.",
+    prefix + "XXX XXX. Teléfono 612345678.",
+    prefix + "XXX XXX. correo@example.com.",
+  ]) {
+    expect(
+      codes(
+        assessTextResidualRisk(createReviewSession({ originalText, detections: [] }), "standard")
+      )
+    ).toContain("direct-signal");
+  }
+  const retained = applyDecision(removed, input.detections[0].id, "restored");
+  expect(codes(assessTextResidualRisk(retained, "standard"))).toContain("direct-original-retained");
 });

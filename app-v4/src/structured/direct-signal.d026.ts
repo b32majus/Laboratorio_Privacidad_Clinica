@@ -5,7 +5,7 @@ import { detectColumnContentSignals } from "./classification";
 
 // Narrow, high-signal shapes only: not a second NER engine, not a claim of
 // exhaustive detection. Reuse V4 scalar detectors for bounded text tokens.
-export function hasDirectSignal(s: string): boolean {
+export function hasDirectSignal(s: string, context: "raw" | "prepared-narrative" = "raw"): boolean {
   const tokens = s.match(/[\p{L}\p{N}.+_%@-]+/gu) ?? [];
   const separatedPhones =
     s.match(/(?:^|[^\p{L}\p{N}])(?:\+34[ .-]?)?[6789](?:[ .-]?\d){8}(?=$|[^\p{L}\p{N}])/gu) ?? [];
@@ -24,10 +24,12 @@ export function hasDirectSignal(s: string): boolean {
     /(?:^|[^\p{L}\p{N}])(?:nombre(?:[ \t]+y[ \t]+apellidos)?|paciente)[ \t]*:[ \t]*([^\r\n.;,:]{1,160})(?=[ \t]*(?:[\r\n.;,:]|$))/giu;
   const normalizedNames = s.normalize("NFC");
   const survivingName = Array.from(normalizedNames.matchAll(labelledName)).some((m) => {
-    // The exact document label is not a name field. Only the literal removal
-    // marker is excluded here; all independent document/contact scans remain.
+    // A manual mask of the document label can sit beside the masked number.
+    // Exclude that exact pair only in a prepared narrative document field.
+    // Raw cells and independent document/contact scans stay unchanged.
     if (
-      /^(?:DNI|NIE|PASAPORTE) XXX$/u.test(m[1].trim()) &&
+      (/^(?:DNI|NIE|PASAPORTE) XXX$/u.test(m[1].trim()) ||
+        (context === "prepared-narrative" && m[1].trim() === "XXX XXX")) &&
       /^[ \t]paciente[ \t]*:/iu.test(m[0]) &&
       /(?:^|[^\p{L}\p{N}])documento[ \t]+del[ \t]*$/iu.test(
         normalizedNames.slice(Math.max(0, m.index - 40), m.index)

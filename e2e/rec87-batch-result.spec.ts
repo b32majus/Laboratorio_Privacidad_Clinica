@@ -111,6 +111,8 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   // The batch Result is reached through the Privacy Gate (the Gate stays an
   // intact, visitable checkpoint in the path — no direct review skip).
   await openPrivacyGate(page);
+  await expect(page.getByText(/Vuelve a la revisión y elige «Retirar del lote»/).first()).toBeVisible();
+  await expect(page.getByText(/nuevo trabajo sin ellos/i)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
     "Con error: 2"
   );

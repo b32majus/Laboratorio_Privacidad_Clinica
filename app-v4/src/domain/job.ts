@@ -954,8 +954,8 @@ export function acknowledgeBatchItemError(job: Job, index: number): Job {
  * - `policy-unsupported` means the document is HEALTHY input blocked by the
  *   current Privacy Policy, so the remedy is to choose a supported policy and
  *   retry — never to remove the document;
- * - every other failure is a read/source/input problem, whose remedy remains
- *   job recreation without the failing file(s);
+ * - every other failure is a read/source/input problem, which can be handled
+ *   in review without discarding decisions on other files;
  * - a mixed batch names both remedies.
  *
  * The caller supplies one error code per failed item (never empty). The
@@ -966,14 +966,14 @@ export function batchFailureRemedy(errorCodes: readonly string[]): string {
   const policyBlocked = errorCodes.some((code) => code === "policy-unsupported");
   const otherFailures = errorCodes.some((code) => code !== "policy-unsupported");
   if (policyBlocked && otherFailures) {
-    return "Choose a supported Privacy Policy for the policy-blocked documents, and create a new job without the unreadable ones to continue.";
+    return "Choose a supported Privacy Policy for policy-blocked documents. Return to review to remove only unreadable files or retry when available.";
   }
   if (policyBlocked) {
     return "Choose a supported Privacy Policy and start review again.";
   }
   return errorCodes.length === 1
-    ? "Create a new job without it to continue."
-    : "Create a new job without them to continue.";
+    ? "Return to review to remove the unreadable file or retry when available."
+    : "Return to review to remove unreadable files or retry when available.";
 }
 
 // Batch artifact authorization lived here (T17 #21 SD-7) as a throwing
