@@ -1,5 +1,7 @@
 # Render Static deployment — clinical origin (T24 #28)
 
+> **26/12/2026 · [Cierre técnico V4](../CIERRE_V4.md)**. Producción verificada en #144. Pages sirve únicamente la portada, guía y términos en otro origen. Las mediciones y el procedimiento previo de las secciones 4–6 se conservan como antecedentes.
+
 Status: **CURRENT**
 Authority: `SPEC_V4_QUALITY_SECURITY_DEPLOY.md` §9, `CURRENT_DECISIONS.md` D-014/D-015, Work Order T24 #28.
 
@@ -90,7 +92,7 @@ deployment/security/product decision. The bounded correction is the
 this commit. No remote Render configuration was changed during the train; the
 correction reaches production only on the next authorized deployment.
 
-## 6. Remote deployment (publication handoff)
+## 6. Historical publication handoff
 
 Creating the actual Render Static service requires an authorized Render
 account/credentials. Under the LOCAL_ONLY execution boundary of the

@@ -1,4 +1,7 @@
 # Laboratorio de Privacidad Clínica by Sophilux
+
+> **26/12/2026 · [Cierre técnico V4](docs/CIERRE_V4.md)**. Para la superficie real de V4 consultar [README](README.md) y [operación](GUIA_OPERACION.md). El diseño inicial que sigue es histórico.
+
 ## Especificación Técnica Completa para Implementación
 
 > **SUPERSEDED (T25 #29, DOC-001):** este documento es un artefacto

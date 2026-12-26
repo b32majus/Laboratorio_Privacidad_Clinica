@@ -1,5 +1,7 @@
 # START HERE — Laboratorio de Privacidad Clínica
 
+> **26/12/2026 · [Cierre técnico V4](CIERRE_V4.md)**. Versión publicada en 31d4d31f. Para la prueba humana seguir [el protocolo vigente](PRUEBA_PROFESIONALES.md). Las fases de recuperación descritas a continuación conservan contexto y criterios históricos.
+
 Status: **CURRENT PRODUCT / RECOVERY AUTHORITY**
 
 Last reconciled: 2026-10-13
