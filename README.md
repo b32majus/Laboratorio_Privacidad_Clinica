@@ -2,14 +2,9 @@
 
 **Herramienta educativa local-first para preparar información sanitaria antes de usar IA.**
 
-[![Estado](https://img.shields.io/badge/Estado-Recuperaci%C3%B3n%20V4-orange)](https://github.com/)
-[![Privacidad](https://img.shields.io/badge/Privacidad-100%25_Local-blue)](https://github.com/)
-[![Versión](https://img.shields.io/badge/Versi%C3%B3n-4.0-purple)](https://github.com/)
-[![Licencia](https://img.shields.io/badge/Licencia-MIT-green)](LICENSE)
+**V4 publicada · 26 de diciembre de 2026.** Uso educativo y demostrativo con ejemplos ficticios. La observación de uso autónomo por profesionales sigue pendiente.
 
----
-
-> **Estado de producto (2026-10-04): recuperación V4 en curso.** La SPA V4 es la base técnica canónica y contiene mejoras sustanciales de seguridad, dominio y QA, pero la auditoría de trazabilidad posterior a T25 detectó capacidades de producto v3 y requisitos UX originales aún no recuperados. No interpretar “v4.0”, T25 o CI verde como paridad funcional/visual completa. Ver `docs/START_HERE.md` y `docs/RECOVERY_MASTER_PLAN_2026-10.md`.
+[Abrir aplicación](https://laboratorio-privacidad-clinica.onrender.com/) · [Portada y términos](https://b32majus.github.io/Laboratorio_Privacidad_Clinica/) · [Evidencia de publicación](docs/CIERRE_V4.md) · [Prueba con profesionales](docs/PRUEBA_PROFESIONALES.md)
 
 ## 📖 Descripción
 
@@ -87,38 +82,10 @@ Ahora detecta y elimina:
 
 ## 🏥 Estado funcional V4 actual
 
-> Para el detalle exhaustivo de qué está preservado, mejorado, perdido o pendiente de recuperación, la fuente de verdad es `docs/audits/2026-10-recovery-traceability-matrix.md`. Esta sección describe sólo la superficie V4 actual; las capacidades históricas de v3 aparecen arriba y no deben interpretarse como disponibles si la matriz las marca para recuperación.
-
-### Texto y documentos
-- Entrada única para texto pegado, TXT, PDF con capa de texto y DOCX.
-- Motor local de detección/preparación orientado a texto clínico en español, con nombres, identificadores, fechas, ubicaciones, sospechosos/cuasidentificadores y edad.
-- ReviewSession como autoridad de revisión: aceptar propuesta, modificar, restaurar y añadir detecciones manuales sin derivar el resultado del DOM.
-- Cola visible de candidatos de baja confianza y bloqueo fail-closed de pendientes obligatorios.
-- Privacy Gate factual antes de Export.
-- Salida V4 actual: Safe Output de texto y Confidential Audit separados. La recuperación de Copy y formatos DOCX/PDF seguros pertenece a REC-05.
-
-### Batch documental
-- Batch como capacidad nativa del mismo Job, no como aplicación/Premium separado.
-- Estado por documento, fallos visibles, revisión por documento y ProcessingContext compartido para consistencia.
-- La navegación no certifica revisión y un fallo no desaparece del lote.
-- **Pendiente de recuperación:** no existe todavía un Safe Output / Confidential Audit batch-wide aceptado; REC-06/REC-07 recuperan workflow y formatos de salida útiles sin restaurar los exportadores legacy inseguros.
-
-### Datos estructurados CSV/Excel
-- CSV, XLS y XLSX con selección explícita de hoja, normalización de fechas Excel, profiling distribuido y clasificación Identifier / Quasi-Identifier / Sensitive / Insensitive / Unknown.
-- Una única autoridad de Patient ID; UNKNOWN requiere revisión y no se exporta como KEEP silencioso.
-- Políticas de fecha/edad estructuradas con generalización o desplazamiento longitudinal por paciente según política.
-- Salida V4 actual: Safe Structured CSV + Confidential Audit separado.
-- **Pendiente de recuperación:** Study ID exportable/ligadura longitudinal, autodetección avanzada de fila de cabeceras, XLSX seguro/confidencial, opciones longitudinales útiles y otras capacidades trazadas en REC-03/REC-04.
-
-### Privacidad y seguridad
-- Procesamiento clínico local en el navegador; Render sirve sólo bytes estáticos.
-- Estado sensible del Job en memoria; V4 no usa `sessionStorage`/`localStorage` como almacenamiento de datos clínicos.
-- Sin analytics ni recursos runtime de terceros en el origen clínico; CSP y otros headers gobernados por `render.yaml`.
-- Web Worker para procesamiento pesado y fallos tipados/fail-closed para entradas no soportadas o estados incompletos.
-- La herramienta apoya la preparación y revisión humana; no certifica anonimización ni cumplimiento normativo.
-
-### Recuperación de producto en curso
-El plan vigente contiene 12 Work Orders (`REC-01`…`REC-12`) para cerrar aseguramiento del motor español, políticas de texto, semántica/I-O structured, outputs single/batch, productividad de entrada/review, localización completa al español, sistema visual Sophilux y el closeout trazable. La matriz reconciliada tiene 88 filas congeladas + 42 de patrimonio/target, pero REC-12 debe demostrar primero source→matrix completeness: el número de filas por sí solo no prueba paridad. Ver `docs/RECOVERY_MASTER_PLAN_2026-10.md`.
+- **Texto y documentos.** Texto pegado, TXT, DOCX y PDF con texto extraíble. Permite revisar propuestas, corregir, restaurar decisiones y añadir marcas manuales. No incorpora OCR.
+- **Lotes.** Revisión por documento, gestión de archivos fallidos, PDF consolidado y ZIP con documentos preparados. Comprobar qué entradas se han excluido.
+- **Tablas.** CSV y Excel con clasificación y tratamiento por columna, identificación de registros vinculados, revisión de texto libre y exportación. Confirmar expresamente las decisiones de conservación de posibles identificadores.
+- **Salida.** Comprobar el resultado, incluidos los datos conservados deliberadamente. El informe confidencial y las correspondencias pueden contener originales. Custodiarlos por separado. La sesión se mantiene en memoria del navegador. Borrar el trabajo no elimina las descargas.
 
 ## 🚀 Despliegue canónico
 

@@ -1,3 +1,9 @@
+# Relevo · 26 de diciembre de 2026
+
+V4 publicada en 31d4d31f. [Estado y reversión](docs/CIERRE_V4.md) · [Prueba pendiente](docs/PRUEBA_PROFESIONALES.md). Sin ampliación funcional. Los avisos y autorizaciones de noviembre que siguen son históricos.
+
+## Archivo de relevos anteriores
+
 > **EMPEZAR AQUÍ · D-025 REACT FUNCIONAL + UX-F01 (23/11/2026), NO-GO GLOBAL HUMANO.** Estado operativo único y prioritario: `/srv/kairos-lab/proyectos/laboratorio-privacidad/HANDOFF.md` + AGENTS.md + DESIGN.md. Rama local `work/lab-v3-fiel-react-vertical-20261123`, nuevo código UX-F01 `3dd5ba1`: Sil confirmó que la revisión funciona y pidió señalización de aceptadas y aviso inequívoco al finalizar; implementación, segunda revisión DIA M sensible y Chromium 1440/375 PASS. V4 `npm run test:v4` 99 archivos/1608 casos PASS, build/typecheck/guards PASS. Historia A política/B Entrada/C1-C3 Revisión/D1 Resultado permanece en el historial siguiente. Tu validación cromática final y GO publicación siguen pendientes en `REVISION_HUMANA_PENDIENTE_D025.md` canónico. Sin push, PR, merge, deploy, ni tocar otros worktrees, sessions o permisos.
 
 # Laboratorio de Privacidad Clínica — HANDOFF KairOS

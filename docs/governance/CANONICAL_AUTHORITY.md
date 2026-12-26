@@ -48,14 +48,6 @@ Enforced in-repo (`.github/workflows/ci.yml`) and locally via `npm test`:
 14. `typecheck:v4`, `lint:v4`, `format:check:v4`;
 15. CodeQL (`.github/workflows/codeql.yml`).
 
-## 4. Remote governance actions — human-owned handoff (GOV-002)
+## 4. Remote governance · 2026-12-26
 
-The following require GitHub repository permissions that unattended
-execution does not hold; they are recorded as the publication/governance
-handoff and remain open until the human performs or authorizes them:
-
-- enable branch protection on `3.0-main` with the required checks above;
-- decide whether/when to change the GitHub default branch from `main` to the canonical V4 branch;
-- any ruleset/reviewer-settings mutation.
-
-No remote mutation was performed during the completed V4 implementation train (no branch deletion, no force-push, no settings change). Subsequent repository-maintenance PRs remain subject to the same explicit human publication/merge boundary.
+GOV-002 verified on `3.0-main`. Strict branch protection requires four contexts, validation (`validate`), end-to-end (`e2e`), JavaScript/TypeScript analysis and Gitleaks. Section 3 describes the broader validation contract. GitHub still defaults to `main`. Always target `3.0-main` explicitly for V4. See [release record](../CIERRE_V4.md).
