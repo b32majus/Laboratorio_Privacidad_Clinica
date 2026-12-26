@@ -238,19 +238,11 @@ export function batchFailedItemsMessage(items: readonly PrivacyGateBatchItem[]):
   return `La descarga segura está bloqueada porque ${subject}: ${detail}${detail.endsWith(".") ? "" : "."} ${remedy}`;
 }
 
-/**
- * Factual batch Safe-output availability copy (REC-07 #87; Cora correction
- * CORA-87-02). The only accepted batch Safe artifact is the Safe summary CSV
- * (`resumen-lote-seguro.csv`), so this copy reflects the SAME shared
- * readiness authority ({@link batchSafeSummaryReady}) that the batch Result
- * and the serializer consume — the retired claim that the specification
- * defines no batch Safe Output format is gone. Kept factual: no score, no
- * anonymity/certification wording (D-006).
- */
+/** Explain the manifest separately. Result checks PDF availability per format. */
 export function batchSafeSummaryAvailabilityMessage(ready: boolean): string {
   return ready
-    ? "La salida segura de un lote de documentos es el CSV de resumen seguro (resumen-lote-seguro.csv); descárgalo en el paso Resultado cuando la revisión del lote esté completa."
-    : "La salida segura de un lote de documentos todavía no está lista: completa la revisión del lote o resuelve cualquier error activo del lote antes de preparar el resumen seguro.";
+    ? "En Resultado, consulta los formatos disponibles para leer los documentos preparados: PDF individuales en un ZIP o un PDF consolidado. El inventario CSV (resumen-lote-seguro.csv) solo indica el número, el estado y la inclusión o retirada de cada documento. No contiene texto clínico."
+    : "La salida segura de un lote de documentos todavía no está lista. Revisa los documentos pendientes y resuelve los errores activos.";
 }
 
 /**

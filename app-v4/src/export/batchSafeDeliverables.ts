@@ -284,7 +284,9 @@ export async function buildBatchConsolidatedPdfBytes(
       lines.push(bodyLine(`${batchSafeDocumentLabel(document.batchIndex)} — página ${start}`));
     }
     lines.push(blankLine());
-    lines.push(bodyLine("El resumen seguro (.csv) sigue siendo el manifiesto completo del lote."));
+    lines.push(
+      bodyLine("El inventario CSV detalla el estado de cada documento, sin texto clínico.")
+    );
     return lines;
   };
 

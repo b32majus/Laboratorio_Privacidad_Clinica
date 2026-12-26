@@ -62,7 +62,7 @@ test("Lote: PDF ilegible mantiene fallo y solución reales en español, sin desc
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   await expect(page.getByRole("heading", { name: "Bloqueado" })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
   ).toBeDisabled();
 });
 

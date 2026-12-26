@@ -103,6 +103,10 @@ test("B2 · grouped choices, controlled clinical preservation, automatic cell na
   await expect(preview).toContainText("Glucosa");
   await preview.getByRole("button", { name: "Columnas siguientes" }).click();
   await expect(preview).toContainText("Fecha relativa de la celda");
+  const references = preview.getByRole("rowheader");
+  await expect(references).toHaveText(["PAC_001Visita 1", "PAC_001Visita 2", "PAC_002Visita 1"]);
+  await expect(preview.getByRole("columnheader", { name: /ID_ESTUDIO/ })).toHaveCount(1);
+  await expect(preview).not.toContainText("00012345");
   await expect(preview).not.toContainText("Carmen Sánchez");
   const [download] = await Promise.all([
     page.waitForEvent("download"),
@@ -117,6 +121,16 @@ test("B2 · grouped choices, controlled clinical preservation, automatic cell na
   await page.screenshot({ path: test.info().outputPath("resultado-1440.png"), fullPage: true });
   await page.setViewportSize({ width: 375, height: 900 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+  const scroll = preview.getByRole("region", { name: "Tabla desplazable" });
+  await scroll.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  expect(await scroll.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  const pinned = await references.first().boundingBox();
+  const container = await scroll.boundingBox();
+  expect(Math.abs(pinned!.x - container!.x)).toBeLessThan(3);
+  await preview.getByRole("button", { name: "Columnas anteriores" }).click();
+  await expect(references).toHaveText(["PAC_001Visita 1", "PAC_001Visita 2", "PAC_002Visita 1"]);
   await page.screenshot({ path: test.info().outputPath("resultado-375.png"), fullPage: true });
 });
 

@@ -4965,6 +4965,15 @@
   background: var(--sx-paper-muted);
   font-weight: 600;
 }
+.sophilux-shell .sx-result-task .sx-b2-table-scroll .sx-b2-reference {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 108px;
+  max-width: 112px;
+  background: var(--sx-paper-muted);
+  box-shadow: 1px 0 var(--sx-line);
+}
 .sophilux-shell .sx-result-task .sx-b2-table-preview button {
   border: 1px solid var(--sx-line);
   border-radius: 6px;

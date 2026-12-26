@@ -85,18 +85,18 @@ export type BatchResultView = {
 
 function attentionMessageFor(pendingCount: number, removedCount: number): string {
   if (pendingCount === 1) {
-    return "Queda 1 documento por revisar antes de poder preparar el resumen del lote.";
+    return "Queda 1 documento por revisar antes de descargar el lote.";
   }
   if (pendingCount > 1) {
-    return `Quedan ${pendingCount} documentos por revisar antes de poder preparar el resumen del lote.`;
+    return `Quedan ${pendingCount} documentos por revisar antes de descargar el lote.`;
   }
   if (removedCount > 0) {
     return (
-      "Este lote no tiene ningún documento completado para el resumen: " +
+      "Este lote no tiene ningún documento completado para incluir en la descarga: " +
       "todos los documentos con error se retiraron del lote."
     );
   }
-  return "Este lote todavía no está listo para preparar el resumen seguro.";
+  return "Este lote todavía no está listo para descargar.";
 }
 
 function blockedMessageFor(activeFailedCount: number): string {

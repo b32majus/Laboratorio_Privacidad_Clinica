@@ -1470,7 +1470,9 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     fireEvent.click(taskButton("Ir al resultado"));
     expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Bloqueado" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
+    ).toBeDisabled();
     // Returning to Review preserves the accepted review state (no loss).
     fireEvent.click(screen.getByRole("button", { name: "Volver a la revisión" }));
     await waitFor(
@@ -1691,7 +1693,9 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     });
     expect(resultWarning).toHaveTextContent("Originales conservados:");
     expect(resultWarning).not.toHaveTextContent("Carmen Sánchez");
-    expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
+    ).toBeDisabled();
     confirmPolicyChange(screen.getByLabelText("Política de privacidad:"), "strict");
     expect(
       screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
@@ -1725,14 +1729,16 @@ describe("App document batch (T17 #21 WU-C2)", () => {
     const availability = screen.getByRole("region", { name: "Disponibilidad de la salida" });
     expect(within(availability).getByText("Preparada")).toBeInTheDocument();
     expect(within(availability).getByText("Disponible")).toBeInTheDocument();
-    expect(within(availability).getByText(/CSV de resumen seguro/)).toBeInTheDocument();
+    expect(within(availability).getByText(/inventario CSV/)).toBeInTheDocument();
 
     // Export is the ready batch Result: exactly one primary Safe action, and
     // returning to Review preserves both completions (no loss, no fabrication).
     fireEvent.click(taskButton("Ir al resultado"));
     expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Listo para usar" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
+    ).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Volver a la revisión" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Todos (2)" })).toBeInTheDocument()

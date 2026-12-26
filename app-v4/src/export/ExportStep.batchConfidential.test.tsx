@@ -269,7 +269,7 @@ describe("batch Confidential journey at realistic density (PROOF 9)", () => {
       // Confidential zone stays outside "Otros formatos".
       const primary = document.querySelectorAll('[data-variant="primary"]');
       expect(primary).toHaveLength(1);
-      expect(primary[0]).toHaveTextContent("Descargar resumen seguro (.csv)");
+      expect(primary[0]).toHaveTextContent("Descargar inventario del lote (.csv)");
       expect(primary[0]).toBeDisabled();
       const confidential = screen.getByRole("button", { name: CONF_BUTTON });
       expect(confidential).toBeEnabled();
@@ -315,7 +315,7 @@ describe("batch Confidential journey at realistic density (PROOF 9)", () => {
 
       // The restored identifier is an independent Safe blocker, not a
       // Confidential restriction. No clinical or manifest UI export.
-      const csv = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      const csv = screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
       expect(csv).toBeDisabled();
       fireEvent.click(csv);
       expect(captured.downloads).toHaveLength(1);

@@ -108,7 +108,7 @@ test("a failed batch item stays visible and never blocks the rest of the batch s
   // Privacy Gate: the failed item and the real per-item counts are factual.
   await openPrivacyGate(page);
   const batchCounts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
-  await expect(batchCounts).toContainText("Con error: 1");
+  await expect(batchCounts).toContainText("Con error activo: 1");
   await expect(batchCounts).toContainText("Pendientes: 1");
   await expect(page.getByRole("alert").last()).toContainText(
     "un documento del lote no se pudo procesar"
@@ -123,7 +123,7 @@ test("a failed batch item stays visible and never blocks the rest of the batch s
   await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Bloqueado" })).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
   ).toBeDisabled();
   // The corrective action returns to the still-pending review without loss.
   await page.getByRole("button", { name: "Volver a la revisión" }).click();
@@ -178,7 +178,7 @@ test("navigation never fabricates review completion and a reviewed batch has no 
   await expect(page.getByRole("heading", { name: "Listo para usar" })).toBeVisible();
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" }).click(),
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" }).click(),
   ]);
   expect(csvDownload.suggestedFilename()).toBe("resumen-lote-seguro.csv");
   const csv = fs.readFileSync(await csvDownload.path(), "utf8");
@@ -258,7 +258,7 @@ test("batch failure recovery (#78): acknowledge and remove act only on the faile
   await expect(docList.filter({ hasText: "batch-doc-1.txt" })).toContainText("Completado");
   await expect(docList.filter({ hasText: "batch-doc-2.txt" })).toContainText("Completado");
 
-  // Privacy Gate: the removed item is factual history ("Con error: 1" keeps it,
+  // Privacy Gate: the removed item is factual history ("Retirados: 1" keeps it,
   // "Retirado del lote" names the disposition) but it is NO longer an active
   // blocker, so the fail-closed batch-failure alert is gone; the acknowledged
   // fact stays visible.
@@ -267,7 +267,10 @@ test("batch failure recovery (#78): acknowledge and remove act only on the faile
     "Completados: 2"
   );
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
-    "Con error: 1"
+    "Con error activo: 0"
+  );
+  await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
+    "Retirados: 1"
   );
   const batchItems = page.getByRole("list", { name: "Estado de los documentos del lote" });
   await expect(batchItems).toContainText("Retirado del lote");
@@ -284,7 +287,7 @@ test("batch failure recovery (#78): acknowledge and remove act only on the faile
   await expect(page.getByRole("heading", { name: "Listo para usar" })).toBeVisible();
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" }).click(),
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" }).click(),
   ]);
   expect(csvDownload.suggestedFilename()).toBe("resumen-lote-seguro.csv");
   const csv = fs.readFileSync(await csvDownload.path(), "utf8");
@@ -349,7 +352,8 @@ test("batch failure recovery (#78): an all-failed batch with every item removed 
     page.getByRole("alert").filter({ hasText: "un documento del lote no se pudo procesar" })
   ).toHaveCount(0);
   const counts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
-  await expect(counts).toContainText("Con error: 2");
+  await expect(counts).toContainText("Con error activo: 0");
+  await expect(counts).toContainText("Retirados: 2");
   await expect(counts).toContainText("Pendientes: 0");
   await expect(counts).toContainText("Completados: 0");
   await expect(page.getByRole("list", { name: "Estado de los documentos del lote" })).toContainText(
@@ -368,7 +372,7 @@ test("batch failure recovery (#78): an all-failed batch with every item removed 
     "needs-attention"
   );
   await expect(
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
   ).toBeDisabled();
 });
 

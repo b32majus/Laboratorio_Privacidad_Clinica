@@ -321,7 +321,7 @@ test("document batch of the three auditor cases keeps every document Safe and id
   await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
   await expect(page.locator("[data-result-state]")).toHaveAttribute("data-result-state", "ready");
 
-  const summary = await download(page, "Descargar resumen seguro (.csv)");
+  const summary = await download(page, "Descargar inventario del lote (.csv)");
   expect(summary.filename).toBe("resumen-lote-seguro.csv");
   const summaryCsv = new TextDecoder().decode(summary.bytes);
   expect(summaryCsv.split("\n")).toEqual([
@@ -737,7 +737,7 @@ test("RC-D new privacy witnesses in a real document batch", async ({ page }) => 
   await openPrivacyGate(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
-  const summary = await download(page, "Descargar resumen seguro (.csv)");
+  const summary = await download(page, "Descargar inventario del lote (.csv)");
   const summaryText = new TextDecoder().decode(summary.bytes);
   expect(summaryText.split("\n")).toHaveLength(4);
   const zip = await download(page, "Descargar documentos seguros (.zip)");

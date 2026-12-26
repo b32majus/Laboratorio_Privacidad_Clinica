@@ -86,7 +86,7 @@ describe("batch Safe summary fail-closed download (REC-07 #87)", () => {
     try {
       render(<ExportStep {...plainBatchFixture(readyBatchJob())} review={null} />);
 
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
 
       // Fail-closed: no Blob/object URL is ever created, so zero bytes download.
       expect(createObjectUrl).not.toHaveBeenCalled();
@@ -94,7 +94,7 @@ describe("batch Safe summary fail-closed download (REC-07 #87)", () => {
       const feedback = document.getElementById("batch-result-action-feedback");
       expect(feedback).not.toBeNull();
       expect(feedback).toHaveTextContent(
-        "El resumen seguro todavía no está disponible para este lote."
+        "El inventario CSV todavía no está disponible para este lote."
       );
       // Diagnostic visibility without leak: the stable typed code is exposed,
       // never the raw message naming a source file.
@@ -120,7 +120,7 @@ describe("batch Safe summary fail-closed download (REC-07 #87)", () => {
     try {
       render(<ExportStep {...plainBatchFixture(readyBatchJob())} review={null} />);
 
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
 
       // Fail-closed: no Blob/object URL is ever created, so zero bytes download.
       expect(createObjectUrl).not.toHaveBeenCalled();
@@ -129,7 +129,7 @@ describe("batch Safe summary fail-closed download (REC-07 #87)", () => {
       expect(feedback).not.toBeNull();
       // Truthful Spanish failure message is preserved.
       expect(feedback).toHaveTextContent(
-        "El resumen seguro todavía no está disponible para este lote."
+        "El inventario CSV todavía no está disponible para este lote."
       );
       // The unexpected error collapses to the fixed content-free code.
       expect(feedback).toHaveAttribute("data-batch-summary-diagnostic", "unexpected-error");
