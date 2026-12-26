@@ -325,7 +325,7 @@ export function assessTextResidualRisk(
       }
     } else if (decision.status === "restored") add("quasi-values-retained", "warning");
   }
-  if (hasDirectSignal(canonical.text)) add("direct-signal", "blocker");
+  if (hasDirectSignal(canonical.text, "prepared-narrative")) add("direct-signal", "blocker");
   return report("characters", total, total, true, findings);
 }
 /** Bounded whole-occurrence scan across a work's narrative sessions.

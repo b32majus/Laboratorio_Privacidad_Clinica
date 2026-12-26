@@ -57,8 +57,8 @@ test("Lote: PDF ilegible mantiene fallo y solución reales en español, sin desc
     .getByRole("alert")
     .filter({ hasText: /corrupt\.pdf/ })
     .first();
-  await expect(error).toContainText("Crea un nuevo trabajo sin él para continuar.");
-  await expect(error).not.toContainText("Cree un nuevo trabajo");
+  await expect(error).toContainText("Vuelve a la revisión y elige «Retirar del lote»");
+  await expect(error).not.toContainText(/nuevo trabajo/i);
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   await expect(page.getByRole("heading", { name: "Bloqueado" })).toBeVisible();
   await expect(

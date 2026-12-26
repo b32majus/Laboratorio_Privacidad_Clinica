@@ -28,6 +28,7 @@ import { createStructuredConfiguration } from "../structured/configuration";
 import type { StructuredGrid } from "../structured/grid";
 import { buildStructuredTransformPlan } from "../structured/transform-plan";
 import { prepareStructuredOutput } from "../structured/transformed-dataset";
+import { batchFailedItemsMessage } from "./privacyGateModel";
 import { PrivacyGate } from "./PrivacyGate";
 
 /**
@@ -440,7 +441,7 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
     const alert = screen.getByRole("alert");
     expect(alert).toHaveTextContent('"informe-a.txt"');
     expect(alert).toHaveTextContent("El PDF no tiene capa de texto.");
-    expect(alert).toHaveTextContent("Crea un nuevo trabajo sin él para continuar.");
+    expect(alert).toHaveTextContent("Vuelve a la revisión y elige «Retirar del lote»");
   });
 
   it("blocks with the pending count across non-error items while review is incomplete", () => {
@@ -927,4 +928,27 @@ describe("REC-12 F7 professional Spanish checkpoint copy", () => {
     );
     expect(screen.getByText("No preparada")).toBeInTheDocument();
   });
+});
+
+it("H2: keeps the policy remedy separate from unreadable files and excludes withdrawn ones", () => {
+  const read = {
+    index: 0,
+    name: "ilegible.pdf",
+    status: "error",
+    errorCode: "pdf-no-text-layer",
+    acknowledged: true,
+  } as const;
+  const policy = {
+    index: 1,
+    name: "valido.txt",
+    status: "error",
+    errorCode: "policy-unsupported",
+  } as const;
+  const mixed = batchFailedItemsMessage([read, policy]);
+  expect(mixed).toContain("política de privacidad compatible");
+  expect(mixed).toContain("«Retirar del lote»");
+  expect(mixed).not.toMatch(/nuevo trabajo/i);
+  const remaining = batchFailedItemsMessage([{ ...read, removed: true }, policy]);
+  expect(remaining).not.toMatch(/Retirar del lote|ilegible.pdf/i);
+  expect(remaining).toContain("política de privacidad compatible");
 });

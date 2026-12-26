@@ -137,7 +137,7 @@ export function deriveSingleResultView(job: Job, review: ReviewSession | null): 
       deriveOutputAuthorization(job, { kind: job.kind, review }).blockers.includes(
         "residual-risk-unresolved"
       )
-        ? "La comprobación de privacidad ha detectado hallazgos sin resolver. Vuelve a la revisión para corregir el tratamiento."
+        ? "La comprobación de privacidad ha detectado hallazgos sin resolver. Aunque no queden decisiones pendientes, vuelve a la revisión y comprueba la vista previa, en especial las modificaciones manuales y los datos conservados."
         : blockedMessageFor(job),
   };
 }

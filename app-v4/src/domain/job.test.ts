@@ -1304,7 +1304,8 @@ describe("batch item-state contract (T17 #21 WU-A)", () => {
       const gate = atPrivacyGate(withReviewState(job, { complete: true }));
       const codes = batchActiveFailedItems(gate).map((item) => item.error.code);
       expect(batchFailureRemedy(codes)).toMatch(/supported Privacy Policy/i);
-      expect(batchFailureRemedy(codes)).toMatch(/new job/i);
+      expect(batchFailureRemedy(codes)).toMatch(/remove.+unreadable/i);
+      expect(batchFailureRemedy(codes)).not.toMatch(/new job/i);
     });
   });
 

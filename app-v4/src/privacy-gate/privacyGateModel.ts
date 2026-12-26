@@ -197,13 +197,15 @@ export function pendingDecisionMessage(count: number): string {
  * is mapped here. An unrecognized remedy is passed through unchanged, so a
  * future domain remedy can never be silently dropped by this mapping.
  */
+const UNREADABLE_REMEDY_ES =
+  "Vuelve a la revisión y elige «Retirar del lote» para cada archivo que no se pueda leer. Confirma la retirada para conservar el trabajo de los demás documentos. Si aparece «Reintentar», puedes probarlo antes de retirar el archivo.";
 const BATCH_FAILURE_REMEDY_ES: Readonly<Record<string, string>> = Object.freeze({
-  "Choose a supported Privacy Policy for the policy-blocked documents, and create a new job without the unreadable ones to continue.":
-    "Elige una política de privacidad compatible para los documentos bloqueados por la política, y crea un nuevo trabajo sin los que no se pueden leer para continuar.",
+  "Choose a supported Privacy Policy for policy-blocked documents. Return to review to remove only unreadable files or retry when available.":
+    "Elige una política de privacidad compatible para los documentos bloqueados por la política. Vuelve a la revisión y elige «Retirar del lote» solo para los archivos que no se puedan leer. Si aparece «Reintentar», puedes probarlo antes de retirarlos.",
   "Choose a supported Privacy Policy and start review again.":
     "Elige una política de privacidad compatible y comienza la revisión de nuevo.",
-  "Create a new job without it to continue.": "Crea un nuevo trabajo sin él para continuar.",
-  "Create a new job without them to continue.": "Crea un nuevo trabajo sin ellos para continuar.",
+  "Return to review to remove the unreadable file or retry when available.": UNREADABLE_REMEDY_ES,
+  "Return to review to remove unreadable files or retry when available.": UNREADABLE_REMEDY_ES,
 });
 
 /**
@@ -233,7 +235,7 @@ export function batchFailedItemsMessage(items: readonly PrivacyGateBatchItem[]):
     failed.map((item) => item.errorCode).filter((code): code is string => code !== undefined)
   );
   const remedy = BATCH_FAILURE_REMEDY_ES[remedyEnglish] ?? remedyEnglish;
-  return `La descarga segura está bloqueada porque ${subject}: ${detail}. ${remedy}`;
+  return `La descarga segura está bloqueada porque ${subject}: ${detail}${detail.endsWith(".") ? "" : "."} ${remedy}`;
 }
 
 /**
