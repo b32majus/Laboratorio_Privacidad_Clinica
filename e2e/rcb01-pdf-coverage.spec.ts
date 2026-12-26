@@ -86,7 +86,7 @@ test("RC-B 01 F-001: a batch with one partially covered PDF never becomes Ready 
   await counts.getByRole("button", { name: "Todos (2)" }).click();
   await openPrivacyGate(page);
   const gateCounts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
-  await expect(gateCounts).toContainText("Con error: 1");
+  await expect(gateCounts).toContainText("Con error activo: 1");
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });
   await expect(checkpoint).not.toContainText("Preparado");
 
@@ -101,6 +101,6 @@ test("RC-B 01 F-001: a batch with one partially covered PDF never becomes Ready 
     "ready"
   );
   await expect(
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
   ).toBeDisabled();
 });

@@ -295,7 +295,7 @@ describe("ready Result hierarchy: one primary ZIP, secondary consolidated + CSV"
         screen.getByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
       ).toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+        screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
       ).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole("button", { name: "Descargar documentos seguros (.zip)" }));
@@ -340,7 +340,7 @@ describe("ready Result hierarchy: one primary ZIP, secondary consolidated + CSV"
       expect(text).toContain("Contenido sintético A.");
       expect(actionFeedback()).toHaveTextContent("Descarga del PDF consolidado del lote iniciada.");
 
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
       expect(captured.downloads).toHaveLength(2);
       expect(captured.downloads[1].fileName).toBe("resumen-lote-seguro.csv");
       await expect(blobText(captured.downloads[1])).resolves.toBe(
@@ -397,7 +397,7 @@ describe("ready Result hierarchy: one primary ZIP, secondary consolidated + CSV"
       expect(
         screen.queryByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
       ).toBeNull();
-      const csv = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      const csv = screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
       expect(csv).toBeDisabled();
       fireEvent.click(csv);
       expect(captured.downloads).toHaveLength(0);
@@ -420,7 +420,7 @@ describe("non-ready Result: blocked/needs-attention expose no Safe artifact", ()
         screen.queryByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+        screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
       ).toBeDisabled();
       expect(captured.downloads).toHaveLength(0);
     } finally {
@@ -440,7 +440,7 @@ describe("non-ready Result: blocked/needs-attention expose no Safe artifact", ()
         screen.queryByRole("button", { name: "Descargar PDF consolidado del lote (.pdf)" })
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+        screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
       ).toBeDisabled();
       expect(captured.downloads).toHaveLength(0);
     } finally {
@@ -473,7 +473,9 @@ describe("all-or-nothing refusal per action (planted PDF-unrepresentable charact
 
       expect(captured.downloads).toHaveLength(0);
       expect(screen.getByText(/Documento 2.*U\+03B1/)).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeEnabled();
+      expect(
+        screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
+      ).toBeEnabled();
       expect(document.body.textContent).not.toContain("α");
     } finally {
       captured.restore();
@@ -770,7 +772,7 @@ describe("removed-item Result: ZIP holds only completed bodies, CSV keeps the hi
       const zip = await JSZip.loadAsync(await blobBytes(captured.downloads[0]));
       expect(Object.keys(zip.files)).toEqual(["documento-seguro-02.pdf"]);
 
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
       expect(captured.downloads).toHaveLength(2);
       await expect(blobText(captured.downloads[1])).resolves.toBe(
         ["indice_lote,estado,disposicion", "1,error,retirado", "2,completado,"].join("\n")

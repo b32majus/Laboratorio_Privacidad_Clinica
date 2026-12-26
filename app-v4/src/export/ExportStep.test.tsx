@@ -1014,7 +1014,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       expect(warning).toHaveTextContent("IDENTIFICADOR: 1");
       expect(warning).not.toHaveTextContent("612345678");
       expect(warning).not.toHaveTextContent("Carmen Sánchez");
-      const primary = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      const primary = screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
       expect(primary).toBeDisabled();
       expect(
         screen.queryByRole("button", { name: "Descargar documentos seguros (.zip)" })
@@ -1042,7 +1042,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
         screen.queryByRole("region", { name: "Originales conservados deliberadamente" })
       ).not.toBeInTheDocument();
       expect(
-        screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })
+        screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
       ).toBeDisabled();
     } finally {
       capture.restore();
@@ -1061,7 +1061,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       expect(screen.getByRole("heading", { level: 2, name: "Resultado" })).toBeInTheDocument();
       expect(screen.getByText(/Quedan 2 documentos por revisar/)).toBeInTheDocument();
 
-      const download = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      const download = screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
       expect(download).toBeDisabled();
 
       // The corrective action returns to Review without producing any artifact.
@@ -1086,7 +1086,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       expect(screen.getByText("informe-a.txt")).toBeInTheDocument();
       expect(screen.queryByText("El PDF no tiene capa de texto.")).not.toBeInTheDocument();
 
-      const download = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      const download = screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
       expect(download).toBeDisabled();
       fireEvent.click(download);
       expect(capture.downloads).toHaveLength(0);
@@ -1098,7 +1098,9 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
   it("renders blocked for a policy-unsupported failure without offering removal copy", () => {
     render(<ExportStep job={policyUnsupportedBatchJob()} review={null} />);
     expect(RESULT_STATE("blocked")).not.toBeNull();
-    expect(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" })).toBeDisabled();
+    expect(
+      screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" })
+    ).toBeDisabled();
   });
 
   it("keeps a completeness-mismatched batch non-ready with zero download (CORA-87-01)", () => {
@@ -1113,7 +1115,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       render(<ExportStep job={job} review={null} />);
 
       expect(RESULT_STATE("needs-attention")).not.toBeNull();
-      const download = screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+      const download = screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
       expect(download).toBeDisabled();
       fireEvent.click(download);
       expect(capture.downloads).toHaveLength(0);
@@ -1132,13 +1134,13 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       const primary = document.querySelectorAll('[data-variant="primary"]');
       expect(primary).toHaveLength(1);
 
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
       expect(capture.downloads).toHaveLength(1);
       expect(capture.downloads[0].fileName).toBe("resumen-lote-seguro.csv");
       await expect(textOf(capture.downloads[0])).resolves.toBe(
         ["indice_lote,estado,disposicion", "1,completado,", "2,completado,"].join("\n")
       );
-      expect(screen.getByText(/Descarga del resumen seguro/)).toBeInTheDocument();
+      expect(screen.getByText(/Descarga del inventario del lote/)).toBeInTheDocument();
     } finally {
       capture.restore();
     }
@@ -1150,7 +1152,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       render(<ExportStep {...plainBatchFixture(removedBatchJob())} review={null} />);
 
       expect(RESULT_STATE("ready")).not.toBeNull();
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
       expect(capture.downloads).toHaveLength(1);
       await expect(textOf(capture.downloads[0])).resolves.toBe(
         ["indice_lote,estado,disposicion", "1,error,retirado", "2,completado,"].join("\n")
@@ -1208,7 +1210,7 @@ describe("document batch Result (REC-07 #87): readiness + Safe summary CSV", () 
       expect(screen.getByLabelText("Resumen del lote")).toHaveTextContent("Completados: 11");
       expect(screen.getByLabelText("Resumen del lote")).toHaveTextContent("Retirados: 1");
 
-      fireEvent.click(screen.getByRole("button", { name: "Descargar resumen seguro (.csv)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Descargar inventario del lote (.csv)" }));
       expect(capture.downloads).toHaveLength(1);
       const lines = (await textOf(capture.downloads[0])).split("\n");
       expect(lines).toHaveLength(13);

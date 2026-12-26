@@ -432,7 +432,8 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
     const counts = screen.getByRole("group", { name: /recuentos de documentos del lote/i });
     expect(counts).toHaveTextContent("Pendientes: 0");
     expect(counts).toHaveTextContent("Completados: 1");
-    expect(counts).toHaveTextContent("Con error: 1");
+    expect(counts).toHaveTextContent("Con error activo: 1");
+    expect(counts).toHaveTextContent("Retirados: 0");
   });
 
   it("names the failed file and the remedy in the blocked copy", () => {
@@ -507,7 +508,8 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
     // The removed items stay factual history: counted as failed, marked
     // removed, not hidden and not completed.
     const counts = screen.getByRole("group", { name: /recuentos de documentos del lote/i });
-    expect(counts).toHaveTextContent("Con error: 2");
+    expect(counts).toHaveTextContent("Con error activo: 0");
+    expect(counts).toHaveTextContent("Retirados: 2");
     expect(counts).toHaveTextContent("Pendientes: 0");
     expect(counts).toHaveTextContent("Completados: 0");
     const items = screen.getByRole("list", { name: /estado de los documentos del lote/i });
@@ -538,7 +540,7 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
       screen.queryByText(/no se pudo procesar|no se pudieron procesar/i)
     ).not.toBeInTheDocument();
     const counts = screen.getByRole("group", { name: /recuentos de documentos del lote/i });
-    expect(counts).toHaveTextContent("Con error: 0");
+    expect(counts).toHaveTextContent("Con error activo: 0");
     // CORA-87-02: a completed error-free batch authorizes the Safe summary
     // (the same shared readiness authority the Result and serializer use).
     // #89: the batch Confidential Audit flag is the SAME synchronized
@@ -548,6 +550,8 @@ describe("PrivacyGate — document batch facts (T17 #21 WU-C1, SD-9)", () => {
     expect(within(availability).getByText("Preparada")).toBeInTheDocument();
     expect(within(availability).getByText("Disponible")).toBeInTheDocument();
     expect(within(availability).getByText(/resumen-lote-seguro\.csv/)).toBeInTheDocument();
+    expect(availability).toHaveTextContent("PDF individuales en un ZIP o un PDF consolidado");
+    expect(availability).toHaveTextContent("No contiene texto clínico");
     expect(
       within(availability).getByText(
         /La Auditoría confidencial de un lote de documentos es el TXT de auditoría confidencial/

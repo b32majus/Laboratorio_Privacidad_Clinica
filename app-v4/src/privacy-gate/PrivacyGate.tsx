@@ -174,7 +174,7 @@ export function PrivacyGate(props: PrivacyGateProps): ReactElement {
         safeOutputReady={safeOutputReady}
         pendingCount={view.pendingCount}
         hasJobErrors={hasJobErrors}
-        batchFailed={batchFailed}
+        activeFailedCount={view.batch?.activeFailedCount ?? 0}
       />
 
       {view.pendingCount > 0 && (
@@ -339,7 +339,7 @@ function GateCheckpoint({
   safeOutputReady,
   pendingCount,
   hasJobErrors,
-  batchFailed,
+  activeFailedCount,
 }: {
   /**
    * The checkpoint's fail-closed state: true while anything is actionable OR
@@ -355,8 +355,7 @@ function GateCheckpoint({
   safeOutputReady: boolean;
   pendingCount: number;
   hasJobErrors: boolean;
-  /** The batch has one or more failed items; only meaningful for a batch. */
-  batchFailed: boolean;
+  activeFailedCount: number;
 }): ReactElement {
   // The body names the operative factual cause when output readiness is blocked
   // (UX-CLOSEOUT-01 outcome C). Fail-closed ordering: a failed batch item is
@@ -365,8 +364,10 @@ function GateCheckpoint({
   // never asserted unless the job actually carries one.
   const body = blocked
     ? outputBlocked
-      ? batchFailed
-        ? "La salida segura está bloqueada porque un documento del lote no se pudo procesar; los detalles del fallo y su solución se muestran a continuación."
+      ? activeFailedCount > 0
+        ? activeFailedCount === 1
+          ? "La salida segura está bloqueada porque un documento del lote no se pudo procesar. Consulta el detalle y cómo resolverlo."
+          : `La salida segura está bloqueada porque ${activeFailedCount} documentos del lote no se pudieron procesar. Consulta los detalles y cómo resolverlos.`
         : hasJobErrors
           ? "Hay un error de procesamiento que requiere atención antes de preparar la salida."
           : pendingCount === 1
@@ -427,13 +428,15 @@ function BatchItems({ view }: { view: PrivacyGateView }): ReactElement | null {
     >
       <h3 className="font-display text-base font-bold text-neutral-800">Documentos del lote</h3>
       <div role="group" aria-label="Recuentos de documentos del lote">
-        <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1 text-sm text-neutral-800">
+        <dl className="mt-2 grid grid-cols-[auto_1fr] sm:grid-cols-[auto_1fr_auto_1fr] gap-x-4 gap-y-1 text-sm text-neutral-800">
           <dt className="font-semibold">Pendientes:</dt>
           <dd> {batch.pendingCount}</dd>
           <dt className="font-semibold">Completados:</dt>
           <dd> {batch.completedCount}</dd>
-          <dt className="font-semibold">Con error:</dt>
-          <dd> {batch.failedCount}</dd>
+          <dt className="font-semibold">Con error activo:</dt>
+          <dd> {batch.activeFailedCount}</dd>
+          <dt className="font-semibold">Retirados:</dt>
+          <dd> {batch.failedCount - batch.activeFailedCount}</dd>
         </dl>
       </div>
       <ul

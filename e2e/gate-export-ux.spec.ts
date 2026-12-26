@@ -339,7 +339,7 @@ test("a pending, failure-free batch Gate never asserts a factual error item", as
   await openPrivacyGate(page);
 
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
-    "Con error: 0"
+    "Con error activo: 0"
   );
 
   const checkpoint = page.getByRole("region", { name: "Punto de control de la decisión" });

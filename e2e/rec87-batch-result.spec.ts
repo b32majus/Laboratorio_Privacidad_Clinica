@@ -100,21 +100,27 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await selectFiles(page, [...syntheticDocuments(), ...failureInputs()]);
   await page.getByRole("button", { name: "Crear trabajo" }).click();
 
-  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText("Trabajo: 12 archivos");
+  await expect(page.getByRole("region", { name: "Contexto del trabajo" })).toContainText(
+    "Trabajo: 12 archivos"
+  );
   const docList = page.getByRole("list", { name: "Estado de los documentos del lote" });
   const filters = page.getByRole("group", { name: "Filtrar documentos del lote" });
   // Wait for all ten readable files to finish before checking all twelve decisions.
-  await expect(filters.getByRole("button", { name: "En curso (0)" })).toBeVisible({ timeout: 60000 });
+  await expect(filters.getByRole("button", { name: "En curso (0)" })).toBeVisible({
+    timeout: 60000,
+  });
   await expect(filters.getByRole("button", { name: /^Necesitan atención \(12\)/ })).toBeVisible();
 
   // --- Blocked Result: reachable while unauthorized, zero artifact -----------
   // The batch Result is reached through the Privacy Gate (the Gate stays an
   // intact, visitable checkpoint in the path — no direct review skip).
   await openPrivacyGate(page);
-  await expect(page.getByText(/Vuelve a la revisión y elige «Retirar del lote»/).first()).toBeVisible();
+  await expect(
+    page.getByText(/Vuelve a la revisión y elige «Retirar del lote»/).first()
+  ).toBeVisible();
   await expect(page.getByText(/nuevo trabajo sin ellos/i)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
-    "Con error: 2"
+    "Con error activo: 2"
   );
   await page.getByRole("button", { name: "Ir al resultado" }).click();
   await expect(page.getByRole("heading", { level: 2, name: "Resultado" })).toBeVisible();
@@ -124,7 +130,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await expect(page.getByRole("list", { name: "Documentos con error" })).toContainText(
     "corrupt.pdf"
   );
-  const summaryButton = page.getByRole("button", { name: "Descargar resumen seguro (.csv)" });
+  const summaryButton = page.getByRole("button", { name: "Descargar inventario del lote (.csv)" });
   await expect(summaryButton).toBeDisabled();
   // The batch Confidential Audit stays unavailable while the batch is blocked.
   await expect(
@@ -147,7 +153,7 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   // --- Privacy Gate stays visitable in the path ------------------------------
   await openPrivacyGate(page);
   await expect(page.getByRole("group", { name: "Recuentos de documentos del lote" })).toContainText(
-    "Con error: 2"
+    "Con error activo: 2"
   );
   await expect(
     page.getByRole("alert").filter({ hasText: /documentos del lote no se pudieron procesar/ })
@@ -162,6 +168,13 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
     await row.getByRole("button", { name: "Retirar del lote" }).click();
     await row.getByRole("button", { name: "Confirmar retirada" }).click();
     await expect(row).toContainText("Retirado del lote");
+    await openPrivacyGate(page);
+    const counts = page.getByRole("group", { name: "Recuentos de documentos del lote" });
+    const first = name === "corrupt.pdf";
+    await expect(counts).toContainText(`Con error activo: ${first ? 1 : 0}`);
+    await expect(counts).toContainText(`Retirados: ${first ? 1 : 2}`);
+    await page.getByRole("button", { name: "Volver a la revisión" }).click();
+    await filters.getByRole("button", { name: /^Todos \(12\)/ }).click();
   }
 
   // --- Complete every remaining review through the real controls --------------
@@ -187,9 +200,12 @@ test("12-document batch: blocked Result downloads nothing, recovery + review rea
   await expect(page.getByText(/no garantiza una reconstrucción unívoca/)).toBeVisible();
   await expect(page.locator('[data-variant="primary"]')).toHaveCount(1);
 
+  await expect(page.getByText(/El inventario CSV solo indica/)).toContainText(
+    "No contiene texto clínico"
+  );
   const [csvDownload] = await Promise.all([
     page.waitForEvent("download"),
-    page.getByRole("button", { name: "Descargar resumen seguro (.csv)" }).click(),
+    page.getByRole("button", { name: "Descargar inventario del lote (.csv)" }).click(),
   ]);
   expect(csvDownload.suggestedFilename()).toBe("resumen-lote-seguro.csv");
   const csv = fs.readFileSync(await csvDownload.path(), "utf8");

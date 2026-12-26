@@ -940,6 +940,7 @@ export function App() {
           configuration: session.structured.configuration,
           plan: session.structured.plan,
           preparation: session.structured.preparation,
+          visitNumberGenerated: session.structuredOptions?.addVisitNumber === true,
         }
       : null;
   /** Job-scoped free-text cell sessions for the CURRENT structured job (REC-03 WU-C). */

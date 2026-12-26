@@ -134,7 +134,7 @@ test.describe("canonical flow traversal by Job kind", () => {
     await openPrivacyGate(page);
     await expect(
       page.getByRole("group", { name: "Recuentos de documentos del lote" })
-    ).toContainText("Con error: 0");
+    ).toContainText("Con error activo: 0");
     await expect(
       page.getByRole("region", { name: "Punto de control de la decisión" })
     ).toContainText("Necesita atención");

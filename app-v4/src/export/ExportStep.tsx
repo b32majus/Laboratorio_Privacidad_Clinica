@@ -66,6 +66,8 @@ import {
   buildSafePdfBytes,
   findPdfRepresentationError,
 } from "../output/pdf-builder";
+import { STUDY_ID_HEADER } from "../structured/study-id";
+import { VISIT_NUMBER_HEADER } from "../structured/output-options";
 import { serializeStructuredSafeCsv } from "../structured/csv-writer";
 import { serializeStructuredConfidentialAudit } from "../structured/structured-confidential-audit";
 import {
@@ -251,6 +253,7 @@ export type ExportStepProps = {
     readonly configuration: StructuredConfiguration;
     readonly plan: StructuredTransformPlan;
     readonly preparation: StructuredOutputPreparation;
+    readonly visitNumberGenerated?: boolean;
   } | null;
   /**
    * REC-05 WU-B: the return/correction path from the single-item Result back to
@@ -293,10 +296,14 @@ type StructuredConfidentialFormat = "txt" | "xlsx";
 /** Presentation only: render the same authorized Safe dataset as CSV/XLSX. */
 function StructuredSafePreview({
   dataset,
+  studyId,
+  visitNumberGenerated,
   removed,
   reviewed,
 }: {
   dataset: StructuredSafeDataset;
+  studyId: number;
+  visitNumberGenerated: boolean;
   removed: number;
   reviewed: number;
 }): ReactElement {
@@ -305,11 +312,19 @@ function StructuredSafePreview({
   const rowSize = 10,
     columnSize = 8;
   const rowPages = Math.max(1, Math.ceil(dataset.rows.length / rowSize));
-  const columnPages = Math.max(1, Math.ceil(dataset.headers.length / columnSize));
+  // Pin only generated Safe references. Source headers alone do not establish identity.
+  const visit =
+    studyId >= 0 && visitNumberGenerated && dataset.headers[studyId + 1] === VISIT_NUMBER_HEADER
+      ? studyId + 1
+      : -1;
+  const columns = dataset.headers
+    .map((_, index) => index)
+    .filter((index) => index !== studyId && index !== visit);
+  const columnPages = Math.max(1, Math.ceil(columns.length / columnSize));
   const row = Math.min(rowPage, rowPages - 1),
     column = Math.min(columnPage, columnPages - 1);
   const start = column * columnSize;
-  const headers = dataset.headers.slice(start, start + columnSize);
+  const visible = columns.slice(start, start + columnSize);
   return (
     <section
       aria-label="Vista previa de la tabla preparada"
@@ -336,9 +351,15 @@ function StructuredSafePreview({
         <table>
           <thead>
             <tr>
-              {headers.map((h, i) => (
-                <th scope="col" key={start + i}>
-                  {h}
+              {studyId >= 0 && (
+                <th className="sx-b2-reference" scope="col">
+                  {STUDY_ID_HEADER}
+                  {visit >= 0 && <span className="block">{VISIT_NUMBER_HEADER}</span>}
+                </th>
+              )}
+              {visible.map((index) => (
+                <th scope="col" key={index}>
+                  {dataset.headers[index]}
                 </th>
               ))}
             </tr>
@@ -346,12 +367,14 @@ function StructuredSafePreview({
           <tbody>
             {dataset.rows.slice(row * rowSize, (row + 1) * rowSize).map((r, i) => (
               <tr key={row * rowSize + i}>
-                {headers.map((_, j) => (
-                  <td key={start + j}>
-                    {r[start + j] === null || r[start + j] === undefined
-                      ? ""
-                      : String(r[start + j])}
-                  </td>
+                {studyId >= 0 && (
+                  <th scope="row" className="sx-b2-reference">
+                    {r[studyId]}
+                    {visit >= 0 && <span className="block font-normal">Visita {r[visit]}</span>}
+                  </th>
+                )}
+                {visible.map((index) => (
+                  <td key={index}>{r[index] == null ? "" : String(r[index])}</td>
                 ))}
               </tr>
             ))}
@@ -778,6 +801,12 @@ function StructuredExport({
         <StructuredSafePreview
           key={job.id}
           dataset={preparation.output.safe}
+          studyId={
+            structured.plan.columns.some((c) => c.disposition.kind === "study-id")
+              ? preparation.output.safe.headers.indexOf(STUDY_ID_HEADER)
+              : -1
+          }
+          visitNumberGenerated={structured.visitNumberGenerated === true}
           removed={structured.plan.columns.filter((c) => c.disposition.kind === "remove").length}
           reviewed={
             structured.plan.columns.filter((c) => c.disposition.kind === "free-text").length
@@ -1076,7 +1105,7 @@ function BatchResult({
       setFeedback({
         action: "csv",
         status: "success",
-        message: "Descarga del resumen seguro (.csv) iniciada.",
+        message: "Descarga del inventario del lote (.csv) iniciada.",
       });
     } catch (error) {
       // Fail-closed serialization: zero bytes downloaded, truthful message.
@@ -1087,7 +1116,7 @@ function BatchResult({
       setFeedback({
         action: "csv",
         status: "error",
-        message: "El resumen seguro todavía no está disponible para este lote.",
+        message: "El inventario CSV todavía no está disponible para este lote.",
       });
     }
   };
@@ -1100,7 +1129,7 @@ function BatchResult({
       for (const document of deriveBatchSafeDocuments(job, batchSessions)) {
         const error = findPdfRepresentationError(document.safeText);
         if (error)
-          return `Documento ${document.batchIndex}: ${error.message} El ZIP de PDF y el PDF consolidado no están disponibles. Puedes descargar el resumen CSV del lote; no contiene los textos completos.`;
+          return `Documento ${document.batchIndex}: ${error.message} El ZIP de PDF y el PDF consolidado no están disponibles. Puedes descargar el inventario CSV del lote. No contiene texto clínico.`;
       }
       return null;
     } catch {
@@ -1335,8 +1364,8 @@ function BatchResult({
           Resultado
         </h2>
         <p className="mt-2 text-base leading-relaxed text-neutral-700">
-          Revisa el estado del lote y descarga el resumen seguro cuando esté listo. Las descargas se
-          generan en tu navegador.
+          Revisa qué documentos se incluyen antes de descargar el lote. Las descargas se generan en
+          tu navegador.
         </p>
       </header>
 
@@ -1434,8 +1463,9 @@ function BatchResult({
                   Otros formatos
                 </h4>
                 <p className="mt-1 text-sm leading-relaxed text-neutral-700">
-                  El mismo resultado preparado en otros formatos. Son alternativas, no la acción
-                  principal. El resumen seguro (.csv) sigue siendo el manifiesto completo del lote.
+                  El PDF consolidado reúne los documentos preparados en un único archivo. El
+                  inventario CSV solo indica el número, el estado y la inclusión o retirada de cada
+                  documento. No contiene texto clínico.
                 </p>
                 <div
                   role="group"
@@ -1458,7 +1488,7 @@ function BatchResult({
                     data-variant="secondary"
                     className={secondaryButton}
                   >
-                    Descargar resumen seguro (.csv)
+                    Descargar inventario del lote (.csv)
                   </button>
                 </div>
               </section>
@@ -1473,7 +1503,7 @@ function BatchResult({
                 aria-describedby={reasonId}
                 className={primaryButton}
               >
-                Descargar resumen seguro (.csv)
+                Descargar inventario del lote (.csv)
               </button>
             </div>
           )}

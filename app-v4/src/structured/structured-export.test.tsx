@@ -1061,8 +1061,10 @@ it("B2 · renders only the current authorized canonical table and removes it whe
   );
   const region = screen.getByRole("region", { name: "Vista previa de la tabla preparada" });
   const rows = Array.from(region.querySelectorAll("tbody tr")).map((tr) =>
-    Array.from(tr.querySelectorAll("td")).map((td) => td.textContent)
+    Array.from(tr.querySelectorAll("th[scope=row], td")).map((cell) => cell.textContent)
   );
+  expect(region.querySelector("tbody th[scope=row]")).toHaveTextContent("PAC_001");
+  expect(region).not.toHaveTextContent("Visita_Num");
   expect(rows).toEqual(
     input.preparation.output.safe.rows.map((row) =>
       row.map((cell) => (cell === null ? "" : String(cell)))
